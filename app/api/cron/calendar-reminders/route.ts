@@ -29,6 +29,7 @@ export async function GET(request: Request) {
         reminderMinutes: { not: null },
         reminderEmail: { not: null },
         reminderSentAt: null,
+        deletedAt: null,
         startsAt: { gt: now, lte: new Date(now.getTime() + 30 * 24 * 60 * 60_000) },
       },
       select: {

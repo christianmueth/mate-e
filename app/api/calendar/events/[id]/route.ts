@@ -18,12 +18,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const project = await getActiveWorkspaceProject(user);
 
     if (input.data.taskId) {
-      const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user, projectId: project.id }, select: { id: true } });
+      const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user, projectId: project.id, deletedAt: null }, select: { id: true } });
       if (!task) return NextResponse.json({ ok: false, error: "Choose a task from your active workspace project." }, { status: 400 });
     }
 
     const result = await prisma.calendarEvent.updateMany({
-      where: { id, userId: user, projectId: project.id },
+      where: { id, userId: user, projectId: project.id, deletedAt: null },
       data: { ...input.data, reminderSentAt: null },
     });
     if (!result.count) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });
@@ -39,7 +39,8 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     const user = await getUserId();
     if (!user) return unauthorized();
     const { id } = await context.params;
-    const result = await prisma.calendarEvent.deleteMany({ where: { id, userId: user } });
+    // Soft delete: keeps history so AI-made changes can be undone.
+    const result = await prisma.calendarEvent.updateMany({ where: { id, userId: user, deletedAt: null }, data: { deletedAt: new Date() } });
     if (!result.count) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (error) {

@@ -179,6 +179,7 @@ export async function POST(req: Request) {
     ];
 
     const response = await chatV1({
+      run: { feature: isDoPage ? "do_page_guidance" : "tutor_chat", projectId: projectContext?.projectId ?? null },
       messages,
       temperature: 0.4,
       max_output_tokens: 500,

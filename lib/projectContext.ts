@@ -28,13 +28,13 @@ export async function buildProjectContext(
   const now = new Date();
   const [tasks, events] = await Promise.all([
     prisma.planTask.findMany({
-      where: { projectId: project.id, status: { not: "DONE" } },
+      where: { projectId: project.id, status: { not: "DONE" }, deletedAt: null },
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
       take: 40,
       select: { title: true, status: true, dueAt: true, description: true },
     }),
     prisma.calendarEvent.findMany({
-      where: { projectId: project.id, endsAt: { gte: now } },
+      where: { projectId: project.id, endsAt: { gte: now }, deletedAt: null },
       orderBy: { startsAt: "asc" },
       take: MAX_EVENTS,
       select: { title: true, startsAt: true },
@@ -53,7 +53,8 @@ export async function buildProjectContext(
     lines.push(`Open tasks (${tasks.length} total, most urgent first):`);
     for (const task of ranked) {
       const flags: string[] = [];
-      if (task.status === "IN_PROGRESS" || task.status === "DOING") flags.push("in progress");
+      if (task.status === "DOING") flags.push("in progress");
+      if (task.status === "WAITING") flags.push("waiting on someone");
       if (task.dueAt) {
         const days = Math.floor((startOfDay(task.dueAt).getTime() - startOfDay(now).getTime()) / DAY_MS);
         flags.push(days < 0 ? `overdue by ${-days}d` : days === 0 ? "due today" : `due in ${days}d`);
@@ -81,7 +82,7 @@ export async function buildProjectContext(
 
 function rankTask(task: { status: string; dueAt: Date | null }, now: Date) {
   // Lower is more urgent: overdue, due within 7 days, in progress, then everything else.
-  const inProgress = task.status === "IN_PROGRESS" || task.status === "DOING";
+  const inProgress = task.status === "DOING";
   if (task.dueAt && task.dueAt.getTime() < startOfDay(now).getTime()) return 0;
   if (task.dueAt && task.dueAt.getTime() - now.getTime() <= 7 * DAY_MS) return 1;
   if (inProgress) return 2;

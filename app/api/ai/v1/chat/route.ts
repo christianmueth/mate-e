@@ -15,7 +15,19 @@ export async function POST(req: Request) {
       );
     }
 
-    const out = await chatV1(body);
+    // Pass only client-safe fields: allowUnauthenticated and run (usage attribution)
+    // are server-side controls and must not come from the request body.
+    const out = await chatV1({
+      model: body.model,
+      messages: body.messages,
+      max_output_tokens: body.max_output_tokens,
+      temperature: body.temperature,
+      top_p: body.top_p,
+      stop: body.stop,
+      structured_output: body.structured_output,
+      disableOpenAICompat: body.disableOpenAICompat,
+      run: { feature: "chat_api" },
+    });
     return NextResponse.json(out, { status: 200 });
   } catch (e: any) {
     if (e?.code === "UNAUTHORIZED") {

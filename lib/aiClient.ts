@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { logAiRunInBackground, type AiRunContext } from "@/lib/aiRuns";
 
 interface Message {
   role: "system" | "user" | "assistant";
@@ -88,6 +89,8 @@ export type CallLLMResult =
       ok: true;
       content: string;
       jobId?: string;
+      model?: string;
+      usage?: { inputTokens?: number; outputTokens?: number };
     }
   | {
       ok: false;
@@ -106,12 +109,32 @@ export type CallLLMOptions = {
   extraBody?: Record<string, unknown>;
   timeoutMs?: number;
   disableOpenAICompat?: boolean;
+  /** Labels the AiRun row this call writes. Every call is logged; unlabeled ones as "unlabeled". */
+  run?: AiRunContext;
 };
 
 export async function callLLMResult(
   messages: Message[],
   maxTokens = 4000,
   temperature = 0.7,
+  options?: CallLLMOptions
+): Promise<CallLLMResult> {
+  const result = await callOpenAI(messages, maxTokens, temperature, options);
+  if (!(result.ok === false && result.reason === "NOT_CONFIGURED")) {
+    await logAiRunInBackground(options?.run ?? { feature: "unlabeled" }, {
+      model: (result.ok && result.model) || process.env.OPENAI_MODEL || "gpt-4o-mini",
+      ok: result.ok,
+      inputTokens: result.ok ? result.usage?.inputTokens : null,
+      outputTokens: result.ok ? result.usage?.outputTokens : null,
+    }).catch(() => undefined);
+  }
+  return result;
+}
+
+async function callOpenAI(
+  messages: Message[],
+  maxTokens: number,
+  temperature: number,
   options?: CallLLMOptions
 ): Promise<CallLLMResult> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -191,6 +214,11 @@ export async function callLLMResult(
       ok: true,
       content,
       jobId: typeof data?.id === "string" ? data.id : undefined,
+      model: typeof data?.model === "string" ? data.model : model,
+      usage: {
+        inputTokens: typeof data?.usage?.prompt_tokens === "number" ? data.usage.prompt_tokens : undefined,
+        outputTokens: typeof data?.usage?.completion_tokens === "number" ? data.usage.completion_tokens : undefined,
+      },
     };
   } catch (err: any) {
     if (String(err?.name || "") === "AbortError") {

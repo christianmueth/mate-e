@@ -95,6 +95,7 @@ export async function POST(req: Request) {
 
     try {
       const response = await chatV1({
+      run: { feature: "schedule_assist" },
         allowUnauthenticated: true,
         disableOpenAICompat: true,
         temperature: 0.25,

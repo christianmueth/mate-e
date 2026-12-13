@@ -81,6 +81,7 @@ export async function POST(req: Request) {
     try {
       const response = await Promise.race([
         chatV1({
+      run: { feature: "presentation_plan" },
           allowUnauthenticated: true,
           disableOpenAICompat: true,
           temperature: 0.35,

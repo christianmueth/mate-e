@@ -38,8 +38,17 @@ model User {
   planTasks     PlanTask[]
   calendarAvailability CalendarAvailability?
   calendarProposals CalendarProposal[]
-  activeWorkspaceProject WorkspaceProject?
+  // Many projects per user; the active one is what the current screens operate on.
+  activeProjectId String?      @unique
+  activeProject   WorkspaceProject? @relation("ActiveProject", fields: [activeProjectId], references: [id], onDelete: SetNull)
+  workspaceProjects WorkspaceProject[] @relation("UserProjects")
   analyticsEvents AnalyticsEvent[]
+  projectMemories ProjectMemory[]
+  assistantActions AssistantAction[]
+  scheduledInstructions ScheduledInstruction[]
+  goals         Goal[]
+  aiRuns        AiRun[]
+  followUps     FollowUp[]
 }
 
 // One row per meaningful product action (build guide, Phase 0 instrumentation).
@@ -61,14 +70,33 @@ model AnalyticsEvent {
 
 model WorkspaceProject {
   id        String          @id @default(cuid())
-  userId    String          @unique
+  userId    String
+  parentId  String?
+  goalId    String?
   title     String
+  goal      String?
+  targetDate DateTime?
+  status    String          @default("ACTIVE") // ACTIVE, PAUSED, DONE, ARCHIVED
+  // Rolling ~150-word summary fed to every AI call (build guide, Feature 2).
+  summary   String?
+  summaryUpdatedAt DateTime?
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deletedAt DateTime?
+  user      User            @relation("UserProjects", fields: [userId], references: [id], onDelete: Cascade)
+  activeFor User?           @relation("ActiveProject")
+  parent    WorkspaceProject? @relation("ProjectTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  WorkspaceProject[] @relation("ProjectTree")
+  goalRef   Goal?           @relation(fields: [goalId], references: [id], onDelete: SetNull)
   tasks     PlanTask[]
   events    CalendarEvent[]
   proposals CalendarProposal[]
+  memories  ProjectMemory[]
+  scheduledInstructions ScheduledInstruction[]
+  aiRuns    AiRun[]
+
+  @@index([userId, deletedAt, updatedAt])
+  @@index([goalId])
 }
 
 model CalendarShare {
@@ -100,13 +128,19 @@ model CalendarEvent {
   projectId       String
   taskId          String?
   proposalId      String?
+  // Calendar sync (build guide, Feature 4): source system, its id and version tag.
+  externalId      String?
+  externalSource  String?
+  etag            String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   project         WorkspaceProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
   task            PlanTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
   proposal        CalendarProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, externalSource, externalId])
   @@index([userId, startsAt])
   @@index([reminderSentAt, startsAt])
   @@index([taskId])
@@ -151,19 +185,154 @@ model PlanTask {
   id          String          @id @default(cuid())
   userId      String
   projectId   String
+  parentId    String?
   title       String
-  description String?
-  status      String          @default("TODO")
+  description String?         // the guide's "notes"
+  status      String          @default("TODO") // TODO, DOING, WAITING, DONE
+  priority    Int             @default(2)      // 1 = high, 2 = normal, 3 = low
   dueAt       DateTime?
+  estimateMinutes Int?
+  recurrenceRule String?      // RRULE, e.g. FREQ=WEEKLY;BYDAY=MO
+  dependsOnId String?
+  source      String          @default("user") // user, ai
+  position    Int             @default(0)
+  completedAt DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+  deletedAt   DateTime?
   user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   project     WorkspaceProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent      PlanTask?       @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks    PlanTask[]      @relation("Subtasks")
+  dependsOn   PlanTask?       @relation("Dependencies", fields: [dependsOnId], references: [id], onDelete: SetNull)
+  dependents  PlanTask[]      @relation("Dependencies")
   events      CalendarEvent[]
   proposals   CalendarProposal[]
+  followUps   FollowUp[]
 
   @@index([userId, dueAt])
   @@index([projectId, dueAt])
+  @@index([projectId, status, position])
+  @@index([parentId])
+}
+
+// Something the user is waiting on from another person (build guide, Feature 5).
+model FollowUp {
+  id            String    @id @default(cuid())
+  userId        String
+  taskId        String
+  contactName   String
+  contactEmail  String?
+  channel       String    @default("email") // email, phone, message, other
+  lastContactAt DateTime?
+  waitUntil     DateTime
+  status        String    @default("WAITING") // WAITING, DUE, REPLIED, DROPPED
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task          PlanTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, waitUntil])
+  @@index([taskId])
+}
+
+// What the AI remembers. projectId null = about the user in general (Feature 2).
+model ProjectMemory {
+  id         String    @id @default(cuid())
+  userId     String
+  projectId  String?
+  kind       String    // decision, fact, preference, blocker
+  content    String
+  sourceRef  String?   // where it came from: an assistant action, a task, a URL
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project    WorkspaceProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, projectId, deletedAt, createdAt])
+}
+
+// Every assistant write, with before/after state for approval, history and undo.
+model AssistantAction {
+  id         String    @id @default(cuid())
+  userId     String
+  runId      String?
+  tool       String
+  args       Json
+  before     Json?
+  after      Json?
+  status     String    @default("PROPOSED") // PROPOSED, APPLIED, REJECTED, UNDONE
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run        AiRun?    @relation(fields: [runId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([runId])
+  @@index([userId, status])
+}
+
+// User-written recurring instructions; the morning briefing is the first (Feature 3).
+model ScheduledInstruction {
+  id          String    @id @default(cuid())
+  userId      String
+  projectId   String?
+  instruction String
+  schedule    String    // cron expression, evaluated in timeZone
+  timeZone    String    @default("UTC")
+  nextRunAt   DateTime?
+  lastRunAt   DateTime?
+  enabled     Boolean   @default(true)
+  kind        String    @default("custom") // custom, briefing, weekly_review
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project     WorkspaceProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@index([userId])
+}
+
+model Goal {
+  id         String    @id @default(cuid())
+  userId     String
+  title      String
+  why        String?
+  targetDate DateTime?
+  metric     String?
+  status     String    @default("ACTIVE") // ACTIVE, ACHIEVED, DROPPED
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  deletedAt  DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects   WorkspaceProject[]
+
+  @@index([userId, status])
+}
+
+// One row per LLM call: per-user usage and cost for limits and pricing.
+model AiRun {
+  id           String    @id @default(cuid())
+  userId       String?
+  projectId    String?
+  feature      String
+  trigger      String    @default("chat") // chat, schedule, monitor
+  model        String?
+  inputTokens  Int?
+  outputTokens Int?
+  costUsd      Decimal?  @db.Decimal(12, 6)
+  ok           Boolean   @default(true)
+  accepted     Boolean?
+  createdAt    DateTime  @default(now())
+  user         User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project      WorkspaceProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  actions      AssistantAction[]
+
+  @@index([userId, createdAt])
+  @@index([feature, createdAt])
 }
 
 model Deck {
