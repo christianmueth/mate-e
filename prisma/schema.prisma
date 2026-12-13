@@ -206,6 +206,8 @@ model PlanTask {
   dueAt       DateTime?
   estimateMinutes Int?
   recurrenceRule String?      // RRULE, e.g. FREQ=WEEKLY;BYDAY=MO
+  // Habits: on-time completions in a row before this instance (build guide, Feature 6).
+  streak      Int             @default(0)
   dependsOnId String?
   source      String          @default("user") // user, ai
   position    Int             @default(0)

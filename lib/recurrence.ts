@@ -101,3 +101,25 @@ function addMonthsClamped(date: Date, months: number) {
   next.setUTCDate(Math.min(day, lastDay));
   return next;
 }
+
+/**
+ * When a recurring instance's period ends: the next date its rule produces after its due
+ * date. Finishing before then counts as on time for a habit streak. Without a later
+ * date (the rule's UNTIL has passed) the period is the day after it is due.
+ */
+export function periodEnd(rule: RecurrenceRule, dueAt: Date) {
+  return nextOccurrence(rule, dueAt, dueAt) ?? new Date(dueAt.getTime() + 86_400_000);
+}
+
+/**
+ * Habits (build guide, Feature 6) are recurring tasks with a streak: the on-time
+ * completions in a row before this instance. An open instance whose period has passed
+ * has broken the streak, so it shows 0.
+ */
+export function currentStreak(task: { recurrenceRule: string | null; dueAt: Date | null; streak: number; status: string }, now: Date) {
+  if (!task.recurrenceRule || task.streak <= 0) return 0;
+  if (task.status === "DONE" || !task.dueAt) return task.streak;
+  const rule = parseRecurrenceRule(task.recurrenceRule);
+  if (!rule) return 0;
+  return now < periodEnd(rule, task.dueAt) ? task.streak : 0;
+}

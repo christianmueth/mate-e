@@ -36,6 +36,11 @@ type RunView = {
     events?: Array<{ title: string; startsAt: string }>;
     timeZone?: string;
     actions?: Array<{ id: string; summary: string; status: string }>;
+    // Weekly review
+    goals?: Array<{ id: string; title: string; share: number | null; done: number; total: number; completedThisWeek: number; status: string; summary: string }>;
+    slipped?: Array<{ taskId: string; title: string; projectTitle: string; dueAt: string }>;
+    completedThisWeek?: number;
+    adjustment?: string;
   } | null;
 };
 
@@ -243,7 +248,9 @@ export default function BriefingCard() {
         </section>
       ) : null}
 
-      {otherRuns.map((run) => (
+      {otherRuns.map((run) => run.kind === "weekly_review" && run.status === "READY" ? (
+        <WeeklyReviewRun key={run.id} run={run} onDismiss={() => void dismiss(run.id)} />
+      ) : (
         <section key={run.id} className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -265,6 +272,57 @@ export default function BriefingCard() {
         </section>
       ))}
     </div>
+  );
+}
+
+/** The Friday weekly review (build guide, Feature 6): progress per goal, what slipped, one adjustment. */
+function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => void }) {
+  // Seeing it on the Do page counts as opening it (the guide measures review opens).
+  useEffect(() => {
+    void fetch(`/api/briefings/${run.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen: true }) }).catch(() => undefined);
+  }, [run.id]);
+  const goals = run.data?.goals ?? [];
+  const tone = (status: string) =>
+    status === "behind" || status === "past_target" ? "text-amber-800" : status === "ahead" || status === "done" ? "text-emerald-700" : "text-slate-600";
+  return (
+    <section aria-labelledby={`review-${run.id}`} className="rounded-[1.75rem] border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-6 shadow-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-800">Weekly review</p>
+          <h2 id={`review-${run.id}`} className="mt-1 text-lg font-semibold text-slate-950">{run.title}</h2>
+        </div>
+        <button type="button" onClick={onDismiss} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
+      </div>
+      <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-800">{run.body}</p>
+      {goals.length ? (
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+          {goals.map((goal) => {
+            const percent = goal.share === null ? null : Math.round(goal.share * 100);
+            return (
+              <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3">
+                <p className="text-sm font-medium text-slate-950">{goal.title}</p>
+                <p className={`mt-0.5 text-xs ${tone(goal.status)}`}>
+                  {goal.summary}{percent === null ? "" : ` · ${percent}% of ${goal.total} tasks`} · {goal.completedThisWeek} this week
+                </p>
+                {percent !== null ? (
+                  <div className="mt-2 h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {run.data?.slipped?.length ? (
+        <p className="mt-3 text-xs text-slate-600">
+          <span className="font-medium text-slate-800">Slipped:</span> {run.data.slipped.map((task) => `${task.title} (${task.projectTitle})`).join(", ")}
+        </p>
+      ) : null}
+      {run.data?.adjustment ? (
+        <p className="mt-3 rounded-2xl bg-indigo-100/60 px-4 py-3 text-sm text-indigo-950">
+          <span className="font-semibold">Next week:</span> {run.data.adjustment}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

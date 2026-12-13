@@ -7,7 +7,7 @@ import { browserTimeZone, fetchBriefings, SCHEDULES_CHANGED_EVENT, type Briefing
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const EXAMPLES = [
-  { title: "Friday progress review", instruction: "Summarize what I finished this week, what slipped, and suggest one adjustment for next week.", time: "16:00", days: [5] },
+  { title: "Midweek check-in", instruction: "Check which of this week's tasks are at risk of slipping and suggest what to move or drop.", time: "12:00", days: [3] },
   { title: "Evening wrap-up", instruction: "Summarize what I got done today and list what's left for tomorrow.", time: "18:00", days: [1, 2, 3, 4, 5] },
   { title: "Monday planning", instruction: "Look at this week's deadlines and suggest the three things I should focus on first.", time: "08:30", days: [1] },
 ];
@@ -107,7 +107,8 @@ export default function ScheduledInstructionsCard() {
 
   if (!payload) return null;
   const { briefing, instructions, limit } = payload;
-  const atLimit = instructions.length >= limit;
+  // The weekly review is built in, like the briefing, and doesn't count toward the limit.
+  const atLimit = instructions.filter((item) => item.kind === "custom").length >= limit;
 
   return (
     <section aria-labelledby="schedules-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">

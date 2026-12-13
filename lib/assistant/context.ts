@@ -12,7 +12,10 @@ const MAX_MEMORIES = 10;
 export async function buildAssistantContext(userId: string, projectId: string, timeZone: string, now = new Date()) {
   const horizon = new Date(now.getTime() + 14 * 86_400_000);
   const [project, tasks, events, memories, followUps] = await Promise.all([
-    prisma.workspaceProject.findUnique({ where: { id: projectId }, select: { title: true, goal: true, targetDate: true, summary: true } }),
+    prisma.workspaceProject.findUnique({
+      where: { id: projectId },
+      select: { title: true, goal: true, targetDate: true, summary: true, goalRef: { select: { id: true, title: true, targetDate: true, status: true, deletedAt: true } } },
+    }),
     prisma.planTask.findMany({
       where: { userId, projectId, deletedAt: null, status: { not: "DONE" } },
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { position: "asc" }],
@@ -47,6 +50,10 @@ export async function buildAssistantContext(userId: string, projectId: string, t
   if (project?.goal) lines.push(`Goal: ${project.goal}`);
   if (project?.targetDate) lines.push(`Target date: ${local(project.targetDate).slice(0, 10)}`);
   if (project?.summary) lines.push(`Summary: ${project.summary}`);
+  const linkedGoal = project?.goalRef && !project.goalRef.deletedAt ? project.goalRef : null;
+  if (linkedGoal) {
+    lines.push(`Serves goal [${linkedGoal.id}]: ${linkedGoal.title}${linkedGoal.targetDate ? ` (target ${linkedGoal.targetDate.toISOString().slice(0, 10)})` : ""}${linkedGoal.status !== "ACTIVE" ? ` — ${linkedGoal.status.toLowerCase()}` : ""}. Use list_goals for progress.`);
+  }
 
   lines.push("", tasks.length ? `Open tasks${tasks.length > MAX_TASKS ? ` (first ${MAX_TASKS}; use list_tasks for more)` : ""}:` : "Open tasks: none yet.");
   for (const task of tasks.slice(0, MAX_TASKS)) {

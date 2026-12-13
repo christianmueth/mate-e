@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import AssistantPanel from "@/components/AssistantPanel";
 import BriefingCard from "@/components/BriefingCard";
 import FollowUpsCard from "@/components/FollowUpsCard";
+import GoalsCard from "@/components/GoalsCard";
 import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import ProjectMemoryCard from "@/components/ProjectMemoryCard";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
@@ -87,7 +88,7 @@ export default async function WorkspacePage() {
     redirect(`/?next=${encodeURIComponent("/do")}`);
   }
 
-  const { persistedWorkspace, recentRuns, projectTitle, welcomeBack } = await loadWorkspaceState(clerkUserId);
+  const { persistedWorkspace, recentRuns, projectTitle, projectId, welcomeBack } = await loadWorkspaceState(clerkUserId);
 
   const workspaceContext = persistedWorkspace.context;
   const analytics = summarizeReasoningRuns(recentRuns);
@@ -117,6 +118,8 @@ export default async function WorkspacePage() {
       </div>
 
       <FollowUpsCard />
+
+      <GoalsCard currentProjectId={projectId} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ProjectMemoryCard />
@@ -184,6 +187,7 @@ async function loadWorkspaceState(clerkUserId: string) {
         persistedWorkspace: { context: null, savedAt: null, runId: null },
         recentRuns: [] as RecentRunSummary[],
         projectTitle: null as string | null,
+        projectId: null as string | null,
         welcomeBack: null as WelcomeBack,
       };
     }
@@ -242,13 +246,14 @@ async function loadWorkspaceState(clerkUserId: string) {
     ]);
 
     const welcomeBack = project ? await checkWelcomeBack(userRecord.id, project.id) : null;
-    return { persistedWorkspace, recentRuns, projectTitle: project?.title ?? null, welcomeBack };
+    return { persistedWorkspace, recentRuns, projectTitle: project?.title ?? null, projectId: project?.id ?? null, welcomeBack };
   } catch (error) {
     console.error("[WorkspacePage] Failed to load workspace state:", error);
     return {
       persistedWorkspace: { context: null, savedAt: null, runId: null },
       recentRuns: [] as RecentRunSummary[],
       projectTitle: null as string | null,
+      projectId: null as string | null,
       welcomeBack: null as WelcomeBack,
     };
   }

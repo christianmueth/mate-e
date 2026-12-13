@@ -763,6 +763,182 @@ const tools: Record<string, ToolSpec> = {
     },
   },
 
+  list_goals: {
+    kind: "read",
+    definition: {
+      name: "list_goals",
+      description: "List the user's goals with progress computed from their linked projects: share of tasks done, tasks per week, days ahead or behind the target date, habit streaks.",
+      parameters: { type: "object", properties: { include_closed: { type: "boolean", description: "Also list achieved and dropped goals." } }, additionalProperties: false },
+    },
+    async run(ctx, args) {
+      const { describeProgress, listGoals } = await import("@/lib/goals");
+      const goals = await listGoals(ctx.userId, { includeClosed: args.include_closed === true });
+      return {
+        kind: "read",
+        result: goals.map((goal) => ({
+          id: goal.id,
+          title: goal.title,
+          status: goal.status,
+          ...(goal.why ? { why: goal.why } : {}),
+          ...(goal.metric ? { measure: goal.metric } : {}),
+          target: goal.targetDate ? goal.targetDate.slice(0, 10) : null,
+          progress: describeProgress(goal.progress),
+          tasks_done: `${goal.progress.done}/${goal.progress.total}`,
+          per_week: goal.progress.perWeek,
+          projects: goal.projects.map((project) => ({ id: project.id, title: project.title, current: project.id === ctx.projectId })),
+          ...(goal.progress.habits.length ? { habits: goal.progress.habits.map((habit) => `${habit.title}: ${habit.streak} in a row`) } : {}),
+        })),
+      };
+    },
+  },
+
+  create_goal: {
+    kind: "write",
+    definition: {
+      name: "create_goal",
+      description: "Create a goal: something the user wants to achieve, above projects, with a why, a target date and a measure. Its linked projects are its milestones; progress is measured from their tasks. Links the current project unless told otherwise. To break the goal into tasks, add tasks to the linked project.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "The goal, short and outcome-focused." },
+          why: { type: "string", description: "Why it matters to the user, if they said." },
+          target_date: { type: "string", description: "YYYY-MM-DD." },
+          measure: { type: "string", description: "How success is measured, e.g. \"10 paying customers\"." },
+          link_current_project: { type: "boolean", description: "Link the current project as a milestone (default true)." },
+        },
+        required: ["title"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { createGoal, GoalError } = await import("@/lib/goals");
+      try {
+        const goal = await createGoal(
+          ctx.userId,
+          { title: args.title, why: args.why, targetDate: args.target_date, metric: args.measure, projectIds: args.link_current_project === false ? [] : [ctx.projectId] },
+          ctx.timeZone
+        );
+        return {
+          kind: "applied",
+          result: { goal_id: goal.id, linked_project: args.link_current_project === false ? null : ctx.projectId },
+          summary: `Set a goal: ${goal.title}`,
+          before: null,
+          after: { goalId: goal.id },
+        };
+      } catch (error) {
+        if (error instanceof GoalError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, _before, after) {
+      const goalId = (after as { goalId?: string } | null)?.goalId;
+      if (!goalId) return;
+      await prisma.workspaceProject.updateMany({ where: { userId: ctx.userId, goalId }, data: { goalId: null } });
+      await prisma.goal.updateMany({ where: { id: goalId, userId: ctx.userId }, data: { deletedAt: new Date() } });
+    },
+  },
+
+  update_goal: {
+    kind: "write",
+    definition: {
+      name: "update_goal",
+      description: "Change a goal: rename it, change its why, target date or measure, or mark it achieved, dropped or active again.",
+      parameters: {
+        type: "object",
+        properties: {
+          goal_id: { type: "string" },
+          title: { type: "string" },
+          why: { type: "string" },
+          target_date: { type: ["string", "null"], description: "YYYY-MM-DD, or null to clear." },
+          measure: { type: "string" },
+          status: { type: "string", enum: ["active", "achieved", "dropped"] },
+        },
+        required: ["goal_id"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { GoalError, updateGoal } = await import("@/lib/goals");
+      const goalId = requiredId(args, "goal_id");
+      try {
+        const { goal, before } = await updateGoal(ctx.userId, goalId, {
+          title: args.title,
+          why: args.why,
+          targetDate: args.target_date,
+          metric: args.measure,
+          status: args.status,
+        });
+        const snapshot = (value: typeof before) => ({
+          goalId,
+          title: value.title,
+          why: value.why,
+          targetDate: value.targetDate?.toISOString() ?? null,
+          metric: value.metric,
+          status: value.status,
+        });
+        const summary = goal.status !== before.status
+          ? goal.status === "ACHIEVED" ? `Marked achieved: ${goal.title}` : goal.status === "DROPPED" ? `Dropped goal: ${goal.title}` : `Reopened goal: ${goal.title}`
+          : `Updated goal: ${goal.title}`;
+        return { kind: "applied", result: { updated: goalId, status: goal.status }, summary, before: snapshot(before), after: snapshot(goal) };
+      } catch (error) {
+        if (error instanceof GoalError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, before) {
+      const record = (before ?? {}) as { goalId?: string; title?: string; why?: string | null; targetDate?: string | null; metric?: string | null; status?: string };
+      if (!record.goalId) return;
+      await prisma.goal.updateMany({
+        where: { id: record.goalId, userId: ctx.userId },
+        data: {
+          title: record.title,
+          why: record.why ?? null,
+          targetDate: record.targetDate ? new Date(record.targetDate) : null,
+          metric: record.metric ?? null,
+          status: record.status,
+        },
+      });
+    },
+  },
+
+  link_project_to_goal: {
+    kind: "write",
+    definition: {
+      name: "link_project_to_goal",
+      description: "Link the current project to a goal as one of its milestones (progress then counts this project's tasks), or unlink it with goal_id null.",
+      parameters: {
+        type: "object",
+        properties: { goal_id: { type: ["string", "null"] } },
+        required: ["goal_id"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { GoalError, linkProjectToGoal } = await import("@/lib/goals");
+      const goalId = args.goal_id === null ? null : requiredId(args, "goal_id");
+      try {
+        const { previousGoalId } = await linkProjectToGoal(ctx.userId, ctx.projectId, goalId);
+        const goal = goalId ? await prisma.goal.findUnique({ where: { id: goalId }, select: { title: true } }) : null;
+        return {
+          kind: "applied",
+          result: { project: ctx.projectId, goal_id: goalId },
+          summary: goal ? `Linked ${ctx.projectTitle} to "${goal.title}"` : `Unlinked ${ctx.projectTitle} from its goal`,
+          before: { projectId: ctx.projectId, goalId: previousGoalId },
+          after: { projectId: ctx.projectId, goalId },
+        };
+      } catch (error) {
+        if (error instanceof GoalError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, before) {
+      const record = (before ?? {}) as { projectId?: string; goalId?: string | null };
+      if (!record.projectId) return;
+      const goalId = record.goalId && (await prisma.goal.count({ where: { id: record.goalId, userId: ctx.userId, deletedAt: null } })) ? record.goalId : null;
+      await prisma.workspaceProject.updateMany({ where: { id: record.projectId, userId: ctx.userId }, data: { goalId } });
+    },
+  },
+
   remember: {
     kind: "write",
     definition: {
