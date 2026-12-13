@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { extractMemoriesInBackground } from "@/lib/projectMemory";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { deleteTask, TaskError, updateTask } from "@/lib/tasks";
 
@@ -12,7 +13,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!userId) return unauthorizedResponse();
     const { id } = await context.params;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    const { task, next } = await updateTask(userId, id, body);
+    const { task, next, before } = await updateTask(userId, id, body);
+    if (before.status !== "DONE" && task.status === "DONE" && !task.recurrenceRule) {
+      // A finished task can settle a decision or reveal a fact worth remembering.
+      extractMemoriesInBackground({
+        userId,
+        projectId: task.projectId,
+        sourceRef: `task:${task.id}`,
+        text: `The user marked a task done: "${task.title}".${task.description ? `\nTask notes: ${task.description.slice(0, 1500)}` : ""}`,
+      });
+    }
     return NextResponse.json({ ok: true, task, nextInstance: next });
   } catch (error) {
     return errorResponse(error, "Unable to update the task.");
