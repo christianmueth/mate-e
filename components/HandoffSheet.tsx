@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { Handoff, HandoffType } from "@/lib/handoff";
+import { captureHref } from "@/lib/routes";
 
 /**
  * Preview between the Do conversation and another tab. Mate-E drafts a structured summary
@@ -92,9 +93,9 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: final.title, notes: toMarkdown(final), projectId: final.projectId, fromDo: true }),
       });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; id?: string; error?: string } | null;
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; id?: string; slug?: string | null; error?: string } | null;
       if (!response.ok || !data?.ok || !data.id) throw new Error(data?.error || "Couldn't save the capture.");
-      window.location.assign(`/capture/${encodeURIComponent(data.id)}`);
+      window.location.assign(captureHref(data.id, data.slug));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't open that.");
       setOpening(false);

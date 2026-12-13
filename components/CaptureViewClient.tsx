@@ -12,6 +12,7 @@ import MarkdownText from "@/components/MarkdownText";
 import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
 import { EXPORT_FORMATS, type ExportFormat } from "@/lib/captureExport";
+import { captureHref } from "@/lib/routes";
 
 // The editor is only needed once someone clicks Edit.
 const CaptureEditor = dynamic(() => import("@/components/CaptureEditor"), {
@@ -24,6 +25,8 @@ type InitialBriefing = {
   title: string;
   source: string;
   deckId: string;
+  /** Readable address, /briefings/<slug>. */
+  slug?: string;
   createdAt?: string;
 };
 
@@ -68,6 +71,12 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
     setEditing(false);
   }
 
+  /** A rename changes the address: move to it, otherwise just reload the server data. */
+  function followAddress(slug: string | undefined) {
+    if (briefing?.deckId && slug && slug !== briefing.slug) router.replace(captureHref(briefing.deckId, slug));
+    else router.refresh();
+  }
+
   async function save() {
     if (!briefing?.deckId || saving) return;
     setSaving(true);
@@ -77,12 +86,12 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: draftTitle, ...(notesChanged ? { notes: `${HTML_MARKER}${sanitizeCaptureHtml(draftNotes)}` } : {}) }),
       });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string; error?: string } | null;
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string; slug?: string; error?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save your changes.");
-      setBriefing({ ...briefing, title: data.title ?? draftTitle, notes: data.notes ?? draftNotes });
+      setBriefing({ ...briefing, title: data.title ?? draftTitle, notes: data.notes ?? draftNotes, slug: data.slug ?? briefing.slug });
       setEditing(false);
       toast.success("Capture saved.");
-      router.refresh();
+      followAddress(data.slug);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't save your changes.");
     } finally {
@@ -105,7 +114,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
     try {
       const data = JSON.parse(storedData) as { notes?: string; title?: string; source?: string; deckId?: string };
       if (data.deckId) {
-        router.replace(`/capture/${encodeURIComponent(data.deckId)}`);
+        router.replace(captureHref(data.deckId));
         return;
       }
       setBriefing({ notes: data.notes || "", title: data.title || "Capture", source: data.source || "", deckId: "" });
@@ -323,8 +332,12 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
             onPreview={setPreview}
             onApplied={(captureId, saved) => {
               setLibraryVersion((current) => current + 1);
-              if (briefing?.deckId === captureId) setBriefing({ ...briefing, ...saved });
-              router.refresh();
+              if (briefing?.deckId === captureId) {
+                setBriefing({ ...briefing, ...saved, slug: saved.slug ?? briefing.slug });
+                followAddress(saved.slug);
+              } else {
+                router.refresh();
+              }
             }}
           />
         </div>

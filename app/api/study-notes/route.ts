@@ -4,7 +4,7 @@ import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { callLLMResult } from "@/lib/aiClient";
 import { prisma, safeUpsertUser } from "@/lib/db";
-import { WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
+import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
 export const runtime = "nodejs";
@@ -321,6 +321,7 @@ export async function POST(req: Request) {
     }
 
     let deckId: string | null = null;
+    let slug: string | null = null;
     let persisted = false;
     try {
       const userRow = await safeUpsertUser(authResult.userId, { id: true });
@@ -344,6 +345,7 @@ export async function POST(req: Request) {
         });
         deckId = deck.id;
         persisted = true;
+        slug = await assignCaptureSlug(userRow.id, deck.id, title).catch(() => null);
       }
     } catch (persistError) {
       console.error("[StudyNotes] Failed to persist workspace briefing:", persistError);
@@ -355,6 +357,7 @@ export async function POST(req: Request) {
       title,
       source,
       deckId,
+      slug,
       persisted,
     });
 

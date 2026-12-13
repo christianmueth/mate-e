@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { upload } from "@vercel/blob/client";
 import { uploadCaptureImage } from "@/components/CaptureEditor";
+import { captureHref } from "@/lib/routes";
 
 type IntakeMode = "upload" | "paste" | "write";
 type UploadKind = "pdf" | "subtitle" | "video" | "image";
@@ -270,7 +271,7 @@ export default function CreateForm({
           sessionStorage.setItem("latestStudyNotes", JSON.stringify(data));
           toast.success("Your project briefing is ready.");
           // Saved captures get a permanent link, so they can be reopened from Past captures.
-          window.location.href = data.deckId ? `/capture/${encodeURIComponent(data.deckId)}` : "/capture/latest";
+          window.location.href = data.deckId ? captureHref(data.deckId, data.slug) : "/capture/latest";
         } else {
           throw new Error("We couldn't prepare the project briefing.");
         }
