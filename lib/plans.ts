@@ -309,6 +309,47 @@ async function scheduleBlocks(tasks: PlanTask[], ctx: ToolContext, now: Date, ho
   }
 }
 
+/**
+ * One free work block for a task in a draft plan (a task the user added, or one the first
+ * pass couldn't fit). Same rules as scheduleBlocks: before the due date when possible, then
+ * anywhere in the next 60 days; around the draft's other blocks with a break; at most 4
+ * hours of plan work a day. Returns local "YYYY-MM-DDTHH:mm" times, or null.
+ */
+export async function findPlanSlot(
+  ctx: ToolContext,
+  input: { estimateMinutes?: unknown; due?: unknown; reserved?: unknown; now?: Date }
+) {
+  const now = input.now ?? new Date();
+  const minutes = Math.min(Math.max(Math.ceil((clampEstimate(input.estimateMinutes) ?? 60) / 30) * 30, 30), MAX_BLOCK_MINUTES);
+  const reserved: Array<{ start: Date; end: Date }> = [];
+  const minutesByDay = new Map<string, number>();
+  for (const item of Array.isArray(input.reserved) ? input.reserved.slice(0, 20) : []) {
+    const record = (item ?? {}) as { start?: unknown; end?: unknown };
+    const start = parseLocalDateTime(record.start, ctx.timeZone, 9);
+    const end = parseLocalDateTime(record.end, ctx.timeZone, 10);
+    if (!start || !end || end <= start) continue;
+    reserved.push({ start, end: new Date(end.getTime() + BREAK_MINUTES * 60_000) });
+    const day = localDateString(start, ctx.timeZone);
+    minutesByDay.set(day, (minutesByDay.get(day) ?? 0) + Math.round((end.getTime() - start.getTime()) / 60_000));
+  }
+  const extraBusy = [...reserved];
+  for (const [day, used] of minutesByDay) {
+    if (used + minutes > MAX_PLANNED_MINUTES_PER_DAY) {
+      const [year, month, date] = day.split("-").map(Number);
+      extraBusy.push({ start: zonedTimeToUtc(year, month, date, 0, 0, ctx.timeZone), end: endOfLocalDay(day, ctx.timeZone) });
+    }
+  }
+  const horizonEnd = new Date(now.getTime() + MAX_HORIZON_DAYS * 86_400_000);
+  const today = localDateString(now, ctx.timeZone);
+  const due = normalizeDate(input.due, today, null);
+  const dueEnd = due ? endOfLocalDay(due, ctx.timeZone) : null;
+  const find = async (to: Date) => (await findFreeSlots(ctx, { from: now, to, durationMinutes: minutes, count: 1, extraBusy }))[0];
+  let slot = dueEnd && dueEnd > now ? await find(new Date(Math.min(dueEnd.getTime(), horizonEnd.getTime()))) : undefined;
+  if (!slot) slot = await find(horizonEnd);
+  if (!slot) return null;
+  return { start: formatLocal(slot.start, ctx.timeZone).slice(0, 16), end: formatLocal(slot.end, ctx.timeZone).slice(0, 16) };
+}
+
 /** What the client sends back after review: only the tasks and subtasks the user kept. */
 export type PlanApplyInput = {
   title?: unknown;

@@ -23,6 +23,8 @@ type DraftTask = Omit<PlanTask, "block"> & {
   blockStart: string;
   blockEnd: string;
   includeBlock: boolean;
+  /** Mate-E looked and found no free time for it. */
+  noSlot?: boolean;
 };
 type Applied = { actionId: string; summary: string; undone: boolean; project: { id: string; title: string; active: boolean; created: boolean } };
 type ProjectOption = { id: string; title: string; active: boolean };
@@ -113,6 +115,11 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const [undoing, setUndoing] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [booking, setBooking] = useState<Set<string>>(() => new Set());
+  const draftRef = useRef<DraftTask[]>([]);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
   // Remount the calendar after changes so it reloads its events.
   const [calendarKey, setCalendarKey] = useState(0);
 
@@ -140,7 +147,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const keptTasks = draft.filter((task) => task.title.trim());
   const keptBlocks = keptTasks.filter((task) => task.includeBlock).length;
   const problems = keptTasks.map(blockProblem).filter(Boolean);
-  const canApply = keptTasks.length > 0 && !problems.length && !(creatingProject && !newProjectTitle.trim());
+  const canApply = keptTasks.length > 0 && !problems.length && !booking.size && !(creatingProject && !newProjectTitle.trim());
 
   function projectFields(forPreview = false) {
     if (creatingProject) return { newProjectTitle: newProjectTitle.trim() || (forPreview ? "New project" : "") };
@@ -174,7 +181,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       if (!response.ok || !data?.ok || !data.plan) throw new Error(data?.error || "Couldn't build a plan right now.");
       setPlan(data.plan);
       setPlanTitle(data.plan.title);
-      setDraft(toDraft(data.plan));
+      const nextDraft = toDraft(data.plan);
+      draftRef.current = nextDraft;
+      setDraft(nextDraft);
+      void autoBook(nextDraft.filter((task) => !task.includeBlock).map((task) => task.key));
       setRevision("");
       if (creatingProject && !newProjectTitle.trim()) setNewProjectTitle(data.plan.title);
     } catch (err) {
@@ -295,9 +305,52 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     updateTask(task.key, { blockStart: start, blockEnd: start ? fromMinutes(toMinutes(start) + length) : task.blockEnd });
   }
 
+  /**
+   * Book a free time block for each of these tasks, one after another so each one avoids
+   * the blocks already in the draft. A task with no free time is left unbooked and marked.
+   */
+  async function autoBook(keys: string[], fallbackToDefault = false) {
+    if (!keys.length) return;
+    setBooking((current) => new Set([...current, ...keys]));
+    const booked = new Map<string, { start: string; end: string }>();
+    for (const key of keys) {
+      const task = draftRef.current.find((item) => item.key === key);
+      if (!task) continue;
+      const reserved = draftRef.current
+        .filter((item) => item.key !== key && item.includeBlock && item.blockDate && !booked.has(item.key))
+        .map((item) => ({ start: `${item.blockDate}T${item.blockStart}`, end: `${item.blockDate}T${item.blockEnd}` }))
+        .concat([...booked.values()]);
+      let block: { start: string; end: string } | null = null;
+      try {
+        const response = await fetch("/api/plans/slot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ estimateMinutes: task.estimateMinutes, due: task.due, reserved, timeZone: browserTimeZone(), ...projectFields(true) }),
+        });
+        const data = (await response.json().catch(() => null)) as { ok?: boolean; block?: { start: string; end: string } | null } | null;
+        block = response.ok && data?.ok ? data.block ?? null : null;
+      } catch {
+        block = null;
+      }
+      if (block) {
+        booked.set(key, block);
+        updateTask(key, { includeBlock: true, noSlot: false, blockDate: block.start.slice(0, 10), blockStart: block.start.slice(11, 16), blockEnd: block.end.slice(11, 16) });
+      } else if (fallbackToDefault) {
+        const minutes = Math.min(task.estimateMinutes ?? 60, 4 * 60);
+        updateTask(key, { includeBlock: true, noSlot: false, blockDate: task.blockDate || task.due || today(), blockStart: "09:00", blockEnd: fromMinutes(9 * 60 + minutes) });
+      } else {
+        updateTask(key, { noSlot: true });
+      }
+      setBooking((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
   function addBlock(task: DraftTask) {
-    const minutes = Math.min(task.estimateMinutes ?? 60, 4 * 60);
-    updateTask(task.key, { includeBlock: true, blockDate: task.blockDate || task.due || today(), blockStart: "09:00", blockEnd: fromMinutes(9 * 60 + minutes) });
+    void autoBook([task.key], true);
   }
 
   function moveTask(index: number, offset: number) {
@@ -315,10 +368,13 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   }
 
   function addTask() {
-    setDraft((current) => [...current, {
+    const task: DraftTask = {
       key: newKey("t"), title: "", notes: "", priority: 2, estimateMinutes: 60, due: deadline || null, subtasks: [],
       showNotes: false, blockDate: "", blockStart: "09:00", blockEnd: "10:00", includeBlock: false,
-    }]);
+    };
+    draftRef.current = [...draftRef.current, task];
+    setDraft((current) => [...current, task]);
+    void autoBook([task.key]);
   }
 
   function updateSubtask(taskKey: string, subKey: string, patch: Partial<DraftSubtask>) {
@@ -537,7 +593,9 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                         ) : null}
 
                         <div className="mt-2 px-1.5">
-                          {task.includeBlock ? (
+                          {booking.has(task.key) ? (
+                            <p className="text-xs text-cyan-800">Finding a free time on your calendar…</p>
+                          ) : task.includeBlock ? (
                             <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-cyan-50 px-2 py-1.5 text-xs text-cyan-950">
                               <span className="font-medium">Time block</span>
                               <input type="date" value={task.blockDate} onChange={(event) => updateTask(task.key, { blockDate: event.target.value })} aria-label="Block date" className={smallInput} />
@@ -548,9 +606,12 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                               <button type="button" onClick={() => updateTask(task.key, { includeBlock: false })} className="ml-auto rounded-full px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-100">Don’t book</button>
                             </div>
                           ) : (
-                            <button type="button" onClick={() => addBlock(task)} className="text-xs font-medium text-cyan-800 hover:text-cyan-950">
-                              + Book time on the calendar
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              {task.noSlot ? <span className="text-slate-500">No free time found in the next 60 days.</span> : null}
+                              <button type="button" onClick={() => addBlock(task)} className="font-medium text-cyan-800 hover:text-cyan-950">
+                                + Book time on the calendar
+                              </button>
+                            </div>
                           )}
                           {problem ? <p className="mt-1 text-xs text-rose-700">{problem}</p> : null}
                         </div>
