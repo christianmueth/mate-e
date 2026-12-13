@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
 import { clearHandoffDraft, readHandoffDraft } from "@/components/HandoffSheet";
 import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
-import { clearLocalProjectState } from "@/lib/workspaceContext";
 import type { PlanProposal, PlanTask } from "@/lib/plans";
 
 /**
- * Plan page: describe a goal, pick the project it belongs to (or name a new one), and
+ * Plan page: pick a task in the current project (switch projects with the project switcher)
+ * or name a new one, and
  * Mate-E drafts tasks and books work blocks in your free time. Everything in the draft can
  * be edited, reordered, removed or added to, or Mate-E can be asked to change it. Nothing is
  * saved until "Add to …", and the whole plan can be undone in one click.
@@ -26,11 +26,9 @@ type DraftTask = Omit<PlanTask, "block"> & {
   /** Mate-E looked and found no free time for it. */
   noSlot?: boolean;
 };
-type Applied = { actionId: string; summary: string; undone: boolean; project: { id: string; title: string; active: boolean; created: boolean } };
-type ProjectOption = { id: string; title: string; active: boolean };
+type Applied = { actionId: string; summary: string; undone: boolean };
 type TaskOption = { id: string; title: string; dueAt: string | null; stepCount: number };
 
-const NEW_PROJECT = "__new__";
 const NEW_TASK = "__new_task__";
 const ESTIMATES = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 
@@ -111,10 +109,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const [notes, setNotes] = useState(initialNotes);
   const [showNotes, setShowNotes] = useState(Boolean(initialNotes));
   const [deadline, setDeadline] = useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDeadline) ? initialDeadline : "");
-  const [projects, setProjects] = useState<ProjectOption[] | null>(null);
-  const [projectChoice, setProjectChoice] = useState("");
-  const [newProjectTitle, setNewProjectTitle] = useState("");
-  // Plans are built for one task: an open task in the project, or a new one typed here.
+  // Plans are built for one task in the current project: an open task, or a new one.
   const [projectTasks, setProjectTasks] = useState<TaskOption[] | null>(null);
   const [taskChoice, setTaskChoice] = useState(focusTaskId || (initialObjective ? NEW_TASK : ""));
   const [tasksVersion, setTasksVersion] = useState(0);
@@ -126,7 +121,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState<Applied | null>(null);
   const [undoing, setUndoing] = useState(false);
-  const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [booking, setBooking] = useState<Set<string>>(() => new Set());
   const draftRef = useRef<DraftTask[]>([]);
@@ -136,27 +130,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   // Remount the calendar after changes so it reloads its events.
   const [calendarKey, setCalendarKey] = useState(0);
 
+  // Open tasks of the current project, for the task picker.
   useEffect(() => {
-    void fetch("/api/projects", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((data: { ok?: boolean; projects?: ProjectOption[] }) => {
-        if (!data.ok || !data.projects) return;
-        setProjects(data.projects);
-        setProjectChoice((current) => current || data.projects!.find((project) => project.active)?.id || data.projects![0]?.id || NEW_PROJECT);
-      })
-      .catch(() => setProjects([]));
-  }, []);
-
-  // Open tasks of the chosen project, for the task picker.
-  useEffect(() => {
-    if (!projectChoice || projectChoice === NEW_PROJECT) {
-      setProjectTasks([]);
-      setTaskChoice((current) => (current && current !== NEW_TASK ? NEW_TASK : current || NEW_TASK));
-      return;
-    }
     let cancelled = false;
-    setProjectTasks(null);
-    fetch(`/api/plans/tasks?projectId=${encodeURIComponent(projectChoice)}`, { cache: "no-store" })
+    fetch("/api/plans/tasks", { cache: "no-store" })
       .then((response) => response.json())
       .then((data: { ok?: boolean; tasks?: TaskOption[] }) => {
         if (cancelled) return;
@@ -169,11 +146,15 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           return list.length ? "" : NEW_TASK;
         });
       })
-      .catch(() => !cancelled && setProjectTasks([]));
+      .catch(() => {
+        if (cancelled) return;
+        setProjectTasks([]);
+        setTaskChoice((current) => current || NEW_TASK);
+      });
     return () => {
       cancelled = true;
     };
-  }, [projectChoice, tasksVersion, focusTaskId]);
+  }, [tasksVersion, focusTaskId]);
 
   // The task's due date is the plan's deadline unless one was set.
   const chosenTask = projectTasks?.find((task) => task.id === taskChoice) ?? null;
@@ -211,17 +192,16 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     setNotes(noteLines);
     setShowNotes(Boolean(noteLines));
     if (handoff.deadline) setDeadline(handoff.deadline);
-    setProjectChoice(handoff.projectId);
     setFromDo(true);
     setStartFromDraft(true);
   }, [handoffDraftId]);
 
   useEffect(() => {
-    if (!startFromDraft || projects === null) return;
+    if (!startFromDraft) return;
     setStartFromDraft(false);
     void generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once after the draft fills the form
-  }, [startFromDraft, projects]);
+  }, [startFromDraft]);
 
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -231,20 +211,13 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on arrival
   }, []);
 
-  const creatingProject = projectChoice === NEW_PROJECT;
-  const targetName = creatingProject ? newProjectTitle.trim() || "a new project" : projects?.find((project) => project.id === projectChoice)?.title || "this project";
   const planningNewTask = taskChoice === NEW_TASK;
   const taskName = planningNewTask ? objective.trim() : chosenTask?.title ?? "";
   const canBuild = Boolean(taskName) && (planningNewTask || Boolean(chosenTask));
   const keptTasks = draft.filter((task) => task.title.trim());
   const keptBlocks = keptTasks.filter((task) => task.includeBlock).length;
   const problems = keptTasks.map(blockProblem).filter(Boolean);
-  const canApply = keptTasks.length > 0 && Boolean(taskName) && !problems.length && !booking.size && !(creatingProject && !newProjectTitle.trim());
-
-  function projectFields(forPreview = false) {
-    if (creatingProject) return { newProjectTitle: newProjectTitle.trim() || (forPreview ? "New project" : "") };
-    return projectChoice ? { projectId: projectChoice } : {};
-  }
+  const canApply = keptTasks.length > 0 && Boolean(taskName) && !problems.length && !booking.size;
 
   async function generate(change?: string) {
     if (!canBuild || generating) return;
@@ -272,7 +245,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           notes: revisionNotes,
           deadline: deadline || null,
           timeZone: browserTimeZone(),
-          ...projectFields(true),
           ...(planningNewTask ? { newTask: true } : { taskId: taskChoice }),
         }),
       });
@@ -285,7 +257,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       setDraft(nextDraft);
       void autoBook(nextDraft.filter((task) => !task.includeBlock).map((task) => task.key));
       setRevision("");
-      if (creatingProject && !newProjectTitle.trim()) setNewProjectTitle(data.plan.title);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't build a plan right now.");
     } finally {
@@ -307,7 +278,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           timeZone: browserTimeZone(),
           goal: taskName,
           deadline: deadline || null,
-          ...projectFields(),
           ...(planningNewTask ? { newTaskTitle: taskName, newTaskNotes: showNotes ? notes : "" } : { taskId: taskChoice }),
           tasks: keptTasks.map((task) => ({
             title: task.title,
@@ -321,15 +291,9 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       });
       const data = (await response.json().catch(() => null)) as {
         ok?: boolean; actionId?: string; summary?: string; error?: string;
-        project?: Applied["project"];
       } | null;
-      if (!response.ok || !data?.ok || !data.actionId || !data.project) throw new Error(data?.error || "Couldn't save the plan.");
-      setApplied({ actionId: data.actionId, summary: data.summary || "Plan added.", undone: false, project: data.project });
-      if (data.project.created) {
-        setProjects((current) => [...(current ?? []), { id: data.project!.id, title: data.project!.title, active: false }]);
-        setProjectChoice(data.project.id);
-        setNewProjectTitle("");
-      }
+      if (!response.ok || !data?.ok || !data.actionId) throw new Error(data?.error || "Couldn't save the plan.");
+      setApplied({ actionId: data.actionId, summary: data.summary || "Plan added.", undone: false });
       setPlan(null);
       setDraft([]);
       if (planningNewTask) {
@@ -339,7 +303,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       setTasksVersion((version) => version + 1);
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
-      toast.success(`Plan added to ${data.project.title}.`);
+      toast.success("Plan added to your tasks and calendar.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the plan.");
     } finally {
@@ -359,10 +323,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't undo that.");
       setApplied({ ...applied, undone: true });
-      if (applied.project.created) {
-        setProjects((current) => (current ?? []).filter((project) => project.id !== applied.project.id));
-        setProjectChoice((current) => (current === applied.project.id ? projects?.find((project) => project.active)?.id || NEW_PROJECT : current));
-      }
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
       toast.success("Plan removed.");
@@ -370,25 +330,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       toast.error(err instanceof Error ? err.message : "Couldn't undo that.");
     } finally {
       setUndoing(false);
-    }
-  }
-
-  async function switchToProject() {
-    if (!applied || switching) return;
-    setSwitching(true);
-    try {
-      const response = await fetch(`/api/projects/${applied.project.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ active: true }),
-      });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't switch projects.");
-      clearLocalProjectState();
-      window.location.assign("/app/workspace");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't switch projects.");
-      setSwitching(false);
     }
   }
 
@@ -429,7 +370,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         const response = await fetch("/api/plans/slot", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ estimateMinutes: task.estimateMinutes, due: task.due, reserved, timeZone: browserTimeZone(), ...projectFields(true) }),
+          body: JSON.stringify({ estimateMinutes: task.estimateMinutes, due: task.due, reserved, timeZone: browserTimeZone() }),
         });
         const data = (await response.json().catch(() => null)) as { ok?: boolean; block?: { start: string; end: string } | null } | null;
         block = response.ok && data?.ok ? data.block ?? null : null;
@@ -481,38 +422,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     void autoBook([task.key]);
   }
 
-  const projectPicker = (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className="block text-sm font-medium text-slate-800">
-        Project
-        <select
-          value={projectChoice}
-          onChange={(event) => setProjectChoice(event.target.value)}
-          disabled={projects === null}
-          className="mt-2 block max-w-[16rem] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-        >
-          {projects === null ? <option value="">Loading…</option> : null}
-          {(projects ?? []).map((project) => (
-            <option key={project.id} value={project.id}>{project.title}{project.active ? " (current)" : ""}</option>
-          ))}
-          <option value={NEW_PROJECT}>+ New project…</option>
-        </select>
-      </label>
-      {creatingProject ? (
-        <label className="block text-sm font-medium text-slate-800">
-          New project name
-          <input
-            value={newProjectTitle}
-            onChange={(event) => setNewProjectTitle(event.target.value)}
-            placeholder={plan ? "Name the project" : "Optional: Mate-E can name it"}
-            maxLength={160}
-            className="mt-2 block w-64 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-          />
-        </label>
-      ) : null}
-    </div>
-  );
-
   return (
     <div className="grid gap-5">
       <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
@@ -527,7 +436,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
 
         <div className="mt-5 grid gap-4">
           <div className="flex flex-wrap items-end gap-3">
-            {plan ? null : projectPicker}
             <label className="block min-w-[16rem] flex-1 text-sm font-medium text-slate-800">
               Task to plan
               <select
@@ -612,25 +520,14 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           <div className={applied.undone ? "mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4" : "mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"}>
             <p className="text-sm font-medium text-slate-900">
               {applied.undone
-                ? `Plan removed. Nothing from it is left on your calendar or task list${applied.project.created ? `, and the new project ${applied.project.title} was removed` : ""}.`
-                : `${applied.summary}, in ${applied.project.created ? "the new project " : ""}${applied.project.title}.`}
+                ? "Plan removed. Nothing from it is left on your calendar or task list."
+                : `${applied.summary}.`}
             </p>
             {applied.undone ? null : (
               <div className="mt-3 flex flex-wrap gap-2">
-                {applied.project.active ? (
-                  <Link href="/app/workspace" className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
-                    Start on the Do page
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void switchToProject()}
-                    disabled={switching}
-                    className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    {switching ? "Opening…" : `Open ${applied.project.title}`}
-                  </button>
-                )}
+                <Link href="/app/workspace" className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                  Start on the Do page
+                </Link>
                 <button
                   type="button"
                   onClick={() => void undo()}
@@ -769,7 +666,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             </div>
 
             <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3">
-              {projectPicker}
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -779,7 +675,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   {applying
                     ? "Adding…"
-                    : `Add ${keptTasks.length} step${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""}${creatingProject ? ` to ${targetName}` : ""}`}
+                    : `Add ${keptTasks.length} step${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""}`}
                 </button>
                 <button
                   type="button"
@@ -788,7 +684,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   Discard
                 </button>
-                {creatingProject && !newProjectTitle.trim() ? <p className="text-xs text-rose-700">Name the new project first.</p> : null}
                 {problems.length ? <p className="text-xs text-rose-700">Fix the time block marked above first.</p> : null}
               </div>
             </div>
