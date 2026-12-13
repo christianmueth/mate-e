@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { runAfterResponse, track } from "@/lib/analytics";
-import { nextOccurrence, parseRecurrenceRule } from "@/lib/recurrence";
+import { currentStreak, nextOccurrence, parseRecurrenceRule, periodEnd } from "@/lib/recurrence";
 
 /**
  * Task service: the single place tasks are created, changed and completed. API routes
@@ -24,6 +24,7 @@ export const taskSelect = {
   dueAt: true,
   estimateMinutes: true,
   recurrenceRule: true,
+  streak: true,
   dependsOnId: true,
   source: true,
   position: true,
@@ -130,11 +131,14 @@ async function assertRelatedTasks(userId: string, projectId: string, taskId: str
 }
 
 export async function listTasks(userId: string, projectId: string, options: { includeDone?: boolean } = {}) {
-  return prisma.planTask.findMany({
+  const tasks = await prisma.planTask.findMany({
     where: { userId, projectId, deletedAt: null, ...(options.includeDone ? {} : { status: { not: "DONE" } }) },
     orderBy: [{ position: "asc" }, { dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
     select: taskSelect,
   });
+  // A habit that missed its period shows its streak as broken.
+  const now = new Date();
+  return tasks.map((task) => ({ ...task, streak: currentStreak(task, now) }));
 }
 
 export async function getTask(userId: string, taskId: string) {
@@ -202,6 +206,9 @@ export async function completeTask(userId: string, taskId: string, extra: Prisma
     const rule = existing.recurrenceRule ? parseRecurrenceRule(existing.recurrenceRule) : null;
     if (rule) {
       const nextDue = nextOccurrence(rule, existing.dueAt ?? now, now);
+      // Habit streak: finished within its period continues it, late starts a new one.
+      const onTime = !existing.dueAt || now < periodEnd(rule, existing.dueAt);
+      const streak = onTime ? existing.streak + 1 : 1;
       if (nextDue) {
         next = await tx.planTask.create({
           data: {
@@ -213,6 +220,7 @@ export async function completeTask(userId: string, taskId: string, extra: Prisma
             priority: existing.priority,
             estimateMinutes: existing.estimateMinutes,
             recurrenceRule: existing.recurrenceRule,
+            streak,
             source: existing.source,
             position: existing.position,
             dueAt: nextDue,

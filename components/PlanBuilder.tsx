@@ -143,7 +143,9 @@ function today() {
 
 const PRIORITY_LABEL: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
 
-export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "", handoffDraftId = "" }: {
+export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "", handoffDraftId = "", goalId = "" }: {
+  /** Planning a goal's milestone: the saved plan's project is linked to this goal. */
+  goalId?: string;
   /** A draft made from the Do conversation (sessionStorage id): fill in and build. */
   handoffDraftId?: string;
   /** A task to open ready to schedule (the Plan link on a task). */
@@ -337,6 +339,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           timeZone: browserTimeZone(),
           goal: taskName,
           deadline: deadline || null,
+          ...(goalId ? { goalId } : {}),
           ...(planningNewTask ? { newTaskTitle: taskName, newTaskNotes: showNotes ? notes : "" } : { taskId: taskChoice }),
           tasks: keptTasks.map((task) => ({
             title: task.title,

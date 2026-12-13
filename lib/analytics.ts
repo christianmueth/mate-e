@@ -28,6 +28,9 @@ export const ANALYTICS_EVENTS = [
   // Follow-ups
   "follow_up_created",
   "follow_up_resolved",
+  // Goals and weekly review
+  "goal_created",
+  "goal_status_changed",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

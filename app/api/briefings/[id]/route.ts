@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { runAfterResponse, track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +16,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (body.dismissed === true) {
     await prisma.scheduledRun.updateMany({ where: { id, userId }, data: { dismissedAt: now } });
   } else if (body.seen === true) {
-    await prisma.scheduledRun.updateMany({ where: { id, userId, openedAt: null }, data: { openedAt: now } });
+    const seen = await prisma.scheduledRun.updateMany({ where: { id, userId, openedAt: null }, data: { openedAt: now } });
+    if (seen.count) {
+      const run = await prisma.scheduledRun.findUnique({ where: { id }, select: { kind: true } });
+      runAfterResponse(() => track(userId, "briefing_opened", { properties: { kind: run?.kind ?? null, via: "app" } }));
+    }
   }
   return NextResponse.json({ ok: true });
 }

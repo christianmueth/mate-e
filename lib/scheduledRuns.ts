@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { buildBriefing, type BriefingData } from "@/lib/briefing";
+import type { ReviewData } from "@/lib/weeklyReview";
 import { describeSchedule, formatSchedule, isDaytime, nextRunAt, parseSchedule } from "@/lib/schedule";
 import { getAppUrl } from "@/lib/stripe";
 
@@ -109,7 +110,7 @@ export async function createCustomInstruction(input: {
   if (!parsed || !parsed.days.length) throw new InstructionError("Pick at least one day and a time.");
   const [limit, active] = await Promise.all([
     customInstructionLimit(input.userId),
-    prisma.scheduledInstruction.count({ where: { userId: input.userId, kind: { not: "briefing" }, deletedAt: null } }),
+    prisma.scheduledInstruction.count({ where: { userId: input.userId, kind: "custom", deletedAt: null } }),
   ]);
   if (active >= limit) {
     throw new InstructionError(
@@ -194,6 +195,13 @@ export async function runInstruction(instruction: Instruction, now = new Date(),
       body = briefing.body;
       data = briefing.data as unknown as Prisma.InputJsonValue;
       status = briefing.status;
+    } else if (instruction.kind === "weekly_review") {
+      const { buildWeeklyReview } = await import("@/lib/weeklyReview");
+      const review = await buildWeeklyReview(instruction.userId, instruction.timeZone, now);
+      title = review.title;
+      body = review.body;
+      data = review.data as unknown as Prisma.InputJsonValue;
+      status = review.status;
     } else {
       const { runAssistant } = await import("@/lib/assistant/run");
       if (!projectId) projectId = (await getActiveWorkspaceProject(instruction.userId)).id;
@@ -340,6 +348,23 @@ export function renderRunEmail(run: { id: string; kind: string; title: string; b
         <div style="font-size:12px;color:#64748b;margin:2px 0 8px">${escapeHtml(item.projectTitle)} · ${escapeHtml(item.reasons.join(", "))}${item.slotStart && item.slotEnd ? ` · ${escapeHtml(time(item.slotStart))}–${escapeHtml(time(item.slotEnd))}` : ""}</div>
         ${button("Done", `/do?briefing=${run.id}&task=${item.taskId}&act=done`)}${button("Snooze to tomorrow", `/do?briefing=${run.id}&task=${item.taskId}&act=snooze`)}${item.slotStart ? button("Add to calendar", `/do?briefing=${run.id}&task=${item.taskId}&act=calendar`) : ""}
       </div>`).join("");
+  }
+
+  if (run.kind === "weekly_review" && run.data && typeof run.data === "object") {
+    const data = run.data as unknown as ReviewData;
+    const goalRow = (goal: ReviewData["goals"][number]) => {
+      const percent = goal.share === null ? null : Math.round(goal.share * 100);
+      const color = goal.status === "behind" || goal.status === "past_target" ? "#b45309" : goal.status === "ahead" || goal.status === "done" ? "#047857" : "#334155";
+      return `
+      <div style="border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin:0 0 10px">
+        <div style="font-weight:600;color:#0f172a">${escapeHtml(goal.title)}</div>
+        <div style="font-size:12px;color:${color};margin:2px 0 6px">${escapeHtml(goal.summary)}${percent === null ? "" : ` · ${percent}% of ${goal.total} tasks done`} · ${goal.completedThisWeek} this week</div>
+        ${percent === null ? "" : `<div style="height:6px;border-radius:999px;background:#e2e8f0"><div style="height:6px;border-radius:999px;background:#0f766e;width:${percent}%"></div></div>`}
+      </div>`;
+    };
+    itemsHtml = (data.goals ?? []).map(goalRow).join("")
+      + (data.slipped?.length ? `<p style="margin:0 0 10px;font-size:13px;color:#475569"><strong>Slipped:</strong> ${data.slipped.map((task) => escapeHtml(task.title)).join(", ")}</p>` : "")
+      + (data.adjustment ? `<p style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f0fdfa;color:#134e4a;font-size:14px"><strong>Next week:</strong> ${escapeHtml(data.adjustment)}</p>` : "");
   }
 
   const pixelToken = signLink("open", run.id);

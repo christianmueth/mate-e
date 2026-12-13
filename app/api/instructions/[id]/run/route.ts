@@ -26,7 +26,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
     const outcome = await runInstruction(instruction, new Date(), { email: false });
     if (outcome.status === "SKIPPED") {
-      return NextResponse.json({ ok: true, skipped: true, message: "Nothing is due today, so there's no briefing to show." });
+      const message = instruction.kind === "weekly_review"
+        ? "There are no active goals to review yet."
+        : "Nothing is due today, so there's no briefing to show.";
+      return NextResponse.json({ ok: true, skipped: true, message });
     }
     const run = outcome.runId ? await prisma.scheduledRun.findUnique({ where: { id: outcome.runId } }) : null;
     return NextResponse.json({ ok: outcome.status === "READY", run: run ? runForClient(run) : null, error: outcome.status === "FAILED" ? "Mate-E couldn't finish that run." : undefined });

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function WorkspaceOperationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ objective?: string; sourceMaterial?: string; deadline?: string; task?: string; draft?: string }>;
+  searchParams: Promise<{ objective?: string; sourceMaterial?: string; deadline?: string; task?: string; draft?: string; goal?: string }>;
 }) {
   const resolvedSearchParams = await searchParams;
   const { projectName } = await getCurrentProjectFrame();
@@ -22,6 +22,7 @@ export default async function WorkspaceOperationsPage({
         autoStart={Boolean(resolvedSearchParams.objective?.trim())}
         focusTaskId={normalizeSearchValue(resolvedSearchParams.task, 64)}
         handoffDraftId={normalizeSearchValue(resolvedSearchParams.draft, 32)}
+        goalId={normalizeSearchValue(resolvedSearchParams.goal, 64)}
       />
     </div>
   );

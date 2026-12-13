@@ -16,6 +16,7 @@ type Task = {
   parentId: string | null;
   source: string;
   recurrenceRule: string | null;
+  streak?: number;
 };
 
 type Waiting = { contactName: string; waitUntil: string; due: boolean };
@@ -183,7 +184,7 @@ function TaskRow({ task, now, busy, onComplete, onWait, waiting, small }: { task
               {waiting.due ? "" : ` · check back ${new Date(waiting.waitUntil).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
             </span>
           ) : task.status === "WAITING" ? <span>Waiting</span> : null}
-          {task.recurrenceRule ? <span>Repeats</span> : null}
+          {task.recurrenceRule ? <span>{task.streak ? `Repeats · ${task.streak} in a row` : "Repeats"}</span> : null}
           {task.source === "ai" ? <span>Added by Mate-E</span> : null}
         </p>
       </div>
