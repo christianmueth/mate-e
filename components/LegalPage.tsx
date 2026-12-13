@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export const LEGAL_CONTACT = "christianmueth@outlook.com";
+export const LEGAL_CONTACT = "christianmueth@muonmechatronics.com";
 export const LEGAL_EFFECTIVE_DATE = "December 13, 2026";
 
 /** Shared frame for the public Privacy Policy and Terms of Service pages. */
