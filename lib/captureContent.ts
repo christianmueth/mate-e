@@ -18,7 +18,9 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 export function notesToPlainText(notes: string) {
   if (!isHtmlNotes(notes)) return notes;
   return htmlBody(notes)
-    .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, "[image: $1]")
+    .replace(/<\/p>\s*<\/li>/gi, "</li>")
+    .replace(/<li[^>]*>\s*<p[^>]*>/gi, "<li>")
+    .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, "\n[image: $1]\n")
     .replace(/<(br|\/p|\/h[1-6]|\/li|\/blockquote|\/pre)\s*\/?>/gi, "\n")
     .replace(/<li[^>]*>/gi, "- ")
     .replace(/<[^>]+>/g, "")

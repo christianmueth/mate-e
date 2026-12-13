@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import CaptureLibrary from "@/components/CaptureLibrary";
@@ -10,6 +10,7 @@ import { marked } from "marked";
 import MarkdownText from "@/components/MarkdownText";
 import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
+import { EXPORT_FORMATS, type ExportFormat } from "@/lib/captureExport";
 
 // The editor is only needed once someone clicks Edit.
 const CaptureEditor = dynamic(() => import("@/components/CaptureEditor"), {
@@ -114,6 +115,55 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
     }
   }, [initialBriefing, router]);
 
+  const [deleting, setDeleting] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  const downloadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!downloadOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!downloadRef.current?.contains(event.target as Node)) setDownloadOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setDownloadOpen(false);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [downloadOpen]);
+
+  async function remove() {
+    if (!briefing?.deckId || deleting) return;
+    if (!window.confirm(`Delete "${briefing.title}"? This can't be undone.`)) return;
+    setDeleting(true);
+    try {
+      const response = await fetch(`/api/captures/${briefing.deckId}`, { method: "DELETE" });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't delete that capture.");
+      toast.success("Capture deleted.");
+      router.push("/app/workspace/whiteboard");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't delete that capture.");
+      setDeleting(false);
+    }
+  }
+
+  async function downloadAs(format: ExportFormat) {
+    if (!briefing || exporting) return;
+    setDownloadOpen(false);
+    setExporting(format);
+    try {
+      const { exportCapture } = await import("@/lib/captureExport");
+      await exportCapture({ title: briefing.title, notes: briefing.notes }, format);
+    } catch (err) {
+      console.error("[Capture] export failed:", err);
+      toast.error("Couldn't create that file. Try another format.");
+    } finally {
+      setExporting(null);
+    }
+  }
+
   async function copy() {
     if (!briefing) return;
     try {
@@ -143,16 +193,46 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
           ) : briefing ? (
             <div className="flex gap-2 print:hidden">
               {briefing.deckId ? (
-                <button type="button" onClick={startEditing} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
-                  Edit
-                </button>
+                <>
+                  <button type="button" onClick={startEditing} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => void remove()} disabled={deleting} className="rounded-full border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60">
+                    {deleting ? "Deleting…" : "Delete"}
+                  </button>
+                </>
               ) : null}
               <button type="button" onClick={() => void copy()} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                 Copy
               </button>
-              <button type="button" onClick={() => window.print()} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
-                Print
-              </button>
+              <div ref={downloadRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setDownloadOpen((current) => !current)}
+                  disabled={Boolean(exporting)}
+                  aria-expanded={downloadOpen}
+                  aria-haspopup="menu"
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {exporting ? "Preparing…" : "Download ▾"}
+                </button>
+                {downloadOpen ? (
+                  <div role="menu" className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 shadow-lg">
+                    {EXPORT_FORMATS.map((item) => (
+                      <button
+                        key={item.format}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void downloadAs(item.format)}
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+                      >
+                        <span>{item.label}</span>
+                        <span className="text-xs text-slate-500">{item.detail}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
