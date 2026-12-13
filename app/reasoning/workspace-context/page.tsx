@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 
 export default async function WorkspaceContextInspectorPage() {
   const { userId } = await auth();
-  if (!userId) redirect(`/?next=${encodeURIComponent("/app/reasoning/workspace-context")}`);
-  if (!isInternalOperator(userId)) redirect("/app");
+  if (!userId) redirect(`/?next=${encodeURIComponent("/reasoning/workspace-context")}`);
+  if (!isInternalOperator(userId)) redirect("/do");
 
   const user = await prisma.user.findUnique({
     where: { clerkUserId: userId },
@@ -39,7 +39,7 @@ export default async function WorkspaceContextInspectorPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          <Link href="/app/reasoning" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+          <Link href="/reasoning" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
             Back to reasoning
           </Link>
         </div>

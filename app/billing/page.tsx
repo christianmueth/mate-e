@@ -19,7 +19,7 @@ export default async function BillingPage({
   const authResult = await auth().catch(() => null);
   const clerkUserId = authResult?.userId ?? null;
   if (!clerkUserId) {
-    redirect(`/?next=${encodeURIComponent("/app/billing")}`);
+    redirect(`/?next=${encodeURIComponent("/billing")}`);
   }
 
   const resolvedSearchParams = await searchParams;

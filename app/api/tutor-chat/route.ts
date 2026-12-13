@@ -159,7 +159,7 @@ export async function POST(req: Request) {
       : [];
 
     const path = cleanQueryValue(body.path);
-    const isDoPage = Boolean(path?.startsWith("/app/workspace"));
+    const isDoPage = Boolean(path?.startsWith("/do"));
     const projectContext = user && isDoPage
       ? await buildProjectContext(user.id, workspaceContext).catch((error) => {
           console.warn("[TutorChat] project context unavailable:", error);

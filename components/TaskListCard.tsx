@@ -145,7 +145,7 @@ function TaskRow({ task, now, busy, onComplete, small }: { task: Task; now: numb
         </p>
       </div>
       <Link
-        href={`/app/workspace/operations?task=${encodeURIComponent(task.id)}`}
+        href={`/plan?task=${encodeURIComponent(task.id)}`}
         title="Break this task into steps and book time for it on the Plan page"
         className="shrink-0 rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
       >

@@ -1608,7 +1608,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     }
 
     try {
-      const shareUrl = `${window.location.origin}/app/workspace/whiteboard?boardId=${encodeURIComponent(activeBoardId)}`;
+      const shareUrl = `${window.location.origin}/capture?boardId=${encodeURIComponent(activeBoardId)}`;
       await navigator.clipboard.writeText(shareUrl);
       toast.success("Board link copied to clipboard.");
     } catch {
@@ -2603,7 +2603,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                       <p>{assistEntitlement.message}</p>
                       {!assistEntitlement.premiumActive ? (
                         <div className="mt-3">
-                          <Link href="/app/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+                          <Link href="/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                             Upgrade to Premium
                           </Link>
                         </div>
@@ -3509,7 +3509,7 @@ function buildWorkspaceChatHref(input: {
     reason: "Continue the current whiteboard workspace with existing canvas context and recent board observations.",
   });
 
-  return `/app/workspace?${params.toString()}`;
+  return `/do?${params.toString()}`;
 }
 
 function truncateText(value: string, limit: number) {

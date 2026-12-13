@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { isAppPath } from "@/lib/routes";
 import {
   WORKSPACE_CONTEXT_EVENT,
   createEmptyWorkspaceContext,
@@ -26,7 +27,7 @@ export default function GlobalCommandBar() {
   const [isPending, startTransition] = useTransition();
   const [workspaceContext, setWorkspaceContext] = useState<WorkspaceContext>(() => createEmptyWorkspaceContext());
 
-  const shouldShow = pathname.startsWith("/app");
+  const shouldShow = isAppPath(pathname);
   useEffect(() => {
     setWorkspaceContext(readWorkspaceContext());
 
@@ -53,14 +54,14 @@ export default function GlobalCommandBar() {
   );
 
   const contextualHint = useMemo(() => {
-    if (pathname.startsWith("/app/workspace/whiteboard") && workspaceContext.whiteboardReference?.workspaceGoal) {
+    if (pathname === "/capture" && workspaceContext.whiteboardReference?.workspaceGoal) {
       return `Try: convert ${workspaceContext.whiteboardReference.workspaceGoal} into a cleaner plan, dependency map, or task system`;
     }
-    if (pathname.startsWith("/app/workspace/operations")) return "Try: summarize blockers, tighten the sprint, or compare execution paths";
-    if (pathname.startsWith("/app/workspace/presentations") && workspaceContext.presentationReference?.title) {
+    if (pathname === "/plan") return "Try: summarize blockers, tighten the sprint, or compare execution paths";
+    if (pathname.startsWith("/plan/presentations") && workspaceContext.presentationReference?.title) {
       return `Try: sharpen the narrative and decision framing for ${workspaceContext.presentationReference.title}`;
     }
-    if (pathname === "/app/workspace" && workspaceContext.weakConcepts[0]) {
+    if (pathname === "/do" && workspaceContext.weakConcepts[0]) {
       return `Try: explain the drift around ${workspaceContext.weakConcepts[0]} and recommend a recovery step`;
     }
     const latestTutorInteraction = workspaceContext.recentTutorInteractions[workspaceContext.recentTutorInteractions.length - 1];
@@ -77,7 +78,7 @@ export default function GlobalCommandBar() {
   function runPrompt(prompt: string) {
     const trimmed = prompt.trim();
     if (!trimmed) return;
-    if (pathname.startsWith("/app/workspace/whiteboard")) {
+    if (pathname === "/capture") {
       const classification = classifyWhiteboardPrompt(trimmed);
       const href = classification.kind === "operations"
         ? buildOperationsCommandHref({
@@ -106,7 +107,7 @@ export default function GlobalCommandBar() {
   }
 
   function runPreset(preset: CommandPreset) {
-    if (preset.action?.kind === "whiteboard" && pathname.startsWith("/app/workspace/whiteboard")) {
+    if (preset.action?.kind === "whiteboard" && pathname === "/capture") {
       if (preset.action.command === "operations-execution" || preset.action.command === "operations-task-extractor") {
         const href = buildOperationsCommandHref({
           builder: preset.action.command === "operations-execution" ? "execution-plan" : "task-extractor",
@@ -187,7 +188,7 @@ export default function GlobalCommandBar() {
 }
 
 function buildWorkspaceChatHref(prompt: string, reason: string) {
-  return `/app/workspace?workspaceMode=instructional-chat&starterPrompt=${encodeURIComponent(prompt)}&reason=${encodeURIComponent(reason)}`;
+  return `/do?workspaceMode=instructional-chat&starterPrompt=${encodeURIComponent(prompt)}&reason=${encodeURIComponent(reason)}`;
 }
 
 function buildCommandPresets(context: WorkspaceContext, pathname: string): CommandPreset[] {
@@ -196,7 +197,7 @@ function buildCommandPresets(context: WorkspaceContext, pathname: string): Comma
   const presentationTitle = context.presentationReference?.title;
   const weakConcept = context.weakConcepts[0];
 
-  if (pathname.startsWith("/app/workspace/whiteboard")) {
+  if (pathname === "/capture") {
     return [
       {
         label: "Clean layout",
@@ -237,8 +238,8 @@ function buildCommandPresets(context: WorkspaceContext, pathname: string): Comma
       prompt: `Summarize the current workspace${boardName ? ` around ${boardName}` : ""}, identify drift, and tell me the single highest-leverage next action.`,
     },
     {
-      label: pathname.startsWith("/app/workspace/whiteboard") ? "Convert board to plan" : "Build sprint",
-      prompt: pathname.startsWith("/app/workspace/whiteboard")
+      label: pathname === "/capture" ? "Convert board to plan" : "Build sprint",
+      prompt: pathname === "/capture"
         ? `Convert the current whiteboard${whiteboardGoal ? ` about ${whiteboardGoal}` : ""} into a cleaner execution plan with dependencies, milestones, and next actions.`
         : `Build a sprint from the current workspace context${whiteboardGoal ? ` around ${whiteboardGoal}` : ""} with milestones, dependencies, blockers, and a practical next move.`,
     },
@@ -300,7 +301,7 @@ function buildWhiteboardCommandHref(input: {
   if (input.workspaceGoal?.trim()) {
     params.set("commandGoal", input.workspaceGoal.trim());
   }
-  return `/app/workspace/whiteboard?${params.toString()}`;
+  return `/capture?${params.toString()}`;
 }
 
 function buildOperationsCommandHref(input: {
@@ -317,7 +318,7 @@ function buildOperationsCommandHref(input: {
   if (input.constraints?.trim()) {
     params.set("constraints", input.constraints.trim());
   }
-  return `/app/workspace/operations?${params.toString()}`;
+  return `/plan?${params.toString()}`;
 }
 
 function classifyWhiteboardPrompt(prompt: string):

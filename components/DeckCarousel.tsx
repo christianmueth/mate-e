@@ -24,7 +24,7 @@ export default async function DeckCarousel({ userId }: { userId: string }) {
             {decks.map((d) => (
               (() => {
                 const briefingDeck = d.cards[0]?.question === "__WORKSPACE_BRIEFING__";
-                const href = briefingDeck ? `/app/study-notes/view?deckId=${d.id}` : `/app/deck/${d.id}`;
+                const href = briefingDeck ? `/capture/${encodeURIComponent(d.id)}` : `/deck/${d.id}`;
                 return (
               <Link
                 key={d.id}

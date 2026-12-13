@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 export default async function ReasoningPage() {
   const { userId } = await auth();
-  if (!userId) redirect(`/?next=${encodeURIComponent("/app/reasoning")}`);
-  if (!isInternalOperator(userId)) redirect("/app");
+  if (!userId) redirect(`/?next=${encodeURIComponent("/reasoning")}`);
+  if (!isInternalOperator(userId)) redirect("/do");
 
   return (
     <>
@@ -20,7 +20,7 @@ export default async function ReasoningPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Operator tools</p>
               <p className="mt-1 text-sm text-slate-700">Inspect the bounded cross-surface workspace context that now feeds guidance continuity and recommendation carry-over.</p>
             </div>
-            <Link href="/app/reasoning/workspace-context" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+            <Link href="/reasoning/workspace-context" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
               Open workspace context inspector
             </Link>
           </div>

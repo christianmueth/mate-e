@@ -16,7 +16,7 @@ function formatDate(iso: string) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-export default function CaptureLibrary({ currentId, compact = false }: { currentId?: string; compact?: boolean }) {
+export default function CaptureLibrary({ currentId, compact = false, refreshKey = 0 }: { currentId?: string; compact?: boolean; refreshKey?: number }) {
   const [captures, setCaptures] = useState<CaptureSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export default function CaptureLibrary({ currentId, compact = false }: { current
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, refreshKey]);
 
   async function remove(capture: CaptureSummary) {
     if (!window.confirm(`Delete "${capture.title}"? This can't be undone.`)) return;
@@ -99,7 +99,7 @@ export default function CaptureLibrary({ currentId, compact = false }: { current
                   : "group relative rounded-2xl border border-slate-200 bg-white px-3 py-2.5 hover:border-slate-300 hover:bg-slate-50"
                 }
               >
-                <Link href={`/app/study-notes/view?deckId=${capture.id}`} className="block pr-14" aria-current={active ? "page" : undefined}>
+                <Link href={`/capture/${encodeURIComponent(capture.id)}`} className="block pr-14" aria-current={active ? "page" : undefined}>
                   <p className="truncate text-sm font-medium text-slate-950">{capture.title}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {formatDate(capture.createdAt)}

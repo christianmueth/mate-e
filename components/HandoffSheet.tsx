@@ -84,7 +84,7 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
       if (type === "plan") {
         const id = Date.now().toString(36);
         window.sessionStorage.setItem(`${STORAGE_PREFIX}${id}`, JSON.stringify(final));
-        window.location.assign(`/app/workspace/operations?draft=${id}`);
+        window.location.assign(`/plan?draft=${id}`);
         return;
       }
       const response = await fetch("/api/captures", {
@@ -94,7 +94,7 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; id?: string; error?: string } | null;
       if (!response.ok || !data?.ok || !data.id) throw new Error(data?.error || "Couldn't save the capture.");
-      window.location.assign(`/app/study-notes/view?deckId=${encodeURIComponent(data.id)}`);
+      window.location.assign(`/capture/${encodeURIComponent(data.id)}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't open that.");
       setOpening(false);

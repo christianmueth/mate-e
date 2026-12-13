@@ -20,7 +20,7 @@ export default function DeleteDeckButton({ deckId }: { deckId: string }) {
             const res = await fetch(`/api/deck/${deckId}`, { method: "DELETE" });
             if (!res.ok) throw new Error("We couldn't remove this workspace.");
             toast.success("Workspace removed");
-            router.push("/app");
+            router.push("/do");
             router.refresh();
           } catch (e: any) {
             toast.error(e?.message || "We couldn't remove this workspace.");

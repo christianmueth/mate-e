@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { safeUpsertUser } from "@/lib/db";
-import { deleteCapture, MAX_CAPTURE_NOTES, updateCapture } from "@/lib/captures";
+import { deleteCapture, getCapture, MAX_CAPTURE_NOTES, updateCapture } from "@/lib/captures";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// GET /api/captures/:id — one of the user's captures with its full text.
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { userId: clerkUserId } = await auth();
+    if (!clerkUserId) return NextResponse.json({ ok: false, error: "Sign in to continue." }, { status: 401 });
+    const user = await safeUpsertUser(clerkUserId, { id: true });
+    if (!user) return NextResponse.json({ ok: false, error: "Storage is unavailable." }, { status: 503 });
+    const { id } = await params;
+    const capture = await getCapture(user.id, id);
+    if (!capture) return NextResponse.json({ ok: false, error: "Capture not found." }, { status: 404 });
+    return NextResponse.json({ ok: true, id: capture.id, title: capture.title, notes: capture.notes });
+  } catch (error) {
+    console.error("[Captures] read failed:", error);
+    return NextResponse.json({ ok: false, error: "Unable to load that capture." }, { status: 500 });
+  }
+}
 
 // DELETE /api/captures/:id — remove one of the user's captures.
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {

@@ -87,3 +87,14 @@ export async function updateCapture(userId: string, deckId: string, input: { tit
   ]);
   return { title, notes };
 }
+
+/** One of the user's captures with its full text, or null. */
+export async function getCapture(userId: string, deckId: string) {
+  const deck = await prisma.deck.findFirst({
+    where: { id: deckId, userId, cards: { some: { question: WORKSPACE_BRIEFING_CARD_QUESTION } } },
+    select: { id: true, title: true, projectId: true, cards: { where: { question: WORKSPACE_BRIEFING_CARD_QUESTION }, orderBy: { createdAt: "asc" }, take: 1, select: { answer: true } } },
+  });
+  const card = deck?.cards[0];
+  if (!deck || !card) return null;
+  return { id: deck.id, title: deck.title, projectId: deck.projectId, notes: card.answer };
+}

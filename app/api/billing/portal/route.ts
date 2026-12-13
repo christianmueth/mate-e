@@ -29,7 +29,7 @@ export async function POST() {
 
     const session = await getStripe().billingPortal.sessions.create({
       customer: billingState.stripeCustomerId,
-      return_url: `${getAppUrl()}/app/billing`,
+      return_url: `${getAppUrl()}/billing`,
     });
 
     return NextResponse.json({ ok: true, url: session.url });

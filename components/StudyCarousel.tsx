@@ -806,7 +806,7 @@ function buildDeckResumeHref({
     reason: trimQuestion(reason, 160),
     source,
   });
-  return `/app/deck/${deckId}?${params.toString()}`;
+  return `/deck/${deckId}?${params.toString()}`;
 }
 
 function buildSuggestedActions(

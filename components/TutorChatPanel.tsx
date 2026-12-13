@@ -14,6 +14,7 @@ import {
 } from "@/lib/tutorChatSessionContext";
 import { readTutorChatEnabled, setTutorChatEnabled, TUTOR_CHAT_ENABLED_EVENT } from "@/lib/tutorChatPreferences";
 import { readWorkspaceContext, updateWorkspaceContext, WORKSPACE_CONTEXT_EVENT, type WorkspaceContext } from "@/lib/workspaceContext";
+import { isAppPath, isCapturePath } from "@/lib/routes";
 
 type TutorChatMessage = {
   id: string;
@@ -77,11 +78,11 @@ export default function TutorChatPanel() {
   const [entitlement, setEntitlement] = useState<TutorChatEntitlement | null>(null);
   const [sessionContext, setSessionContext] = useState<TutorChatSessionContext | null>(null);
   const [workspaceState, setWorkspaceState] = useState<WorkspaceContext>(() => readWorkspaceContext());
-  const isWorkspaceRoute = pathname?.startsWith("/app") ?? false;
-  const isExecuteRoute = pathname === "/app/workspace";
-  const isCaptureRoute = pathname?.startsWith("/app/workspace/whiteboard") ?? false;
-  const isBillingRoute = pathname?.startsWith("/app/billing") ?? false;
-  const isPlanRoute = pathname?.startsWith("/app/workspace/operations") || pathname?.startsWith("/app/workspace/presentations") || false;
+  const isWorkspaceRoute = isAppPath(pathname);
+  const isExecuteRoute = pathname === "/do";
+  const isCaptureRoute = isCapturePath(pathname);
+  const isBillingRoute = pathname?.startsWith("/billing") ?? false;
+  const isPlanRoute = pathname?.startsWith("/plan") || pathname?.startsWith("/plan/presentations") || false;
   const deckId = useMemo(() => extractDeckId(pathname), [pathname]);
   const isDeckStudyRoute = Boolean(deckId);
   const focusConcept = searchParams.get("concept");
@@ -292,7 +293,7 @@ export default function TutorChatPanel() {
           </button>
 
           <Link
-            href="/app/workspace"
+            href="/do"
             className="rounded-full border border-slate-200 bg-white px-3 py-2 text-center text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             Do
@@ -313,7 +314,7 @@ async function safeJson(res: Response) {
 }
 
 function extractDeckId(pathname: string | null) {
-  const match = String(pathname || "").match(/^\/app\/deck\/([^/]+)/);
+  const match = String(pathname || "").match(/^\/deck\/([^/]+)/);
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
@@ -326,9 +327,9 @@ function buildSummaryLabel({
   deckId: string | null;
   deckTitle: string | null;
 }) {
-  if (pathname?.startsWith("/app/workspace/whiteboard")) return "capture";
-  if (pathname?.startsWith("/app/workspace/operations") || pathname?.startsWith("/app/workspace/presentations")) return "plan";
-  if (pathname === "/app/workspace") return "do";
+  if (pathname?.startsWith("/capture")) return "capture";
+  if (pathname?.startsWith("/plan") || pathname?.startsWith("/plan/presentations")) return "plan";
+  if (pathname === "/do") return "do";
   if (deckId) return deckTitle || "current workspace set";
   return "workspace";
 }
@@ -359,8 +360,8 @@ function buildRecommendationCard({
   focusConcept: string | null;
   focusReason: string | null;
 }): RecommendationCard {
-  const isCapture = pathname?.startsWith("/app/workspace/whiteboard") ?? false;
-  const isOrganize = pathname?.startsWith("/app/workspace/operations") || pathname?.startsWith("/app/workspace/presentations") || false;
+  const isCapture = pathname?.startsWith("/capture") ?? false;
+  const isOrganize = pathname?.startsWith("/plan") || pathname?.startsWith("/plan/presentations") || false;
   const weakConcept = context?.weakConcepts[0] || workspaceState.weakConcepts[0] || null;
   const recentFailure = context?.recentFailures[0] || null;
   const latestGuidance = context?.recentGuidance[0] || workspaceState.tutorMemory?.recentGuidance?.[0] || null;
