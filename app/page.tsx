@@ -33,7 +33,7 @@ export default async function Home({
         </div>
 
         <Link
-          href={hasClerk ? nextTarget : "/app/workspace"}
+          href={hasClerk ? nextTarget : "/do"}
           className="block w-full max-w-2xl rounded-[1.6rem] border border-teal-200 bg-white px-5 py-4 text-left text-lg text-teal-950 shadow-sm transition hover:border-teal-300 hover:bg-teal-50"
         >
           I have a thing. Help me move it forward...
@@ -44,7 +44,7 @@ export default async function Home({
             <HomeClerkAuthControls nextTarget={nextTarget} />
           ) : (
             <Link
-              href="/app/workspace"
+              href="/do"
               className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700"
             >
               Open Mate-E
@@ -58,7 +58,7 @@ export default async function Home({
 
 function normalizeNextTarget(value: string | undefined) {
   const trimmed = String(value || "").trim();
-  if (!trimmed.startsWith("/")) return "/app/workspace";
-  if (trimmed.startsWith("//")) return "/app/workspace";
+  if (!trimmed.startsWith("/")) return "/do";
+  if (trimmed.startsWith("//")) return "/do";
   return trimmed;
 }

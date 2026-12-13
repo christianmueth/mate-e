@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import CaptureLibrary from "@/components/CaptureLibrary";
+import CaptureAssistant, { type CapturePreview } from "@/components/CaptureAssistant";
 import dynamic from "next/dynamic";
 import { marked } from "marked";
 import MarkdownText from "@/components/MarkdownText";
@@ -28,7 +29,7 @@ type InitialBriefing = {
 
 const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions", do: "Do conversation" };
 
-export default function StudyNotesViewClient({ initialBriefing }: { initialBriefing?: InitialBriefing | null }) {
+export default function CaptureViewClient({ initialBriefing }: { initialBriefing?: InitialBriefing | null }) {
   const router = useRouter();
   const [briefing, setBriefing] = useState<InitialBriefing | null>(initialBriefing ?? null);
   const [loading, setLoading] = useState(!initialBriefing);
@@ -98,24 +99,27 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
     // Fallback for captures that couldn't be saved: the generator leaves the result here.
     const storedData = sessionStorage.getItem("latestStudyNotes");
     if (!storedData) {
-      router.replace("/app/workspace/whiteboard");
+      router.replace("/capture");
       return;
     }
     try {
       const data = JSON.parse(storedData) as { notes?: string; title?: string; source?: string; deckId?: string };
       if (data.deckId) {
-        router.replace(`/app/study-notes/view?deckId=${encodeURIComponent(data.deckId)}`);
+        router.replace(`/capture/${encodeURIComponent(data.deckId)}`);
         return;
       }
       setBriefing({ notes: data.notes || "", title: data.title || "Capture", source: data.source || "", deckId: "" });
     } catch {
-      router.replace("/app/workspace/whiteboard");
+      router.replace("/capture");
     } finally {
       setLoading(false);
     }
   }, [initialBriefing, router]);
 
   const [deleting, setDeleting] = useState(false);
+  const [libraryVersion, setLibraryVersion] = useState(0);
+  const [preview, setPreview] = useState<CapturePreview | null>(null);
+  const showing = !editing && preview ? { ...briefing, title: preview.title, notes: preview.notes } : briefing;
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const downloadRef = useRef<HTMLDivElement>(null);
@@ -142,7 +146,7 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't delete that capture.");
       toast.success("Capture deleted.");
-      router.push("/app/workspace/whiteboard");
+      router.push("/capture");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't delete that capture.");
       setDeleting(false);
@@ -175,10 +179,10 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
   }
 
   return (
-    <div className="mx-auto grid max-w-[1200px] gap-6 p-4 md:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="mx-auto grid max-w-[1200px] gap-6 p-4 md:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <main className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/app/workspace/whiteboard" className="text-sm font-medium text-slate-600 hover:text-slate-950">
+          <Link href="/capture" className="text-sm font-medium text-slate-600 hover:text-slate-950">
             ← Back to Capture
           </Link>
           {briefing && editing ? (
@@ -245,11 +249,27 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
             <div className="h-4 w-2/3 rounded bg-slate-200" />
           </div>
         ) : (
-          <article className="rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+          <article className={!editing && preview ? "rounded-[1.5rem] border-2 border-emerald-300 bg-white p-6 shadow-sm md:p-8" : "rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8"}>
+            {!editing && preview ? (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 print:hidden">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-800">Mate-E&apos;s suggested edit</p>
+                  <p className="mt-0.5 text-sm text-emerald-950">{preview.summary}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={preview.discard} disabled={preview.applying} className="rounded-full border border-emerald-300 bg-white px-4 py-1.5 text-sm font-medium text-emerald-900 hover:bg-emerald-100">
+                    Discard
+                  </button>
+                  <button type="button" onClick={preview.apply} disabled={preview.applying} className="rounded-full bg-emerald-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-60">
+                    {preview.applying ? "Applying…" : "Apply"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {briefing.source === "do" ? (
               <p className="mb-4 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900 print:hidden">
                 Built from your Do conversation ·{" "}
-                <Link href="/app/workspace#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
+                <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
               </p>
             ) : null}
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture</p>
@@ -262,7 +282,7 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
                 className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-1 text-3xl font-semibold tracking-tight text-slate-950 outline-none focus:border-slate-900"
               />
             ) : (
-              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">{briefing.title}</h1>
+              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">{showing?.title}</h1>
             )}
             <p className="mt-1 text-sm text-slate-500">
               {briefing.createdAt ? new Date(briefing.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "Just now"}
@@ -283,10 +303,10 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
                   <p className="mt-2 text-xs text-slate-500 print:hidden">Paste or drop images straight into the text. Ctrl+S saves.</p>
                 </>
               ) : (
-                isHtmlNotes(briefing.notes) ? (
-                  <div className="capture-doc text-[15px] leading-7 text-slate-800" dangerouslySetInnerHTML={{ __html: mounted ? sanitizeCaptureHtml(htmlBody(briefing.notes)) : "" }} />
+                isHtmlNotes(showing?.notes ?? "") ? (
+                  <div className="capture-doc text-[15px] leading-7 text-slate-800" dangerouslySetInnerHTML={{ __html: mounted ? sanitizeCaptureHtml(htmlBody(showing?.notes ?? "")) : "" }} />
                 ) : (
-                  <MarkdownText text={briefing.notes} className="space-y-3 text-[15px] leading-7 text-slate-800" />
+                  <MarkdownText text={showing?.notes ?? ""} className="space-y-3 text-[15px] leading-7 text-slate-800" />
                 )
               )}
             </div>
@@ -294,10 +314,23 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
         )}
       </main>
 
-      <aside className="print:hidden lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)]">
-        <div className="flex h-full max-h-[70vh] flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm lg:max-h-none">
-          <CaptureLibrary currentId={briefing?.deckId || undefined} compact />
-          <Link href="/app/workspace/whiteboard" className="mt-3 rounded-full bg-slate-950 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800">
+      <aside className="flex flex-col gap-4 print:hidden lg:sticky lg:top-6 lg:h-[calc(100vh-6.5rem)]">
+        <div className="flex h-[32rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm lg:h-auto lg:flex-[2]">
+          <CaptureAssistant
+            currentId={briefing?.deckId || undefined}
+            currentTitle={briefing?.title}
+            busy={editing}
+            onPreview={setPreview}
+            onApplied={(captureId, saved) => {
+              setLibraryVersion((current) => current + 1);
+              if (briefing?.deckId === captureId) setBriefing({ ...briefing, ...saved });
+              router.refresh();
+            }}
+          />
+        </div>
+        <div className="flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm lg:max-h-none lg:min-h-[13rem] lg:flex-1">
+          <CaptureLibrary currentId={briefing?.deckId || undefined} compact refreshKey={libraryVersion} />
+          <Link href="/capture" className="mt-3 rounded-full bg-slate-950 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800">
             New capture
           </Link>
         </div>

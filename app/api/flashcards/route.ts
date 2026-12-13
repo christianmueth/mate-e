@@ -2829,7 +2829,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const redirectUrl = new URL(`/app/deck/${deckId}`, req.url);
+    const redirectUrl = new URL(`/deck/${deckId}`, req.url);
     redirectUrl.searchParams.set("origin", origin);
     return NextResponse.redirect(redirectUrl, { status: 303 });
   } catch (e: any) {

@@ -428,7 +428,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         {fromDo ? (
           <p className="mb-3 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">
             Built from your Do conversation ·{" "}
-            <Link href="/app/workspace#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
+            <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
           </p>
         ) : null}
         <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
@@ -525,7 +525,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             </p>
             {applied.undone ? null : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href="/app/workspace" className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                <Link href="/do" className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
                   Start on the Do page
                 </Link>
                 <button

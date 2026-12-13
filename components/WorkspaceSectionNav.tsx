@@ -3,21 +3,21 @@ import ProjectSwitcher from "@/components/ProjectSwitcher";
 
 const items = [
   {
-    href: "/app/workspace",
+    href: "/do",
     label: "Do",
-    matches: ["/app/workspace"],
+    matches: ["/do"],
     priority: "primary",
   },
   {
-    href: "/app/workspace/operations",
+    href: "/plan",
     label: "Plan",
-    matches: ["/app/workspace/operations", "/app/workspace/presentations"],
+    matches: ["/plan", "/plan/presentations"],
     priority: "primary",
   },
   {
-    href: "/app/workspace/whiteboard",
+    href: "/capture",
     label: "Capture",
-    matches: ["/app/workspace/whiteboard"],
+    matches: ["/capture"],
     priority: "secondary",
   },
 ];

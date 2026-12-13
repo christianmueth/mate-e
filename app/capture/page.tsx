@@ -12,7 +12,7 @@ export default async function WorkspaceWhiteboardPage() {
 
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-5 p-4 md:p-6">
-      <WorkspaceSectionNav currentPath="/app/workspace/whiteboard" projectName={projectName} />
+      <WorkspaceSectionNav currentPath="/capture" projectName={projectName} />
 
       <div className="flex items-end justify-between gap-4 px-1">
         <div>
@@ -20,7 +20,7 @@ export default async function WorkspaceWhiteboardPage() {
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">Drop anything here.</h1>
         </div>
         <Link
-          href="/app/workspace"
+          href="/do"
           className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950"
         >
           Back to Do

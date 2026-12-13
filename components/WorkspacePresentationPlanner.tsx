@@ -231,7 +231,7 @@ export default function WorkspacePresentationPlanner() {
               <p>{entitlement.message}</p>
               {!entitlement.premiumActive ? (
                 <div className="mt-3">
-                  <Link href="/app/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+                  <Link href="/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                     Upgrade to Premium
                   </Link>
                 </div>

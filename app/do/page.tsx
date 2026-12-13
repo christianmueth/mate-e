@@ -77,7 +77,7 @@ export default async function WorkspacePage() {
   const authResult = await auth().catch(() => null);
   const clerkUserId = authResult?.userId ?? null;
   if (!clerkUserId) {
-    redirect(`/?next=${encodeURIComponent("/app/workspace")}`);
+    redirect(`/?next=${encodeURIComponent("/do")}`);
   }
 
   const { persistedWorkspace, recentRuns, projectTitle } = await loadWorkspaceState(clerkUserId);
@@ -98,7 +98,7 @@ export default async function WorkspacePage() {
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
-      <WorkspaceSectionNav currentPath="/app/workspace" projectName={memoryCard.workspaceName} />
+      <WorkspaceSectionNav currentPath="/do" projectName={memoryCard.workspaceName} />
 
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <AssistantPanel quickActions={doAssistantActions} />
@@ -250,7 +250,7 @@ function buildOperationsFeed(
       title: "Capture your first note",
       body: "Nothing is here yet.",
       tone: "amber",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: "Start Capture",
       score: 95,
     });
@@ -275,7 +275,7 @@ function buildOperationsFeed(
             : `This project needs a clear objective before the next step will make sense.`
           : `No notes have been captured yet for this project.`,
       tone: staleBoard ? "amber" : "emerald",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: context.whiteboardReference.noteCount > 0
         ? context.whiteboardReference.workspaceGoal ? "Continue working" : "Name project"
         : "Start Capture",
@@ -293,7 +293,7 @@ function buildOperationsFeed(
         ? "The active presentation still needs clearer objectives and stronger structure before it is ready to use."
         : "The active presentation is already in motion. Tighten the next section while the thread is still fresh.",
       tone: thinOutline ? "amber" : "sky",
-      href: "/app/workspace/presentations",
+      href: "/plan/presentations",
       cta: thinOutline ? "Continue working" : "Continue working",
       score: presentationScore,
     });
@@ -311,7 +311,7 @@ function buildOperationsFeed(
         ? "Confidence dropped around the active presentation, so the fastest win is to clarify what the deck is trying to accomplish."
         : "The last session ended without a clear next move, so resolve the unclear part before you widen scope again.",
       tone: "violet",
-      href: context?.presentationReference?.title ? "/app/workspace/presentations" : buildWorkspaceChatHref("Help me review the recent low-confidence work and turn it into one clear next step.", "Low-confidence runs should become one bounded action."),
+      href: context?.presentationReference?.title ? "/plan/presentations" : buildWorkspaceChatHref("Help me review the recent low-confidence work and turn it into one clear next step.", "Low-confidence runs should become one bounded action."),
       cta: context?.presentationReference?.title ? "Continue working" : "Define next step",
       score: lowConfidenceScore,
     });
@@ -330,7 +330,7 @@ function buildOperationsFeed(
         ? truncateText(latest.content, 140)
         : `Last session ended with ${truncateText(latest.content, 120)}`,
       tone: "sky",
-      href: "/app/workspace?workspaceMode=instructional-chat",
+      href: "/do?workspaceMode=instructional-chat",
       cta: "Continue working",
       score: Math.max(22, 58 - Math.round(tutorAgeDays * 9)),
     });
@@ -341,7 +341,7 @@ function buildOperationsFeed(
       title: "Review project structure",
       body: "Recent work exists, but the next step is still not clear. Tighten this project until one action stands out.",
       tone: "amber",
-      href: "/app/workspace/operations",
+      href: "/plan",
       cta: "Create plan",
       score: 74,
     });
@@ -359,7 +359,7 @@ function buildFocusQueue(context: WorkspaceContext | null, lowConfidenceRuns: nu
     items.push({
       title: `Clarify: ${truncateText(context.whiteboardReference.workspaceGoal, 52)}`,
       detail: "This project already has an active focus. Convert that into a cleaner execution model, dependency map, or decision-ready structure.",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: "Continue working",
     });
   }
@@ -368,7 +368,7 @@ function buildFocusQueue(context: WorkspaceContext | null, lowConfidenceRuns: nu
     items.push({
       title: `Advance ${truncateText(context.presentationReference.title, 44)}`,
       detail: "Presentations are often the forcing function for clearer narrative, sequencing, and decision communication. Tighten the active draft next.",
-      href: "/app/workspace/presentations",
+      href: "/plan/presentations",
       cta: "Continue working",
     });
   }
@@ -391,7 +391,7 @@ function buildFocusQueue(context: WorkspaceContext | null, lowConfidenceRuns: nu
         ? "The active presentation still needs a clearer objective before the next section is worth refining."
         : "The last pass ended without a clear next move, so define the next bounded step before doing anything broader.",
       href: context?.presentationReference?.title
-        ? "/app/workspace/presentations"
+        ? "/plan/presentations"
         : buildWorkspaceChatHref("Help me review the unclear part of the current work and turn it into one concrete next step.", "The next move should be explicit and bounded."),
       cta: context?.presentationReference?.title ? "Review now" : "Define next step",
     });
@@ -401,7 +401,7 @@ function buildFocusQueue(context: WorkspaceContext | null, lowConfidenceRuns: nu
     items.push({
       title: "Start a project",
       detail: "The fastest way to make Mate-E useful is to seed one active project you can reopen tomorrow.",
-      href: "/app/workspace/operations",
+      href: "/plan",
       cta: "New project",
     });
   }
@@ -474,7 +474,7 @@ function buildFallbackPrimaryAction(
       detail: presentation.outlineCount < 4
         ? "The presentation still needs a clear objective before the next section is worth refining."
         : "Keep refining the active presentation while the structure is still fresh.",
-      href: "/app/workspace/presentations",
+      href: "/plan/presentations",
       cta: "Continue working",
     };
   }
@@ -483,7 +483,7 @@ function buildFallbackPrimaryAction(
     return {
       title: "Capture your first note",
       detail: "This project is empty.",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: "Start Capture",
     };
   }
@@ -493,7 +493,7 @@ function buildFallbackPrimaryAction(
     return {
       title: "Capture your first note",
       detail: "This project is empty.",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: "Start Capture",
     };
   }
@@ -502,7 +502,7 @@ function buildFallbackPrimaryAction(
     return {
       title: "Name the project",
       detail: "This project needs a clear objective before the next step will make sense.",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: "Name project",
     };
   }
@@ -511,7 +511,7 @@ function buildFallbackPrimaryAction(
     return {
       title: truncateText(runs[0].title, 52),
       detail: "Stay with the current project instead of switching contexts now.",
-      href: "/app/workspace/whiteboard",
+      href: "/capture",
       cta: "Continue working",
     };
   }
@@ -519,7 +519,7 @@ function buildFallbackPrimaryAction(
   return {
     title: `Continue ${truncateText(board.workspaceGoal, 40)}`,
     detail: "Keep moving the active project while the current decisions are still fresh.",
-    href: "/app/workspace/whiteboard",
+    href: "/capture",
     cta: "Continue working",
   };
 }
@@ -600,6 +600,6 @@ function getAgeInDays(value: string | Date) {
 }
 
 function buildWorkspaceChatHref(prompt: string, reason: string) {
-  return `/app/workspace?workspaceMode=instructional-chat&starterPrompt=${encodeURIComponent(prompt)}&reason=${encodeURIComponent(reason)}`;
+  return `/do?workspaceMode=instructional-chat&starterPrompt=${encodeURIComponent(prompt)}&reason=${encodeURIComponent(reason)}`;
 }
 

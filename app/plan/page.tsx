@@ -14,7 +14,7 @@ export default async function WorkspaceOperationsPage({
 
   return (
     <div className="mx-auto flex max-w-[92rem] flex-col gap-6 p-6 pb-20 xl:px-8">
-      <WorkspaceSectionNav currentPath="/app/workspace/operations" projectName={projectName} />
+      <WorkspaceSectionNav currentPath="/plan" projectName={projectName} />
       <PlanBuilder
         initialObjective={normalizeSearchValue(resolvedSearchParams.objective, 600)}
         initialNotes={normalizeSearchValue(resolvedSearchParams.sourceMaterial, 3000)}

@@ -9,17 +9,17 @@ export default function NavBarClerkControls() {
   return (
     <>
       <SignedIn>
-        <Link href="/app/workspace" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50 md:hidden">
+        <Link href="/do" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50 md:hidden">
           Execute
         </Link>
       </SignedIn>
 
-      <Suspense fallback={<SignedOutAuthButtons nextTarget="/app/workspace" />}>
+      <Suspense fallback={<SignedOutAuthButtons nextTarget="/do" />}>
         <SignedOutAuthButtonsFromLocation />
       </Suspense>
 
       <SignedIn>
-        <Link href="/app/billing" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50">
+        <Link href="/billing" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50">
           Billing
         </Link>
       </SignedIn>
@@ -66,7 +66,7 @@ function buildAuthRedirectTarget(
 
 function normalizeNextTarget(value: string | null | undefined) {
   const trimmed = String(value || "").trim();
-  if (!trimmed.startsWith("/")) return "/app/workspace";
-  if (trimmed.startsWith("//")) return "/app/workspace";
+  if (!trimmed.startsWith("/")) return "/do";
+  if (trimmed.startsWith("//")) return "/do";
   return trimmed;
 }

@@ -22,7 +22,7 @@ export default function NavBar() {
           {hasClerk ? (
             <NavBarClerkControls />
           ) : (
-            <Link href="/app/workspace" className="text-sm px-3 py-1.5 rounded bg-teal-600 text-white hover:bg-teal-700">
+            <Link href="/do" className="text-sm px-3 py-1.5 rounded bg-teal-600 text-white hover:bg-teal-700">
               Open Mate-E
             </Link>
           )}

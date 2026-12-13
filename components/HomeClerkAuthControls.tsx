@@ -29,7 +29,7 @@ export default function HomeClerkAuthControls({ nextTarget }: { nextTarget: stri
 
       <SignedIn>
         <Link
-          href="/app/workspace"
+          href="/do"
           className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700"
         >
           Open current project

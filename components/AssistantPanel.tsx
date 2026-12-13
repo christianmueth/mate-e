@@ -190,7 +190,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           <span>{entitlement.message}</span>
           {locked && !entitlement.premiumActive ? (
             <Link
-              href="/app/billing"
+              href="/billing"
               onClick={() => trackClientEvent("upgrade_clicked", { source: "assistant_limit" })}
               className="ml-3 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50"
             >

@@ -10,7 +10,7 @@ export default async function WorkspacePresentationsPage() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 p-6">
-      <WorkspaceSectionNav currentPath="/app/workspace/presentations" projectName={projectName} />
+      <WorkspaceSectionNav currentPath="/plan/presentations" projectName={projectName} />
 
       <section className="rounded-[2rem] border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 p-7 shadow-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-700">Organize</p>
@@ -20,12 +20,12 @@ export default async function WorkspacePresentationsPage() {
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link
-            href="/app/workspace?workspaceMode=instructional-chat&starterPrompt=Help%20me%20build%20a%20presentation%20outline%20from%20my%20current%20workspace%20materials%2C%20with%20slide%20flow%2C%20speaker%20guidance%2C%20and%20suggested%20visuals.&reason=Presentation%20building%20should%20be%20a%20guided%20workspace%20feature%20separate%20from%20prompt%20generation."
+            href="/do?workspaceMode=instructional-chat&starterPrompt=Help%20me%20build%20a%20presentation%20outline%20from%20my%20current%20workspace%20materials%2C%20with%20slide%20flow%2C%20speaker%20guidance%2C%20and%20suggested%20visuals.&reason=Presentation%20building%20should%20be%20a%20guided%20workspace%20feature%20separate%20from%20prompt%20generation."
             className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >
             Ask Mate-E to organize the narrative
           </Link>
-          <Link href="/app/workspace" className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-white">
+          <Link href="/do" className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-white">
             Back to Execute
           </Link>
         </div>

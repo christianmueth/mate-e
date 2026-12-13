@@ -69,8 +69,8 @@ export async function POST() {
           plan: "premium",
         },
       },
-      success_url: `${getAppUrl()}/app/billing?checkout=success`,
-      cancel_url: `${getAppUrl()}/app/billing?checkout=canceled`,
+      success_url: `${getAppUrl()}/billing?checkout=success`,
+      cancel_url: `${getAppUrl()}/billing?checkout=canceled`,
     });
 
     if (!session.url) {

@@ -15,7 +15,7 @@ export default function Page() {
 				</Link>
 			</section>
 			<div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-				<SignIn path="/sign-in" signUpUrl="/sign-up" fallbackRedirectUrl="/app/workspace" />
+				<SignIn path="/sign-in" signUpUrl="/sign-up" fallbackRedirectUrl="/do" />
 			</div>
 		</main>
 	);

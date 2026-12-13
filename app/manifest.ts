@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Mate-E",
     description: "AI workspace guidance with continuity memory, whiteboarding, operations, and planning surfaces.",
     id: "/app",
-    start_url: "/app",
+    start_url: "/do",
     scope: "/",
     display: "standalone",
     orientation: "any",
@@ -37,12 +37,12 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: "Workspace",
         short_name: "Workspace",
-        url: "/app/workspace",
+        url: "/do",
       },
       {
         name: "Whiteboard",
         short_name: "Whiteboard",
-        url: "/app/workspace?mode=whiteboard",
+        url: "/do?mode=whiteboard",
       },
     ],
   };

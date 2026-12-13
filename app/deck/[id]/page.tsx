@@ -21,7 +21,7 @@ export default async function DeckPage({
   const { id } = await params; // Next 15: await params
   const authResult = await auth();
   const clerkUserId = authResult.userId;
-  if (!clerkUserId) redirect(`/?next=${encodeURIComponent(`/app/deck/${id}`)}`);
+  if (!clerkUserId) redirect(`/?next=${encodeURIComponent(`/deck/${id}`)}`);
 
   const resolvedSearchParams = await searchParams;
   const focusConcept = cleanQueryValue(resolvedSearchParams.concept);

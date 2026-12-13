@@ -2,14 +2,14 @@ export const dynamic = "force-dynamic";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/db";
 import { WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
-import StudyNotesViewClient from "./StudyNotesViewClient";
+import CaptureViewClient from "@/components/CaptureViewClient";
 
-export default async function StudyNotesViewPage({
-  searchParams,
+export default async function CaptureViewPage({
+  params,
 }: {
-  searchParams: Promise<{ deckId?: string }>;
+  params: Promise<{ id: string }>;
 }) {
-  const { deckId } = await searchParams;
+  const { id: deckId } = await params;
   let initialBriefing: { notes: string; title: string; source: string; deckId: string; createdAt: string } | null = null;
 
   if (deckId) {
@@ -43,5 +43,5 @@ export default async function StudyNotesViewPage({
     }
   }
 
-  return <StudyNotesViewClient initialBriefing={initialBriefing} />;
+  return <CaptureViewClient initialBriefing={initialBriefing} />;
 }
