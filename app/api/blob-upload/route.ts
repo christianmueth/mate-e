@@ -46,6 +46,11 @@ export async function POST(request: Request) {
             "audio/wav",
             "text/vtt",
             "application/x-subrip",
+            // Images: capture sources and pictures in the briefing editor.
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/gif",
           ],
           tokenPayload: JSON.stringify({ userId: authResult.userId }),
         };

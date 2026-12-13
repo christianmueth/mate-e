@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { notesToPlainText } from "@/lib/captureContent";
 
 /**
  * Captures (the "project briefings" made on the Capture tab) are stored as a Deck with a
@@ -9,7 +10,8 @@ export const WORKSPACE_BRIEFING_CARD_QUESTION = "__WORKSPACE_BRIEFING__";
 export type CaptureSummary = { id: string; title: string; source: string | null; createdAt: string; preview: string };
 
 function preview(markdown: string) {
-  return markdown
+  return notesToPlainText(markdown)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/[*_`>#-]+/g, " ")
@@ -76,6 +78,8 @@ export async function updateCapture(userId: string, deckId: string, input: { tit
   const card = deck?.cards[0];
   if (!deck || !card) return null;
   const title = input.title !== undefined ? input.title.replace(/\s+/g, " ").trim().slice(0, MAX_CAPTURE_TITLE) || deck.title : deck.title;
+  // Rich-editor HTML is sanitized in the browser before saving and again every time it is
+  // shown (captures are only ever shown to their owner).
   const notes = input.notes !== undefined ? input.notes.slice(0, MAX_CAPTURE_NOTES) : card.answer;
   await prisma.$transaction([
     prisma.deck.update({ where: { id: deck.id }, data: { title } }),

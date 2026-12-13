@@ -1,9 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { logAiRunInBackground, type AiRunContext } from "@/lib/aiRuns";
 
+/** Text, or text plus images (image_url parts) for vision-capable models. */
+export type MessageContent =
+  | string
+  | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "auto" } }>;
+
 interface Message {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: MessageContent;
 }
 
 function stripThinkBlocks(text: string): string {

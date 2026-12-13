@@ -5,7 +5,17 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import CaptureLibrary from "@/components/CaptureLibrary";
+import dynamic from "next/dynamic";
+import { marked } from "marked";
 import MarkdownText from "@/components/MarkdownText";
+import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/captureContent";
+import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
+
+// The editor is only needed once someone clicks Edit.
+const CaptureEditor = dynamic(() => import("@/components/CaptureEditor"), {
+  ssr: false,
+  loading: () => <div className="min-h-[60vh] animate-pulse rounded-xl border border-slate-200 bg-slate-50" />,
+});
 
 type InitialBriefing = {
   notes: string;
@@ -24,8 +34,13 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftNotes, setDraftNotes] = useState("");
+  const [editorStartHtml, setEditorStartHtml] = useState("");
+  const [notesChanged, setNotesChanged] = useState(false);
   const [saving, setSaving] = useState(false);
-  const dirty = Boolean(briefing && editing && (draftTitle !== briefing.title || draftNotes !== briefing.notes));
+  // Saved rich text is sanitized in the browser, so it renders after mount.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const dirty = Boolean(briefing && editing && (draftTitle !== briefing.title || notesChanged));
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
@@ -38,7 +53,11 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
   function startEditing() {
     if (!briefing) return;
     setDraftTitle(briefing.title);
-    setDraftNotes(briefing.notes);
+    // Older captures are markdown: convert once, then they are saved as rich text.
+    const startHtml = sanitizeCaptureHtml(isHtmlNotes(briefing.notes) ? htmlBody(briefing.notes) : (marked.parse(briefing.notes, { async: false }) as string));
+    setEditorStartHtml(startHtml);
+    setDraftNotes(startHtml);
+    setNotesChanged(false);
     setEditing(true);
   }
 
@@ -54,7 +73,7 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
       const response = await fetch(`/api/captures/${briefing.deckId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: draftTitle, notes: draftNotes }),
+        body: JSON.stringify({ title: draftTitle, ...(notesChanged ? { notes: `${HTML_MARKER}${sanitizeCaptureHtml(draftNotes)}` } : {}) }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string; error?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save your changes.");
@@ -98,7 +117,7 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
   async function copy() {
     if (!briefing) return;
     try {
-      await navigator.clipboard.writeText(briefing.notes);
+      await navigator.clipboard.writeText(notesToPlainText(briefing.notes));
       toast.success("Copied to your clipboard.");
     } catch {
       toast.error("Couldn't copy. Select the text and copy it instead.");
@@ -173,23 +192,22 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
             <div className="mt-6 border-t border-slate-100 pt-6">
               {editing ? (
                 <>
-                  <textarea
-                    value={draftNotes}
-                    onChange={(event) => setDraftNotes(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "s" && (event.metaKey || event.ctrlKey)) {
-                        event.preventDefault();
-                        void save();
-                      }
+                  <CaptureEditor
+                    initialHtml={editorStartHtml}
+                    onChange={(html) => {
+                      setDraftNotes(html);
+                      setNotesChanged(true);
                     }}
-                    autoFocus
-                    aria-label="Capture text"
-                    className="min-h-[60vh] w-full resize-y rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm leading-6 text-slate-800 outline-none focus:border-slate-900"
+                    onSave={() => void save()}
                   />
-                  <p className="mt-2 text-xs text-slate-500">Formatting: # Heading, **bold**, - bullet. Ctrl+S saves.</p>
+                  <p className="mt-2 text-xs text-slate-500 print:hidden">Paste or drop images straight into the text. Ctrl+S saves.</p>
                 </>
               ) : (
-                <MarkdownText text={briefing.notes} className="space-y-3 text-[15px] leading-7 text-slate-800" />
+                isHtmlNotes(briefing.notes) ? (
+                  <div className="capture-doc text-[15px] leading-7 text-slate-800" dangerouslySetInnerHTML={{ __html: mounted ? sanitizeCaptureHtml(htmlBody(briefing.notes)) : "" }} />
+                ) : (
+                  <MarkdownText text={briefing.notes} className="space-y-3 text-[15px] leading-7 text-slate-800" />
+                )
               )}
             </div>
           </article>
