@@ -24,11 +24,12 @@ export async function GET() {
     });
 
     if (!user) {
-      return NextResponse.json({ ok: true, context: null, savedAt: null });
+      return NextResponse.json({ ok: true, context: null, savedAt: null, projectId: null });
     }
 
-    const latest = await getLatestPersistedWorkspaceContext(user.id);
-    return NextResponse.json({ ok: true, context: latest.context, savedAt: latest.savedAt });
+    const project = await getActiveWorkspaceProject(user.id);
+    const latest = await getLatestPersistedWorkspaceContext(user.id, project.id);
+    return NextResponse.json({ ok: true, context: latest.context, savedAt: latest.savedAt, projectId: project.id });
   } catch (error) {
     console.error("[WorkspaceContext] GET failed:", error);
     return NextResponse.json({ ok: true, context: null, savedAt: null });
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = (await req.json()) as { context?: unknown; deckId?: string | null };
+    const body = (await req.json()) as { context?: unknown; deckId?: string | null; projectId?: unknown };
     const context = sanitizeWorkspaceContext(body.context);
     if (!context) {
       return NextResponse.json({ ok: false, error: "A valid workspace context is required." }, { status: 400 });
@@ -60,12 +61,17 @@ export async function POST(req: Request) {
       });
     }
 
+    const project = await getActiveWorkspaceProject(user.id, context);
+    // A tab still showing another project must not overwrite this project's context.
+    if (typeof body.projectId === "string" && body.projectId && body.projectId !== project.id) {
+      return NextResponse.json({ ok: false, error: "The active project changed.", code: "PROJECT_CHANGED", projectId: project.id }, { status: 409 });
+    }
     const saved = await persistWorkspaceContextSnapshot({
       userId: user.id,
+      projectId: project.id,
       deckId: body.deckId || null,
       context,
     });
-    const project = await getActiveWorkspaceProject(user.id, saved.context);
 
     return NextResponse.json({
       ok: true,

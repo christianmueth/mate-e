@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { isInternalOperator } from "@/lib/internalAccess";
 import { getLatestPersistedWorkspaceContext } from "@/lib/workspaceContextPersistence";
+import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { summarizeWorkspaceContext } from "@/lib/workspaceContext";
 import {
   getWorkspaceConstitutionChecklist,
@@ -22,7 +23,8 @@ export default async function WorkspaceContextInspectorPage() {
     select: { id: true },
   });
 
-  const latest = user ? await getLatestPersistedWorkspaceContext(user.id) : { context: null, savedAt: null };
+  const activeProject = user ? await getActiveWorkspaceProject(user.id).catch(() => null) : null;
+  const latest = user ? await getLatestPersistedWorkspaceContext(user.id, activeProject?.id) : { context: null, savedAt: null };
   const governanceChecklist = getWorkspaceConstitutionChecklist();
   const governanceSummary = getWorkspaceConstitutionChecklistSummary();
 

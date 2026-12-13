@@ -342,11 +342,15 @@ model Deck {
   userId        String
   title         String
   source        String?
+  /// WorkspaceProject the deck (capture) belongs to. Plain id, no FK, so deleting a project never deletes captures.
+  projectId     String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cards         Card[]
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   reasoningRuns ReasoningRun[]
+
+  @@index([userId, projectId, createdAt])
 }
 
 model Card {
@@ -387,6 +391,8 @@ model ReasoningRun {
   averageVerificationConfidence Float?
   selectedCandidates            Json?
   metadata                      Json?
+  /// WorkspaceProject this run belongs to (workspace context, board, chat). Plain id, no FK.
+  projectId                     String?
   createdAt                     DateTime             @default(now())
   candidates                    ReasoningCandidate[]
   deck                          Deck?                @relation(fields: [deckId], references: [id], onDelete: Cascade)
@@ -395,6 +401,7 @@ model ReasoningRun {
   @@index([userId, createdAt])
   @@index([deckId, createdAt])
   @@index([mode, createdAt])
+  @@index([userId, projectId, mode, createdAt])
 }
 
 model ReasoningCandidate {

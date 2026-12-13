@@ -146,11 +146,15 @@ async function loadWorkspaceState(clerkUserId: string) {
       };
     }
 
+    const project = await getActiveWorkspaceProject(userRecord.id).catch(() => null);
     const [persistedWorkspace, recentRuns] = await Promise.all([
-      getLatestPersistedWorkspaceContext(userRecord.id).catch(() => ({ context: null, savedAt: null, runId: null })),
+      project
+        ? getLatestPersistedWorkspaceContext(userRecord.id, project.id).catch(() => ({ context: null, savedAt: null, runId: null }))
+        : Promise.resolve({ context: null, savedAt: null, runId: null }),
       prisma.reasoningRun.findMany({
         where: {
           userId: userRecord.id,
+          ...(project ? { projectId: project.id } : {}),
           mode: {
             notIn: ["workspace_context_state", "whiteboard_state"],
           },
@@ -195,7 +199,6 @@ async function loadWorkspaceState(clerkUserId: string) {
       }).catch(() => [] as RecentRunSummary[]),
     ]);
 
-    const project = await getActiveWorkspaceProject(userRecord.id, persistedWorkspace.context).catch(() => null);
     return { persistedWorkspace, recentRuns, projectTitle: project?.title ?? null };
   } catch (error) {
     console.error("[WorkspacePage] Failed to load workspace state:", error);

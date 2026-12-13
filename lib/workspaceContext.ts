@@ -396,3 +396,30 @@ function toNumberOrNull(value: unknown) {
 function toCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
+// The browser keeps a copy of the active project's context. It records which project
+// that copy belongs to so switching projects never carries one project's context into another.
+export const WORKSPACE_PROJECT_STORAGE_KEY = "mate-e:workspace-project";
+
+export function readStoredWorkspaceProjectId() {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(WORKSPACE_PROJECT_STORAGE_KEY);
+}
+
+export function writeStoredWorkspaceProjectId(projectId: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(WORKSPACE_PROJECT_STORAGE_KEY, projectId);
+}
+
+/** Drop the browser's copy of project-specific state, before switching projects. */
+export function clearLocalProjectState() {
+  if (typeof window === "undefined") return;
+  for (const key of [
+    WORKSPACE_CONTEXT_STORAGE_KEY,
+    LEGACY_WORKSPACE_CONTEXT_STORAGE_KEY,
+    WORKSPACE_PROJECT_STORAGE_KEY,
+    "mate-e:tutor-chat-session-context",
+    "quickstud:tutor-chat-session-context",
+  ]) {
+    window.localStorage.removeItem(key);
+  }
+}

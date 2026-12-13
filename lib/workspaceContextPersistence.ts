@@ -14,12 +14,17 @@ type WorkspaceContextMetadata = {
   workspaceContext?: unknown;
 };
 
-export async function getLatestPersistedWorkspaceContext(userId: string) {
+/**
+ * Latest saved workspace context for a project. Without a projectId it returns the
+ * user's latest context in any project (only used to name a brand-new first project).
+ */
+export async function getLatestPersistedWorkspaceContext(userId: string, projectId?: string | null) {
   const latest = await prisma.reasoningRun.findFirst({
     where: {
       userId,
       mode: WORKSPACE_CONTEXT_MODE,
       origin: WORKSPACE_CONTEXT_ORIGIN,
+      ...(projectId ? { projectId } : {}),
     },
     orderBy: { createdAt: "desc" },
     select: {
@@ -43,11 +48,12 @@ export async function getLatestPersistedWorkspaceContext(userId: string) {
 
 export async function persistWorkspaceContextSnapshot(input: {
   userId: string;
+  projectId: string;
   deckId?: string | null;
   context: WorkspaceContext;
 }) {
   const sanitizedContext = sanitizeWorkspaceContext(input.context) ?? createEmptyWorkspaceContext();
-  const latest = await getLatestPersistedWorkspaceContext(input.userId);
+  const latest = await getLatestPersistedWorkspaceContext(input.userId, input.projectId);
 
   if (latest.context && serializeComparableContext(latest.context) === serializeComparableContext(sanitizedContext)) {
     return {
@@ -62,6 +68,7 @@ export async function persistWorkspaceContextSnapshot(input: {
   const saved = await prisma.reasoningRun.create({
     data: {
       userId: input.userId,
+      projectId: input.projectId,
       deckId: input.deckId || sanitizedContext.activeStudySet?.deckId || null,
       mode: WORKSPACE_CONTEXT_MODE,
       origin: WORKSPACE_CONTEXT_ORIGIN,
@@ -76,7 +83,7 @@ export async function persistWorkspaceContextSnapshot(input: {
     },
   });
 
-  await pruneOlderWorkspaceContextSnapshots(input.userId);
+  await pruneOlderWorkspaceContextSnapshots(input.userId, input.projectId);
 
   return {
     context: sanitizedContext,
@@ -85,10 +92,11 @@ export async function persistWorkspaceContextSnapshot(input: {
   };
 }
 
-async function pruneOlderWorkspaceContextSnapshots(userId: string) {
+async function pruneOlderWorkspaceContextSnapshots(userId: string, projectId: string) {
   const oldRuns = await prisma.reasoningRun.findMany({
     where: {
       userId,
+      projectId,
       mode: WORKSPACE_CONTEXT_MODE,
       origin: WORKSPACE_CONTEXT_ORIGIN,
     },

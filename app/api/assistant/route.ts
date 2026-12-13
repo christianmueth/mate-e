@@ -72,6 +72,7 @@ export async function POST(request: Request) {
 
     const saved = await prisma.reasoningRun.create({
       data: {
+        projectId: project.id,
         userId: user.id,
         mode: MODE,
         origin: ORIGIN,
