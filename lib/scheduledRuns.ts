@@ -240,7 +240,10 @@ export async function processDueInstructions(now = new Date(), budgetMs = 45_000
     take: 25,
     include: { user: { select: { clerkUserId: true } } },
   });
-  const summary = { due: due.length, ran: 0, skipped: 0, failed: 0, emailed: 0, stale: 0 };
+  const summary = { due: due.length, ran: 0, skipped: 0, failed: 0, emailed: 0, stale: 0, followUpsDue: 0 };
+  // Follow-ups past their wait-until date surface on the Do page and in briefings.
+  const { flagDueFollowUps } = await import("@/lib/followUps");
+  summary.followUpsDue = await flagDueFollowUps(now).catch(() => 0);
 
   for (const instruction of due) {
     if (Date.now() - started > budgetMs) break;

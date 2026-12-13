@@ -25,6 +25,9 @@ export const ANALYTICS_EVENTS = [
   "briefing_clicked",
   "briefing_action",
   "scheduled_instruction_created",
+  // Follow-ups
+  "follow_up_created",
+  "follow_up_resolved",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

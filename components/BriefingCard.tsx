@@ -221,7 +221,8 @@ export default function BriefingCard() {
           ) : null}
           {briefingRun.data?.followUps?.length ? (
             <p className="mt-3 text-xs text-slate-600">
-              Follow up with {briefingRun.data.followUps.map((item) => `${item.contactName} (${item.taskTitle})`).join(", ")}.
+              Follow up with {briefingRun.data.followUps.map((item) => `${item.contactName} (${item.taskTitle})`).join(", ")}.{" "}
+              <a href="#follow-ups-heading" className="font-medium text-teal-800 hover:underline">Draft the nudge</a>
             </p>
           ) : null}
         </section>

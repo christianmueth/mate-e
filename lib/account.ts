@@ -30,7 +30,7 @@ export async function exportUserData(userId: string) {
   const take = EXPORT_LIMIT;
   const [
     projects, tasks, events, availability, proposals, calendarShares, followUps, memories,
-    assistantActions, scheduledInstructions, goals, decks, reasoningRuns, studentState, aiRuns,
+    assistantActions, scheduledInstructions, scheduledRuns, goals, decks, reasoningRuns, studentState, aiRuns,
   ] = await Promise.all([
     prisma.workspaceProject.findMany({ where, orderBy: { createdAt: "asc" }, take }),
     prisma.planTask.findMany({ where, orderBy: { createdAt: "asc" }, take }),
@@ -42,6 +42,7 @@ export async function exportUserData(userId: string) {
     prisma.projectMemory.findMany({ where, orderBy: { createdAt: "asc" }, take }),
     prisma.assistantAction.findMany({ where, orderBy: { createdAt: "asc" }, take }),
     prisma.scheduledInstruction.findMany({ where, orderBy: { createdAt: "asc" }, take }),
+    prisma.scheduledRun.findMany({ where, orderBy: { createdAt: "asc" }, take }),
     prisma.goal.findMany({ where, orderBy: { createdAt: "asc" }, take }),
     // Decks hold both flashcard decks and captures (briefings).
     prisma.deck.findMany({ where, orderBy: { createdAt: "asc" }, take, include: { cards: true } }),
@@ -68,6 +69,7 @@ export async function exportUserData(userId: string) {
     memory: memories,
     assistantActions,
     scheduledInstructions,
+    scheduledResults: scheduledRuns,
     goals,
     decksAndCaptures: decks,
     boardsAndReasoningRuns: reasoningRuns,
