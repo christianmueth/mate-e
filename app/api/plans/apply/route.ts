@@ -4,7 +4,7 @@ import { safeUpsertUser } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { PlanProjectError, resolvePlanProject } from "@/lib/planProject";
 import { safeTimeZone } from "@/lib/assistant/time";
-import { applyPlan, PlanError } from "@/lib/plans";
+import { applyPlan, normalizeDue, PlanError } from "@/lib/plans";
 import { extractMemoriesInBackground } from "@/lib/projectMemory";
 
 export const runtime = "nodejs";
@@ -23,7 +23,8 @@ export async function POST(request: Request) {
     const tasks = Array.isArray(body.tasks) ? body.tasks : [];
     const titled = tasks.some((task) => task && typeof task === "object" && typeof (task as { title?: unknown }).title === "string" && (task as { title: string }).title.trim());
     if (!titled) return NextResponse.json({ ok: false, error: "Keep at least one task." }, { status: 400 });
-    const deadline = typeof body.deadline === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.deadline) ? new Date(`${body.deadline}T12:00:00Z`) : null;
+    const deadlineKey = normalizeDue(body.deadline);
+    const deadline = deadlineKey ? new Date(`${deadlineKey.slice(0, 10)}T12:00:00Z`) : null;
     const { project, created } = await resolvePlanProject(user.id, body, {
       allowCreate: true,
       goal: typeof body.goal === "string" ? body.goal : null,
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
         runId: body.runId,
         tasks,
         createdProjectId: created ? project.id : null,
+        deadline: deadlineKey,
         parent: typeof body.taskId === "string" && body.taskId && !created
           ? { id: body.taskId }
           : typeof body.newTaskTitle === "string" && body.newTaskTitle.trim()

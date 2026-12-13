@@ -49,6 +49,7 @@ function toDraft(plan: PlanProposal): DraftTask[] {
     blockStart: task.block ? task.block.start.slice(11, 16) : "09:00",
     blockEnd: task.block ? task.block.end.slice(11, 16) : "10:00",
     includeBlock: Boolean(task.block),
+    noSlot: Boolean(task.noSlot),
   }));
 }
 
@@ -77,10 +78,58 @@ function fromMinutes(total: number) {
   return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
 }
 
-function blockProblem(task: DraftTask) {
+/** A due date or deadline as "YYYY-MM-DDTHH:mm" for comparing: a bare date means end of day. */
+function dueLimit(due: string | null) {
+  if (!due) return null;
+  return due.length > 10 ? due.slice(0, 16) : `${due}T23:59`;
+}
+
+/** "Fri, Dec 18" or "Fri, Dec 18, 3:00 PM". */
+function describeDue(due: string) {
+  const [date, time] = splitDue(due);
+  const [y, m, d] = date.split("-").map(Number);
+  const [h, mi] = time ? time.split(":").map(Number) : [12, 0];
+  const value = new Date(y, m - 1, d, h, mi);
+  return new Intl.DateTimeFormat(undefined, time
+    ? { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+    : { weekday: "short", month: "short", day: "numeric" }).format(value);
+}
+
+function splitDue(due: string | null): [string, string] {
+  if (!due) return ["", ""];
+  return [due.slice(0, 10), due.length > 10 ? due.slice(11, 16) : ""];
+}
+
+function joinDue(date: string, time: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  return /^\d{2}:\d{2}$/.test(time) ? `${date}T${time}` : date;
+}
+
+/** Whichever of a step's due date and the plan deadline comes first. */
+function earlierDue(due: string | null, deadline: string) {
+  if (!due) return deadline || null;
+  if (!deadline) return due;
+  return dueLimit(due)! <= dueLimit(deadline)! ? due : deadline;
+}
+
+function nowKey() {
+  const now = new Date();
+  return `${localDateKey(now)}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+function blockProblem(task: DraftTask, deadline: string) {
+  const due = dueLimit(task.due);
+  const end = dueLimit(deadline || null);
+  // A bare date on the deadline's day means "by the deadline", not after it.
+  const sameDayNoTime = task.due?.length === 10 && task.due === deadline.slice(0, 10);
+  if (due && end && due > end && !sameDayNoTime) return "This step is due after the deadline.";
   if (!task.includeBlock) return null;
   if (!task.blockDate) return "Pick a date for the time block.";
   if (!task.blockStart || !task.blockEnd || toMinutes(task.blockEnd) <= toMinutes(task.blockStart)) return "The block has to end after it starts.";
+  const blockEnd = `${task.blockDate}T${task.blockEnd}`;
+  if (end && blockEnd > end) return `This block ends after the deadline (${describeDue(deadline)}).`;
+  if (due && blockEnd > due) return `This block ends after the step is due (${describeDue(task.due!)}).`;
+  if (`${task.blockDate}T${task.blockStart}` < nowKey()) return "This block is in the past.";
   return null;
 }
 
@@ -108,7 +157,15 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const [objective, setObjective] = useState(initialObjective);
   const [notes, setNotes] = useState(initialNotes);
   const [showNotes, setShowNotes] = useState(Boolean(initialNotes));
-  const [deadline, setDeadline] = useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDeadline) ? initialDeadline : "");
+  // The deadline is a date and an optional time of day ("" means end of that day).
+  const [deadlineDate, setDeadlineDate] = useState(splitDue(initialDeadline)[0]);
+  const [deadlineTime, setDeadlineTime] = useState(splitDue(initialDeadline)[1]);
+  const deadline = joinDue(deadlineDate, deadlineTime);
+  function setDeadline(value: string) {
+    const [date, time] = splitDue(value || null);
+    setDeadlineDate(date);
+    setDeadlineTime(time);
+  }
   // Plans are built for one task in the current project: an open task, or a new one.
   const [projectTasks, setProjectTasks] = useState<TaskOption[] | null>(null);
   const [taskChoice, setTaskChoice] = useState(focusTaskId || (initialObjective ? NEW_TASK : ""));
@@ -159,7 +216,9 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   // The task's due date is the plan's deadline unless one was set.
   const chosenTask = projectTasks?.find((task) => task.id === taskChoice) ?? null;
   useEffect(() => {
-    if (chosenTask?.dueAt) setDeadline(localDateKey(new Date(chosenTask.dueAt)));
+    if (!chosenTask?.dueAt) return;
+    const due = new Date(chosenTask.dueAt);
+    setDeadline(`${localDateKey(due)}T${String(due.getHours()).padStart(2, "0")}:${String(due.getMinutes()).padStart(2, "0")}`);
   }, [chosenTask?.id, chosenTask?.dueAt]);
 
   // Arriving from a task's "Plan" link: drop the parameter once used.
@@ -216,7 +275,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const canBuild = Boolean(taskName) && (planningNewTask || Boolean(chosenTask));
   const keptTasks = draft.filter((task) => task.title.trim());
   const keptBlocks = keptTasks.filter((task) => task.includeBlock).length;
-  const problems = keptTasks.map(blockProblem).filter(Boolean);
+  const problems = keptTasks.map((task) => blockProblem(task, deadline)).filter(Boolean);
   const canApply = keptTasks.length > 0 && Boolean(taskName) && !problems.length && !booking.size;
 
   async function generate(change?: string) {
@@ -354,7 +413,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
    * Book a free time block for each of these tasks, one after another so each one avoids
    * the blocks already in the draft. A task with no free time is left unbooked and marked.
    */
-  async function autoBook(keys: string[], fallbackToDefault = false) {
+  async function autoBook(keys: string[]) {
     if (!keys.length) return;
     setBooking((current) => new Set([...current, ...keys]));
     const booked = new Map<string, { start: string; end: string }>();
@@ -370,7 +429,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         const response = await fetch("/api/plans/slot", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ estimateMinutes: task.estimateMinutes, due: task.due, reserved, timeZone: browserTimeZone() }),
+          body: JSON.stringify({ estimateMinutes: task.estimateMinutes, due: task.due, deadline: deadline || null, reserved, timeZone: browserTimeZone() }),
         });
         const data = (await response.json().catch(() => null)) as { ok?: boolean; block?: { start: string; end: string } | null } | null;
         block = response.ok && data?.ok ? data.block ?? null : null;
@@ -380,9 +439,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       if (block) {
         booked.set(key, block);
         updateTask(key, { includeBlock: true, noSlot: false, blockDate: block.start.slice(0, 10), blockStart: block.start.slice(11, 16), blockEnd: block.end.slice(11, 16) });
-      } else if (fallbackToDefault) {
-        const minutes = Math.min(task.estimateMinutes ?? 60, 4 * 60);
-        updateTask(key, { includeBlock: true, noSlot: false, blockDate: task.blockDate || task.due || today(), blockStart: "09:00", blockEnd: fromMinutes(9 * 60 + minutes) });
       } else {
         updateTask(key, { noSlot: true });
       }
@@ -395,7 +451,13 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   }
 
   function addBlock(task: DraftTask) {
-    void autoBook([task.key], true);
+    void autoBook([task.key]);
+  }
+
+  /** No free time was found: let the user place the block by hand (checked on save). */
+  function pickTime(task: DraftTask) {
+    const minutes = Math.min(task.estimateMinutes ?? 60, 4 * 60);
+    updateTask(task.key, { includeBlock: true, noSlot: false, blockDate: today(), blockStart: "09:00", blockEnd: fromMinutes(9 * 60 + minutes) });
   }
 
   function moveTask(index: number, offset: number) {
@@ -476,15 +538,33 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           ) : null}
 
           <div className="flex flex-wrap items-end gap-3">
-            <label className="block text-sm font-medium text-slate-800">
+            <div className="text-sm font-medium text-slate-800">
               Deadline <span className="font-normal text-slate-500">(optional)</span>
-              <input
-                type="date"
-                value={deadline}
-                onChange={(event) => setDeadline(event.target.value)}
-                className="mt-2 block rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-              />
-            </label>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="date"
+                  value={deadlineDate}
+                  min={today()}
+                  onChange={(event) => setDeadlineDate(event.target.value)}
+                  aria-label="Deadline date"
+                  className="block rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                />
+                <input
+                  type="time"
+                  value={deadlineTime}
+                  step={900}
+                  onChange={(event) => setDeadlineTime(event.target.value)}
+                  disabled={!deadlineDate}
+                  aria-label="Deadline time"
+                  className="block rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 disabled:bg-slate-50 disabled:text-slate-400"
+                />
+                {deadlineTime ? (
+                  <button type="button" onClick={() => setDeadlineTime("")} className="text-xs font-normal text-slate-500 hover:text-slate-900">Any time that day</button>
+                ) : deadlineDate ? (
+                  <span className="text-xs font-normal text-slate-500">End of day</span>
+                ) : null}
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setShowNotes((current) => !current)}
@@ -550,7 +630,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
 
             <ol className="mt-4 space-y-3">
               {draft.map((task, index) => {
-                const problem = blockProblem(task);
+                const problem = blockProblem(task, deadline);
                 return (
                   <li key={task.key} className="rounded-2xl border border-slate-200 bg-white p-3">
                     <div className="flex items-start gap-2">
@@ -574,7 +654,8 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1.5 text-xs text-slate-600">
                           <label className="flex items-center gap-1">
                             Due
-                            <input type="date" value={task.due ?? ""} onChange={(event) => updateTask(task.key, { due: event.target.value || null })} className={smallInput} />
+                            <input type="date" value={splitDue(task.due)[0]} max={deadlineDate || undefined} onChange={(event) => updateTask(task.key, { due: joinDue(event.target.value, splitDue(task.due)[1]) || null })} aria-label="Step due date" className={smallInput} />
+                            <input type="time" value={splitDue(task.due)[1]} step={900} disabled={!task.due} onChange={(event) => updateTask(task.key, { due: joinDue(splitDue(task.due)[0], event.target.value) || null })} aria-label="Step due time" className={smallInput} />
                           </label>
                           <label className="flex items-center gap-1">
                             Takes
@@ -620,10 +701,17 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                             </div>
                           ) : (
                             <div className="flex flex-wrap items-center gap-2 text-xs">
-                              {task.noSlot ? <span className="text-slate-500">No free time found in the next 60 days.</span> : null}
+                              {task.noSlot ? (
+                                <span className="text-amber-800">
+                                  {earlierDue(task.due, deadline) ? `No free time before ${describeDue(earlierDue(task.due, deadline)!)}.` : "No free time in the next 60 days."} Free up time, move the due date, or pick a time yourself.
+                                </span>
+                              ) : null}
                               <button type="button" onClick={() => addBlock(task)} className="font-medium text-cyan-800 hover:text-cyan-950">
-                                + Book time on the calendar
+                                {task.noSlot ? "Try again" : "+ Book time on the calendar"}
                               </button>
+                              {task.noSlot ? (
+                                <button type="button" onClick={() => pickTime(task)} className="font-medium text-slate-600 hover:text-slate-900">Pick a time</button>
+                              ) : null}
                             </div>
                           )}
                           {problem ? <p className="mt-1 text-xs text-rose-700">{problem}</p> : null}

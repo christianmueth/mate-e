@@ -243,6 +243,8 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
       taskId: task.id,
       hours: task.estimateMinutes ? Math.max(0.5, Math.round((task.estimateMinutes / 60) * 2) / 2) : 1,
       deadline: toDateInput(deadline),
+      // A real due time carries over; a made-up deadline gets the default.
+      deadlineTime: task.dueAt && due >= new Date() ? `${String(due.getHours()).padStart(2, "0")}:${String(due.getMinutes()).padStart(2, "0")}` : "17:00",
       nonce: Date.now(),
     });
     window.setTimeout(() => assistantRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);

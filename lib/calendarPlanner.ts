@@ -49,7 +49,14 @@ export function expandBusy(events: Array<{ startsAt: Date; endsAt: Date; recurre
       if (event.endsAt > from && event.startsAt < to) blocks.push({ start: event.startsAt, end: event.endsAt });
       continue;
     }
-    for (let start = new Date(event.startsAt), guard = 0; start < to && guard < 800; guard++) {
+    const start = new Date(event.startsAt);
+    // Jump close to the window first, so an old daily event still reaches it.
+    const periodDays = event.recurrence === "DAILY" ? 1 : event.recurrence === "WEEKLY" ? 7 : 0;
+    if (periodDays && start.getTime() + duration < from.getTime()) {
+      const skip = Math.floor((from.getTime() - start.getTime() - duration) / (periodDays * 86_400_000));
+      if (skip > 0) start.setUTCDate(start.getUTCDate() + skip * periodDays);
+    }
+    for (let guard = 0; start < to && guard < 800; guard++) {
       if (event.recurrenceUntil && start > event.recurrenceUntil) break;
       const end = new Date(start.getTime() + duration);
       if (end > from) blocks.push({ start: new Date(start), end });
@@ -59,6 +66,22 @@ export function expandBusy(events: Array<{ startsAt: Date; endsAt: Date; recurre
     }
   }
   return blocks.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/**
+ * Each local calendar day from the day containing `from` through the day containing `to`.
+ * Steps by calendar date, not 24 hours, so a DST change never skips or repeats a day.
+ */
+export function localDaysBetween(from: Date, to: Date, timeZone: string) {
+  const first = localDay(from, timeZone);
+  const days: Array<{ year: number; month: number; day: number; weekday: number }> = [];
+  for (let offset = 0; offset < 400; offset++) {
+    const date = new Date(Date.UTC(first.year, first.month - 1, first.day + offset));
+    const parts = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), weekday: date.getUTCDay() };
+    if (zonedTimeToUtc(parts.year, parts.month, parts.day, 0, 0, timeZone) > to) break;
+    days.push(parts);
+  }
+  return days;
 }
 
 const SLOT_STEP_MS = 30 * 60_000;
@@ -83,8 +106,7 @@ export function freeIntervals({
 }) {
   const busy = [...expandBusy(events, from, to), ...extraBusy].sort((a, b) => a.start.getTime() - b.start.getTime());
   const intervals: Array<{ start: Date; end: Date }> = [];
-  for (let dayCursor = new Date(from); dayCursor <= to; dayCursor = new Date(dayCursor.getTime() + 86_400_000)) {
-    const day = localDay(dayCursor, timeZone);
+  for (const day of localDaysBetween(from, to, timeZone)) {
     if (!availability.workdays.includes(day.weekday)) continue;
     const dayStart = zonedTimeToUtc(day.year, day.month, day.day, Math.floor(availability.startMinutes / 60), availability.startMinutes % 60, timeZone);
     const dayEnd = zonedTimeToUtc(day.year, day.month, day.day, Math.floor(availability.endMinutes / 60), availability.endMinutes % 60, timeZone);
@@ -97,7 +119,7 @@ export function freeIntervals({
     }
     if (cursor < limit) intervals.push({ start: cursor, end: limit });
   }
-  // A long day can be visited twice when DST shifts the cursor; drop duplicates.
+  // Drop duplicates and stretches too short to use.
   const seen = new Set<string>();
   return intervals.filter((interval) => {
     const key = `${interval.start.getTime()}-${interval.end.getTime()}`;
