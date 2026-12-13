@@ -16,7 +16,6 @@ import type { PlanProposal, PlanTask } from "@/lib/plans";
  * saved until "Add to …", and the whole plan can be undone in one click.
  */
 
-type DraftSubtask = PlanTask["subtasks"][number];
 type DraftTask = Omit<PlanTask, "block"> & {
   showNotes: boolean;
   /** Editable block fields; empty date means no block. */
@@ -29,8 +28,10 @@ type DraftTask = Omit<PlanTask, "block"> & {
 };
 type Applied = { actionId: string; summary: string; undone: boolean; project: { id: string; title: string; active: boolean; created: boolean } };
 type ProjectOption = { id: string; title: string; active: boolean };
+type TaskOption = { id: string; title: string; dueAt: string | null; stepCount: number };
 
 const NEW_PROJECT = "__new__";
+const NEW_TASK = "__new_task__";
 const ESTIMATES = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 
 let keySeed = 0;
@@ -85,9 +86,12 @@ function blockProblem(task: DraftTask) {
   return null;
 }
 
+function localDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function today() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return localDateKey(new Date());
 }
 
 const PRIORITY_LABEL: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
@@ -100,7 +104,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   initialObjective?: string;
   initialNotes?: string;
   initialDeadline?: string;
-  /** Build the plan right away (arriving from the command bar with a goal). */
+  /** Build the plan right away (arriving from the command bar with a task). */
   autoStart?: boolean;
 }) {
   const [objective, setObjective] = useState(initialObjective);
@@ -110,6 +114,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const [projects, setProjects] = useState<ProjectOption[] | null>(null);
   const [projectChoice, setProjectChoice] = useState("");
   const [newProjectTitle, setNewProjectTitle] = useState("");
+  // Plans are built for one task: an open task in the project, or a new one typed here.
+  const [projectTasks, setProjectTasks] = useState<TaskOption[] | null>(null);
+  const [taskChoice, setTaskChoice] = useState(focusTaskId || (initialObjective ? NEW_TASK : ""));
+  const [tasksVersion, setTasksVersion] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [plan, setPlan] = useState<PlanProposal | null>(null);
   const [planTitle, setPlanTitle] = useState("");
@@ -139,6 +147,48 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       .catch(() => setProjects([]));
   }, []);
 
+  // Open tasks of the chosen project, for the task picker.
+  useEffect(() => {
+    if (!projectChoice || projectChoice === NEW_PROJECT) {
+      setProjectTasks([]);
+      setTaskChoice((current) => (current && current !== NEW_TASK ? NEW_TASK : current || NEW_TASK));
+      return;
+    }
+    let cancelled = false;
+    setProjectTasks(null);
+    fetch(`/api/plans/tasks?projectId=${encodeURIComponent(projectChoice)}`, { cache: "no-store" })
+      .then((response) => response.json())
+      .then((data: { ok?: boolean; tasks?: TaskOption[] }) => {
+        if (cancelled) return;
+        const list = data.ok ? data.tasks ?? [] : [];
+        setProjectTasks(list);
+        setTaskChoice((current) => {
+          if (current === NEW_TASK) return current;
+          if (current && list.some((task) => task.id === current)) return current;
+          if (current && current === focusTaskId) toast.error("That task isn't open in this project anymore.");
+          return list.length ? "" : NEW_TASK;
+        });
+      })
+      .catch(() => !cancelled && setProjectTasks([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectChoice, tasksVersion, focusTaskId]);
+
+  // The task's due date is the plan's deadline unless one was set.
+  const chosenTask = projectTasks?.find((task) => task.id === taskChoice) ?? null;
+  useEffect(() => {
+    if (chosenTask?.dueAt) setDeadline(localDateKey(new Date(chosenTask.dueAt)));
+  }, [chosenTask?.id, chosenTask?.dueAt]);
+
+  // Arriving from a task's "Plan" link: drop the parameter once used.
+  useEffect(() => {
+    if (!focusTaskId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("task");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [focusTaskId]);
+
   // Arriving from the Do conversation: fill the form from the reviewed draft, then build.
   const [fromDo, setFromDo] = useState(false);
   const [startFromDraft, setStartFromDraft] = useState(false);
@@ -150,8 +200,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     if (!handoff) return;
     clearHandoffDraft(handoffDraftId);
-    setObjective(`${handoff.title}${handoff.summary ? `: ${handoff.summary}` : ""}`.slice(0, 600));
+    setObjective(handoff.title.slice(0, 160));
+    setTaskChoice(NEW_TASK);
     const noteLines = [
+      handoff.summary ? handoff.summary : "",
       handoff.items.length ? `Steps discussed:\n${handoff.items.map((item) => `- ${item}`).join("\n")}` : "",
       handoff.dates.length ? `Dates:\n${handoff.dates.map((item) => `- ${item.date}: ${item.label}`).join("\n")}` : "",
       handoff.openQuestions.length ? `Open questions:\n${handoff.openQuestions.map((item) => `- ${item}`).join("\n")}` : "",
@@ -181,10 +233,13 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
 
   const creatingProject = projectChoice === NEW_PROJECT;
   const targetName = creatingProject ? newProjectTitle.trim() || "a new project" : projects?.find((project) => project.id === projectChoice)?.title || "this project";
+  const planningNewTask = taskChoice === NEW_TASK;
+  const taskName = planningNewTask ? objective.trim() : chosenTask?.title ?? "";
+  const canBuild = Boolean(taskName) && (planningNewTask || Boolean(chosenTask));
   const keptTasks = draft.filter((task) => task.title.trim());
   const keptBlocks = keptTasks.filter((task) => task.includeBlock).length;
   const problems = keptTasks.map(blockProblem).filter(Boolean);
-  const canApply = keptTasks.length > 0 && !problems.length && !booking.size && !(creatingProject && !newProjectTitle.trim());
+  const canApply = keptTasks.length > 0 && Boolean(taskName) && !problems.length && !booking.size && !(creatingProject && !newProjectTitle.trim());
 
   function projectFields(forPreview = false) {
     if (creatingProject) return { newProjectTitle: newProjectTitle.trim() || (forPreview ? "New project" : "") };
@@ -192,7 +247,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   }
 
   async function generate(change?: string) {
-    if (!objective.trim() || generating) return;
+    if (!canBuild || generating) return;
     setGenerating(true);
     setError(null);
     setApplied(null);
@@ -203,7 +258,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       ? [
           baseNotes,
           "Current draft (the user may have edited it):",
-          ...keptTasks.map((task) => `- ${task.title}${task.due ? ` (due ${task.due})` : ""}${task.estimateMinutes ? ` ~${task.estimateMinutes} min` : ""}${task.subtasks.length ? `; steps: ${task.subtasks.map((sub) => sub.title).join(", ")}` : ""}`),
+          ...keptTasks.map((task) => `- ${task.title}${task.due ? ` (due ${task.due})` : ""}${task.estimateMinutes ? ` ~${task.estimateMinutes} min` : ""}`),
           `Change requested: ${change}`,
           "Keep everything the request doesn't mention.",
         ].filter(Boolean).join("\n").slice(0, 3000)
@@ -212,7 +267,14 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       const response = await fetch("/api/plans", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ objective, notes: revisionNotes, deadline: deadline || null, timeZone: browserTimeZone(), ...projectFields(true) }),
+        body: JSON.stringify({
+          objective: taskName,
+          notes: revisionNotes,
+          deadline: deadline || null,
+          timeZone: browserTimeZone(),
+          ...projectFields(true),
+          ...(planningNewTask ? { newTask: true } : { taskId: taskChoice }),
+        }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; plan?: PlanProposal; error?: string } | null;
       if (!response.ok || !data?.ok || !data.plan) throw new Error(data?.error || "Couldn't build a plan right now.");
@@ -243,9 +305,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           title: planTitle.trim() || plan.title,
           runId: plan.runId,
           timeZone: browserTimeZone(),
-          goal: objective,
+          goal: taskName,
           deadline: deadline || null,
           ...projectFields(),
+          ...(planningNewTask ? { newTaskTitle: taskName, newTaskNotes: showNotes ? notes : "" } : { taskId: taskChoice }),
           tasks: keptTasks.map((task) => ({
             title: task.title,
             notes: task.notes,
@@ -253,7 +316,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             estimateMinutes: task.estimateMinutes,
             due: task.due,
             block: task.includeBlock ? { start: `${task.blockDate}T${task.blockStart}`, end: `${task.blockDate}T${task.blockEnd}` } : null,
-            subtasks: task.subtasks.filter((sub) => sub.title.trim()).map((sub) => ({ title: sub.title, estimateMinutes: sub.estimateMinutes })),
           })),
         }),
       });
@@ -270,6 +332,11 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       }
       setPlan(null);
       setDraft([]);
+      if (planningNewTask) {
+        setObjective("");
+        setTaskChoice("");
+      }
+      setTasksVersion((version) => version + 1);
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
       toast.success(`Plan added to ${data.project.title}.`);
@@ -414,22 +481,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     void autoBook([task.key]);
   }
 
-  function updateSubtask(taskKey: string, subKey: string, patch: Partial<DraftSubtask>) {
-    setDraft((current) => current.map((task) => (
-      task.key === taskKey ? { ...task, subtasks: task.subtasks.map((sub) => (sub.key === subKey ? { ...sub, ...patch } : sub)) } : task
-    )));
-  }
-
-  function removeSubtask(taskKey: string, subKey: string) {
-    setDraft((current) => current.map((task) => (task.key === taskKey ? { ...task, subtasks: task.subtasks.filter((sub) => sub.key !== subKey) } : task)));
-  }
-
-  function addSubtask(taskKey: string) {
-    setDraft((current) => current.map((task) => (
-      task.key === taskKey && task.subtasks.length < 6 ? { ...task, subtasks: [...task.subtasks, { key: newKey("s"), title: "", estimateMinutes: null }] } : task
-    )));
-  }
-
   const projectPicker = (
     <div className="flex flex-wrap items-end gap-2">
       <label className="block text-sm font-medium text-slate-800">
@@ -472,24 +523,51 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           </p>
         ) : null}
         <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
-        <p className="mt-1 text-sm text-slate-600">Describe the goal and pick its project. Mate-E breaks it into tasks and books work time in the free gaps of your calendar. You can change anything before it’s added.</p>
+        <p className="mt-1 text-sm text-slate-600">Pick a task, or name a new one. Mate-E breaks it into steps and books time for them in the free gaps of your calendar. You can change anything before it’s added.</p>
 
         <div className="mt-5 grid gap-4">
-          <label className="block text-sm font-medium text-slate-800">
-            What do you want to get done?
-            <textarea
-              value={objective}
-              onChange={(event) => setObjective(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void generate();
-              }}
-              placeholder="e.g. Launch the spring landscaping promo by the end of the month"
-              className="mt-2 min-h-[110px] w-full rounded-[1.25rem] border border-slate-300 px-4 py-3 text-base text-slate-900 outline-none focus:border-slate-900"
-            />
-          </label>
-
           <div className="flex flex-wrap items-end gap-3">
             {plan ? null : projectPicker}
+            <label className="block min-w-[16rem] flex-1 text-sm font-medium text-slate-800">
+              Task to plan
+              <select
+                value={taskChoice}
+                onChange={(event) => setTaskChoice(event.target.value)}
+                disabled={projectTasks === null || Boolean(plan)}
+                className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+              >
+                {projectTasks === null ? <option value={taskChoice}>Loading tasks…</option> : null}
+                {projectTasks?.length && !taskChoice ? <option value="">Choose a task…</option> : null}
+                {(projectTasks ?? []).map((task) => (
+                  <option key={task.id} value={task.id}>
+                    {task.title}{task.dueAt ? ` · due ${new Date(task.dueAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
+                  </option>
+                ))}
+                <option value={NEW_TASK}>+ New task…</option>
+              </select>
+            </label>
+          </div>
+
+          {planningNewTask ? (
+            <label className="block text-sm font-medium text-slate-800">
+              New task
+              <input
+                value={objective}
+                onChange={(event) => setObjective(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void generate();
+                }}
+                disabled={Boolean(plan)}
+                maxLength={160}
+                placeholder="e.g. Prepare the client pitch deck"
+                className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base text-slate-900 outline-none focus:border-slate-900"
+              />
+            </label>
+          ) : chosenTask?.stepCount ? (
+            <p className="text-xs text-slate-500">It already has {chosenTask.stepCount} step{chosenTask.stepCount === 1 ? "" : "s"}. Mate-E plans the rest.</p>
+          ) : null}
+
+          <div className="flex flex-wrap items-end gap-3">
             <label className="block text-sm font-medium text-slate-800">
               Deadline <span className="font-normal text-slate-500">(optional)</span>
               <input
@@ -521,7 +599,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             <button
               type="button"
               onClick={() => void generate()}
-              disabled={!objective.trim() || generating}
+              disabled={!canBuild || generating}
               className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
             >
               {generating ? "Planning around your calendar…" : plan ? "Start over" : "Build plan"}
@@ -535,7 +613,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             <p className="text-sm font-medium text-slate-900">
               {applied.undone
                 ? `Plan removed. Nothing from it is left on your calendar or task list${applied.project.created ? `, and the new project ${applied.project.title} was removed` : ""}.`
-                : `${applied.summary} to ${applied.project.created ? "the new project " : ""}${applied.project.title}.`}
+                : `${applied.summary}, in ${applied.project.created ? "the new project " : ""}${applied.project.title}.`}
             </p>
             {applied.undone ? null : (
               <div className="mt-3 flex flex-wrap gap-2">
@@ -568,15 +646,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
 
         {plan ? (
           <div className="mt-6 rounded-[1.5rem] border border-cyan-200 bg-cyan-50/50 p-4 md:p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-800">Review and edit your plan</p>
-            <input
-              value={planTitle}
-              onChange={(event) => setPlanTitle(event.target.value)}
-              aria-label="Plan title"
-              className="mt-1 w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-slate-950 outline-none hover:border-slate-200 focus:border-slate-400 focus:bg-white"
-            />
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-800">Review and edit the steps</p>
+            <h3 className="mt-1 px-1 text-lg font-semibold text-slate-950">{taskName}</h3>
             {plan.summary ? <p className="mt-1 px-1 text-sm leading-6 text-slate-700">{plan.summary}</p> : null}
-            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove tasks, or ask Mate-E for changes below.</p>
+            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove steps, or ask Mate-E for changes below. Steps are saved under the task.</p>
 
             <ol className="mt-4 space-y-3">
               {draft.map((task, index) => {
@@ -659,26 +732,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                           {problem ? <p className="mt-1 text-xs text-rose-700">{problem}</p> : null}
                         </div>
 
-                        <ul className="ml-1.5 mt-2 space-y-1 border-l border-slate-200 pl-3">
-                          {task.subtasks.map((sub) => (
-                            <li key={sub.key} className="group flex items-center gap-1">
-                              <span className="text-slate-300">•</span>
-                              <input
-                                value={sub.title}
-                                onChange={(event) => updateSubtask(task.key, sub.key, { title: event.target.value })}
-                                placeholder="Step"
-                                autoFocus={!sub.title && sub.key.includes("-new-")}
-                                className="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-slate-800 outline-none hover:border-slate-200 focus:border-slate-400"
-                              />
-                              <button type="button" onClick={() => removeSubtask(task.key, sub.key)} aria-label={`Remove step ${sub.title}`} className="rounded-full px-1.5 text-xs text-slate-300 hover:bg-rose-50 hover:text-rose-700 group-hover:text-slate-400">✕</button>
-                            </li>
-                          ))}
-                          {task.subtasks.length < 6 ? (
-                            <li>
-                              <button type="button" onClick={() => addSubtask(task.key)} className="px-1 text-xs font-medium text-slate-500 hover:text-slate-900">+ Add a step</button>
-                            </li>
-                          ) : null}
-                        </ul>
                       </div>
                     </div>
                   </li>
@@ -687,7 +740,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             </ol>
             {draft.length < 10 ? (
               <button type="button" onClick={addTask} className="mt-3 w-full rounded-2xl border border-dashed border-slate-300 bg-white/60 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-white">
-                + Add a task
+                + Add a step
               </button>
             ) : null}
 
@@ -700,7 +753,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && revision.trim()) void generate(revision.trim());
                   }}
-                  placeholder="e.g. fewer tasks, add a review step, nothing on weekends"
+                  placeholder="e.g. fewer steps, add a review step, nothing on weekends"
                   className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-violet-500"
                 />
                 <button
@@ -726,7 +779,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   {applying
                     ? "Adding…"
-                    : `Add ${keptTasks.length} task${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""} to ${targetName}`}
+                    : `Add ${keptTasks.length} step${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""}${creatingProject ? ` to ${targetName}` : ""}`}
                 </button>
                 <button
                   type="button"
@@ -743,7 +796,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         ) : null}
       </section>
 
-      <WorkspaceCalendarFoundation key={calendarKey} focusTaskId={focusTaskId} />
+      <WorkspaceCalendarFoundation key={calendarKey} />
     </div>
   );
 }
