@@ -25,7 +25,11 @@ export default function NavBarClerkControls() {
       </SignedIn>
 
       <SignedIn>
-        <UserButton afterSignOutUrl="/" />
+        <UserButton afterSignOutUrl="/">
+          <UserButton.MenuItems>
+            <UserButton.Link label="Your data" labelIcon={<DataIcon />} href="/account" />
+          </UserButton.MenuItems>
+        </UserButton>
       </SignedIn>
     </>
   );
@@ -69,4 +73,13 @@ function normalizeNextTarget(value: string | null | undefined) {
   if (!trimmed.startsWith("/")) return "/do";
   if (trimmed.startsWith("//")) return "/do";
   return trimmed;
+}
+
+function DataIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <ellipse cx="8" cy="3.5" rx="5" ry="2" />
+      <path d="M3 3.5v9c0 1.1 2.2 2 5 2s5-.9 5-2v-9M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
+    </svg>
+  );
 }

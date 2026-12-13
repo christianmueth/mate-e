@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import BillingActions from "@/components/BillingActions";
@@ -95,6 +96,9 @@ export default async function BillingPage({
           </div>
         </article>
       </section>
+      <p className="text-sm text-slate-600">
+        To download your data or delete your account, go to <Link href="/account" className="font-medium text-cyan-800 hover:underline">Your data</Link>.
+      </p>
     </main>
   );
 }
