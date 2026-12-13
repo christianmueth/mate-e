@@ -6,6 +6,27 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import type { UsageEntitlement } from "@/lib/subscriptionAccess";
 import {
+  additionBounds,
+  boundsOf,
+  buildDiagram,
+  buildDrawing,
+  clusterStrokes,
+  findFreeSpot,
+  hasFreeSpot,
+  keepInside,
+  organizeBoard,
+  strokeBounds,
+  translateAddition,
+  type BoardAddition,
+  type BoardItem,
+  type Bounds,
+  type DiagramPlan,
+  type DiagramStyle,
+  type DrawingElement,
+  type NodeShape,
+  type OrganizePlan,
+} from "@/lib/boardLayout";
+import {
   WORKSPACE_CONTEXT_EVENT,
   readWorkspaceContext,
   updateWorkspaceContext,
@@ -22,30 +43,21 @@ async function safeJson(res: Response) {
   }
 }
 
-function isWhiteboardAssistIntent(value: string | null): value is WhiteboardAssistIntent {
-  return value === "clean-sketch" || value === "flowchart" || value === "relationships" || value === "visualize";
-}
-
-type WhiteboardAssistIntent = "clean-sketch" | "flowchart" | "relationships" | "visualize";
 type ToolMode = "select" | "draw" | "erase" | "pan" | "rectangle" | "arrow" | "note";
 type ExportFormat = "png" | "jpeg" | "webp" | "svg";
 type ResizeHandle = "nw" | "ne" | "sw" | "se";
 type BoardPresetId = "concept-map" | "timeline" | "compare-contrast";
 
-type WhiteboardAssistSuggestion = {
-  title: string;
-  summary: string;
-  actions: string[];
-  cautions: string[];
-  nodes: Array<{ id: string; label: string; x: number; y: number }>;
-  connections: Array<{ from: string; to: string; label: string }>;
-};
-
-type WhiteboardAssistResponse = {
-  ok: boolean;
-  suggestion?: WhiteboardAssistSuggestion;
+type NoteMode = "note" | DiagramStyle;
+type BoardAssistResponse = {
+  ok?: boolean;
   error?: string;
   entitlement?: UsageEntitlement | null;
+  summary?: string;
+  title?: string;
+  elements?: DrawingElement[];
+  style?: DiagramStyle;
+  plan?: DiagramPlan | OrganizePlan;
 };
 
 type StrokePoint = { x: number; y: number };
@@ -90,6 +102,10 @@ type BoardNote = {
   height: number;
   text: string;
   color: string;
+  /** Mate-E diagram parts: "node" is a shape with text, "label" is free text. Absent for sticky notes. */
+  variant?: "node" | "label";
+  shape?: NodeShape;
+  fontSize?: number;
 };
 
 type BoardImage = {
@@ -217,6 +233,7 @@ const DEFAULT_BOARD_IMAGE_HEIGHT = 220;
 const MIN_BOARD_IMAGE_WIDTH = 96;
 const MIN_BOARD_IMAGE_HEIGHT = 72;
 const HISTORY_LIMIT = 40;
+const MIN_ZOOM = 0.3;
 const DEFAULT_BOARD_NAME = "Capture board";
 
 const BOARD_PRESETS: Array<{
@@ -335,12 +352,13 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   const [pdfPageCount, setPdfPageCount] = useState(0);
   const [pdfCurrentPage, setPdfCurrentPage] = useState(1);
   const [pdfLoading, setPdfLoading] = useState(false);
-  const [assistLoading, setAssistLoading] = useState<WhiteboardAssistIntent | null>(null);
+  const [assistLoading, setAssistLoading] = useState<"drawing" | "from-note" | "organize" | null>(null);
   const [assistEntitlement, setAssistEntitlement] = useState<UsageEntitlement | null>(null);
-  const [imagePromptLoading, setImagePromptLoading] = useState(false);
-  const [imagePrompt, setImagePrompt] = useState("");
-  const [assistSuggestion, setAssistSuggestion] = useState<WhiteboardAssistSuggestion | null>(null);
-  const [showOverlayGuide, setShowOverlayGuide] = useState(true);
+  const [drawPrompt, setDrawPrompt] = useState("");
+  const [noteMode, setNoteMode] = useState<NoteMode>("note");
+  const [organizePrompt, setOrganizePrompt] = useState("");
+  const [lastAiChange, setLastAiChange] = useState<string | null>(null);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [draftShape, setDraftShape] = useState<DraftShape | null>(null);
   const [panState, setPanState] = useState<PanState | null>(null);
   const [selectionDragState, setSelectionDragState] = useState<SelectionDragState | null>(null);
@@ -439,7 +457,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
       y: (firstPoint.y + secondPoint.y) / 2,
     };
     const distance = Math.hypot(secondPoint.x - firstPoint.x, secondPoint.y - firstPoint.y);
-    const nextScale = clamp(round2(viewportScale * (distance / gesture.startDistance)), 0.6, 2.5);
+    const nextScale = clamp(round2(viewportScale * (distance / gesture.startDistance)), MIN_ZOOM, 2.5);
 
     setViewportScale(nextScale);
     setViewportOffset({
@@ -507,7 +525,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     if (!options?.preserveTool) {
       setToolMode(isToolMode(snapshot.toolMode) ? snapshot.toolMode : "select");
     }
-    setViewportScale(clamp(Number(snapshot.viewportScale) || 1, 0.6, 2.5));
+    setViewportScale(clamp(Number(snapshot.viewportScale) || 1, MIN_ZOOM, 2.5));
     setViewportOffset({
       x: Number(snapshot.viewportOffset?.x) || 0,
       y: Number(snapshot.viewportOffset?.y) || 0,
@@ -572,8 +590,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     setAnnotations([]);
     setAnnotationDraft("");
     setWorkspaceGoal("");
-    setAssistSuggestion(null);
-    setShowOverlayGuide(true);
+    setLastAiChange(null);
     setToolMode("select");
     setViewportScale(1);
     setViewportOffset({ x: 0, y: 0 });
@@ -820,11 +837,17 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
       setAnnotationDraft(prompt.trim());
     }
 
+    void intent;
     let commandPromise: Promise<void> | null = null;
-    if (command === "assist" && isWhiteboardAssistIntent(intent)) {
-      commandPromise = requestAssist(intent, { workspaceGoal: commandGoal.trim() || workspaceGoal });
-    } else if (command === "image") {
-      commandPromise = generateBoardImageFromPrompt({ prompt: prompt.trim(), workspaceGoal: commandGoal.trim() || workspaceGoal });
+    // "assist" (older links) and "organize" rearrange the board; "image"/"drawing" draw.
+    if (command === "assist" || command === "organize") {
+      setOrganizePrompt(prompt.trim());
+      setAnnotationDraft("");
+      commandPromise = organizeWithMateE(prompt.trim());
+    } else if (command === "image" || command === "drawing") {
+      setDrawPrompt(prompt.trim());
+      setAnnotationDraft("");
+      commandPromise = drawWithMateE(prompt.trim());
     } else if (command === "prefill") {
       toast.success("Whiteboard prompt loaded into the assistant.");
     }
@@ -1104,10 +1127,10 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
       sourceAttachmentName,
       workspaceGoal,
       inferredTaskCount,
-      hasAssistSuggestion: Boolean(assistSuggestion),
+      hasAssistSuggestion: false,
       recentTutorInteractionCount: workspaceContext.recentTutorInteractions.length,
     }),
-    [annotations.length, assistSuggestion, inferredTaskCount, notes.length, selectedCount, shapes.length, sourceAttachmentName, strokes.length, workspaceContext.recentTutorInteractions.length, workspaceGoal]
+    [annotations.length, inferredTaskCount, notes.length, selectedCount, shapes.length, sourceAttachmentName, strokes.length, workspaceContext.recentTutorInteractions.length, workspaceGoal]
   );
   const workspaceMemory = useMemo(() => {
     const items: string[] = [];
@@ -1351,8 +1374,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     setBoardImages([]);
     setAnnotations([]);
     setAnnotationDraft("");
-    setAssistSuggestion(null);
-    setShowOverlayGuide(true);
+    setLastAiChange(null);
     setViewportScale(1);
     setViewportOffset({ x: 0, y: 0 });
     clearSelection();
@@ -1360,17 +1382,11 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     window.localStorage.removeItem(storageKey);
   }
 
-  function addAnnotation() {
-    const trimmed = annotationDraft.trim();
-    if (!trimmed) return;
-    setAnnotations((current) => [trimmed, ...current].slice(0, 8));
-    setAnnotationDraft("");
-  }
-
   function addStickyNoteFromDraft() {
     const noteText = annotationDraft.trim();
     if (!noteText) return;
-    const note = createNote(noteText, 60, 60 + notes.length * 18, noteColor);
+    const spot = findFreeSpot({ width: DEFAULT_NOTE_WIDTH, height: DEFAULT_NOTE_HEIGHT }, occupiedRects(), getBoardViewportCenter(), 20);
+    const note = createNote(noteText, spot.x, spot.y, noteColor);
     setNotes((current) => [...current, note]);
     setAnnotationDraft("");
     setToolMode("select");
@@ -1380,75 +1396,261 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     setSelectedImageIds([]);
   }
 
-  async function requestAssist(intent: WhiteboardAssistIntent, overrides?: { workspaceGoal?: string }) {
-    setAssistLoading(intent);
-    try {
-      const effectiveWorkspaceGoal = overrides?.workspaceGoal ?? workspaceGoal;
-      const response = await fetch("/api/workspace/whiteboard-assist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          intent,
-          workspaceGoal: effectiveWorkspaceGoal,
-          annotations,
-          boardSummary,
-          hasSourceAttachment: Boolean(sourceAttachmentName),
-        }),
-      });
+  // ---------- Mate-E on the board ----------
 
-      const data = (await safeJson(response)) as WhiteboardAssistResponse | null;
-      if (!response.ok || !data?.ok || !data.suggestion) {
-        if (data?.entitlement) {
-          setAssistEntitlement(data.entitlement);
-        }
-        throw new Error(data?.error || "Whiteboard assist is unavailable right now.");
-      }
-      setAssistSuggestion(data.suggestion as WhiteboardAssistSuggestion);
-      setAssistEntitlement(data.entitlement || null);
-      setShowOverlayGuide(true);
+  async function callBoardAssist(body: Record<string, unknown>): Promise<BoardAssistResponse | null> {
+    const response = await fetch("/api/workspace/whiteboard-assist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, boardGoal: workspaceGoal }),
+    });
+    const data = (await safeJson(response)) as BoardAssistResponse | null;
+    if (data?.entitlement) setAssistEntitlement(data.entitlement);
+    if (!response.ok || !data?.ok) throw new Error(data?.error || "Mate-E couldn't do that right now.");
+    return data;
+  }
+
+  /** Everything currently on the board, as rectangles (for finding free space). */
+  function occupiedRects(): Bounds[] {
+    return ([
+      ...notes,
+      ...boardImages,
+      ...shapes.map((shape) => shape.kind === "rectangle"
+        ? shape
+        : { x: Math.min(shape.start.x, shape.end.x), y: Math.min(shape.start.y, shape.end.y), width: Math.abs(shape.end.x - shape.start.x), height: Math.abs(shape.end.y - shape.start.y) }),
+      ...strokes.filter((stroke) => stroke.points.length).map((stroke) => strokeBounds(stroke.points)),
+    ]).map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height }));
+  }
+
+  /** Pan and zoom so the given area fills the view. */
+  function fitViewTo(bounds: Bounds | null) {
+    const viewport = boardViewportRef.current;
+    if (!viewport || !bounds) return;
+    const rect = viewport.getBoundingClientRect();
+    const scale = clamp(round2(Math.min(rect.width / (bounds.width + 120), rect.height / (bounds.height + 120))), MIN_ZOOM, 1.2);
+    setViewportScale(scale);
+    setViewportOffset({
+      x: rect.width / 2 - (bounds.x + bounds.width / 2) * scale,
+      y: rect.height / 2 - (bounds.y + bounds.height / 2) * scale,
+    });
+  }
+
+  /** Adds Mate-E's work in free space as one undo step, selected so it can be moved. */
+  function addToBoard(addition: BoardAddition) {
+    const bounds = additionBounds(addition);
+    if (!bounds) return;
+    const spot = findFreeSpot(bounds, occupiedRects(), getBoardViewportCenter());
+    const placed = keepInside(translateAddition(addition, spot.x - bounds.x, spot.y - bounds.y));
+    pushHistoryCheckpoint();
+    setStrokes((current) => [...current, ...placed.strokes]);
+    setShapes((current) => [...current, ...placed.arrows]);
+    setNotes((current) => [...current, ...placed.notes]);
+    setToolMode("select");
+    setSelectedStrokeIds(placed.strokes.map((item) => item.id));
+    setSelectedShapeIds(placed.arrows.map((item) => item.id));
+    setSelectedNoteIds(placed.notes.map((item) => item.id));
+    setSelectedImageIds([]);
+    fitViewTo(additionBounds(placed));
+  }
+
+  async function drawWithMateE(promptOverride?: string) {
+    const prompt = (promptOverride ?? drawPrompt).trim();
+    if (!prompt || assistLoading) return;
+    setAssistLoading("drawing");
+    try {
+      const data = await callBoardAssist({ mode: "drawing", prompt });
+      // As big as fits in an empty part of the board.
+      const occupied = occupiedRects();
+      const size = [640, 520, 400, 300].find((candidate) => {
+        const trial = additionBounds(buildDrawing(data?.elements ?? [], candidate));
+        return trial ? hasFreeSpot(trial, occupied) : false;
+      }) ?? 400;
+      const drawing = buildDrawing(data?.elements ?? [], size);
+      if (!drawing.strokes.length && !drawing.arrows.length) throw new Error("Mate-E couldn't draw that. Try describing it differently.");
+      addToBoard(drawing);
+      setLastAiChange(`Drew "${data?.title || prompt}". The strokes are selected: drag to move, or erase what you don't want.`);
+      setDrawPrompt("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Whiteboard assist is unavailable right now.");
+      toast.error(error instanceof Error ? error.message : "Mate-E couldn't draw that right now.");
     } finally {
       setAssistLoading(null);
     }
   }
 
-  function applyAssistSuggestion() {
-    if (!assistSuggestion) return;
+  async function addFromNote() {
+    const text = annotationDraft.trim();
+    if (!text) return;
+    if (noteMode === "note") {
+      addStickyNoteFromDraft();
+      return;
+    }
+    if (assistLoading) return;
+    setAssistLoading("from-note");
+    try {
+      const data = await callBoardAssist({ mode: "from-note", style: noteMode, prompt: text });
+      const diagram = buildDiagram(data?.plan as DiagramPlan, noteMode);
+      addToBoard(diagram);
+      const kind = noteMode === "flowchart" ? "flow chart" : noteMode === "concept-map" ? "concept map" : "diagram";
+      setLastAiChange(`Made a ${kind} from your note${data?.summary ? `: ${data.summary}` : "."} Double-click any box to edit it.`);
+      setAnnotationDraft("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Mate-E couldn't build that right now.");
+    } finally {
+      setAssistLoading(null);
+    }
+  }
 
-    const nextNotes = assistSuggestion.nodes.map((node, index) => ({
-      id: `ai-note-${Date.now()}-${index}`,
-      x: clamp(node.x * CANVAS_WIDTH - 80, 0, CANVAS_WIDTH - DEFAULT_NOTE_WIDTH),
-      y: clamp(node.y * CANVAS_HEIGHT - 35, 0, CANVAS_HEIGHT - DEFAULT_NOTE_HEIGHT),
-      width: DEFAULT_NOTE_WIDTH,
-      height: DEFAULT_NOTE_HEIGHT,
-      text: node.label,
-      color: "#DBEAFE",
-    }));
+  // What a previous organize added (group titles, frames, timeline marks, connectors).
+  // It is redrawn, not moved, when the board is organized again.
+  const isOrganizeStroke = (id: string) => /^ai-(frame|timeline|tick|dot|glink)-/.test(id);
+  const isOrganizeNote = (id: string) => id.startsWith("ai-group-");
+  const isOrganizeArrow = (id: string) => id.startsWith("ai-garrow-");
 
-    const nodeLookup = new Map(assistSuggestion.nodes.map((node) => [node.id, node]));
-    const nextShapes: BoardShape[] = assistSuggestion.connections.flatMap((connection, index) => {
-      const from = nodeLookup.get(connection.from);
-      const to = nodeLookup.get(connection.to);
-      if (!from || !to) return [];
-      return [{
-        id: `ai-arrow-${Date.now()}-${index}`,
-        kind: "arrow",
-        start: { x: from.x * CANVAS_WIDTH, y: from.y * CANVAS_HEIGHT },
-        end: { x: to.x * CANVAS_WIDTH, y: to.y * CANVAS_HEIGHT },
-        color: "#0284C7",
-      }];
+  /**
+   * Splits the board into the units organize can move: sticky notes, frames and images
+   * on their own; a diagram (boxes joined by arrows, with its labels and curved links)
+   * as one block; a sketch (nearby strokes, labels and loose arrows) as one block.
+   */
+  function boardUnits() {
+    const inside = (p: { x: number; y: number }, r: Bounds, pad: number) => p.x >= r.x - pad && p.x <= r.x + r.width + pad && p.y >= r.y - pad && p.y <= r.y + r.height + pad;
+    const within = (inner: Bounds, outer: Bounds, pad: number) => inner.x >= outer.x - pad && inner.y >= outer.y - pad && inner.x + inner.width <= outer.x + outer.width + pad && inner.y + inner.height <= outer.y + outer.height + pad;
+    const boxNotes = notes.filter((note) => note.variant !== "label" && !isOrganizeNote(note.id));
+    const arrows = shapes.filter((shape): shape is BoardArrow => shape.kind === "arrow" && !isOrganizeArrow(shape.id));
+
+    // Diagrams: union notes joined by an arrow.
+    const parent = new Map(boxNotes.map((note) => [note.id, note.id]));
+    const find = (id: string): string => (parent.get(id) === id ? id : find(parent.get(id)!));
+    const attached = new Map<string, string>(); // arrow id -> a note id
+    for (const arrow of arrows) {
+      const a = boxNotes.find((note) => inside(arrow.start, note, 14));
+      const b = boxNotes.find((note) => inside(arrow.end, note, 14));
+      if (a && b) parent.set(find(a.id), find(b.id));
+      const anchor = a ?? b;
+      if (anchor) attached.set(arrow.id, anchor.id);
+    }
+    const groups = new Map<string, string[]>();
+    for (const id of attached.values()) {
+      const root = find(id);
+      groups.set(root, [...new Set([...(groups.get(root) ?? []), ...boxNotes.filter((note) => find(note.id) === root).map((note) => note.id)])]);
+    }
+    const diagrams = [...groups.values()].map((noteIds) => {
+      const members = boxNotes.filter((note) => noteIds.includes(note.id));
+      const bounds = boundsOf(members)!;
+      const arrowIds = arrows.filter((arrow) => noteIds.includes(attached.get(arrow.id) ?? "")).map((arrow) => arrow.id);
+      const labelIds = notes.filter((note) => note.variant === "label" && !isOrganizeNote(note.id) && within(note, bounds, 90)).map((note) => note.id);
+      // A curved link is a stroke that starts at one of the boxes and ends where one of the arrows begins.
+      const arrowStarts = arrows.filter((arrow) => arrowIds.includes(arrow.id)).map((arrow) => arrow.start);
+      const strokeIds = strokes
+        .filter((stroke) => {
+          if (isOrganizeStroke(stroke.id) || !stroke.id.startsWith("ai-link") || stroke.points.length < 2) return false;
+          const first = stroke.points[0];
+          const last = stroke.points[stroke.points.length - 1];
+          return arrowStarts.some((start) => Math.hypot(start.x - last.x, start.y - last.y) < 3) || members.some((note) => inside(first, note, 14));
+        })
+        .map((stroke) => stroke.id);
+      const all = boundsOf([bounds, ...notes.filter((note) => labelIds.includes(note.id)), ...strokes.filter((stroke) => strokeIds.includes(stroke.id)).map((stroke) => strokeBounds(stroke.points))])!;
+      return { noteIds: [...noteIds, ...labelIds], arrowIds, strokeIds, bounds: all, text: members.map((note) => note.text).join(" / ") };
     });
+    const inDiagram = new Set(diagrams.flatMap((d) => [...d.noteIds, ...d.arrowIds, ...d.strokeIds]));
 
-    setNotes((current) => [...current, ...nextNotes]);
-    setShapes((current) => [...current, ...nextShapes]);
-    setSelectedStrokeIds([]);
-    setSelectedNoteIds(nextNotes.map((note) => note.id));
-    setSelectedShapeIds(nextShapes.map((shape) => shape.id));
-    setSelectedImageIds([]);
-    setToolMode("select");
-    setShowOverlayGuide(false);
-    toast.success("Applied the AI guide onto the board as editable notes and connectors.");
+    // Sketches: everything loose (strokes, labels, unattached arrows) clustered by distance.
+    const loose = [
+      ...strokes.filter((stroke) => !isOrganizeStroke(stroke.id) && !inDiagram.has(stroke.id) && stroke.points.length).map((stroke) => ({ id: stroke.id, points: stroke.points })),
+      ...notes.filter((note) => note.variant === "label" && !isOrganizeNote(note.id) && !inDiagram.has(note.id)).map((note) => ({ id: note.id, points: [{ x: note.x, y: note.y }, { x: note.x + note.width, y: note.y + note.height }] })),
+      ...arrows.filter((arrow) => !attached.has(arrow.id)).map((arrow) => ({ id: arrow.id, points: [arrow.start, arrow.end] })),
+    ];
+    const sketches = clusterStrokes(loose);
+    const sketchText = (ids: string[]) => notes.filter((note) => ids.includes(note.id)).map((note) => note.text).join(", ");
+
+    const items: BoardItem[] = [
+      ...boxNotes.filter((note) => !inDiagram.has(note.id)).map((note) => ({ id: note.id, kind: "note" as const, x: note.x, y: note.y, width: note.width, height: note.height, text: note.text })),
+      ...shapes.flatMap((shape) => shape.kind === "rectangle" ? [{ id: shape.id, kind: "frame" as const, x: shape.x, y: shape.y, width: shape.width, height: shape.height, text: shape.text }] : []),
+      ...boardImages.map((image) => ({ id: image.id, kind: "image" as const, x: image.x, y: image.y, width: image.width, height: image.height, text: image.name })),
+      ...diagrams.map((d, index) => ({ id: `diagram:${index}`, kind: "sketch" as const, ...d.bounds, text: `diagram: ${d.text}`.slice(0, 240) })),
+      ...sketches.map((cluster, index) => ({ id: `sketch:${index}`, kind: "sketch" as const, ...cluster.bounds, width: Math.max(40, cluster.bounds.width), height: Math.max(40, cluster.bounds.height), text: sketchText(cluster.ids) ? `drawing labeled: ${sketchText(cluster.ids)}` : "" })),
+    ];
+    // Unit id -> the board elements it moves, and the corner they move from.
+    const blocks = new Map<string, { ids: Set<string>; origin: { x: number; y: number } }>();
+    diagrams.forEach((d, index) => blocks.set(`diagram:${index}`, { ids: new Set([...d.noteIds, ...d.arrowIds, ...d.strokeIds]), origin: d.bounds }));
+    sketches.forEach((cluster, index) => blocks.set(`sketch:${index}`, { ids: new Set(cluster.ids), origin: cluster.bounds }));
+    return { items, blocks };
+  }
+
+  async function organizeWithMateE(promptOverride?: string) {
+    if (assistLoading) return;
+    const instruction = (promptOverride ?? organizePrompt).trim();
+    const { items, blocks } = boardUnits();
+    if (!items.length) {
+      toast.error("The board is empty. Add notes, sketches or images first.");
+      return;
+    }
+    setAssistLoading("organize");
+    try {
+      const data = await callBoardAssist({
+        mode: "organize",
+        prompt: instruction,
+        items: items.map((item) => ({ ...item, x: Math.round(item.x), y: Math.round(item.y), width: Math.round(item.width), height: Math.round(item.height) })),
+      });
+      const plan = data?.plan as OrganizePlan;
+      const result = organizeBoard(items, plan, { x: 40, y: 40 });
+      // How far each element of a moved block shifts.
+      const shift = new Map<string, { dx: number; dy: number }>();
+      for (const [unitId, block] of blocks) {
+        const target = result.moves.get(unitId);
+        if (!target) continue;
+        for (const id of block.ids) shift.set(id, { dx: target.x - block.origin.x, dy: target.y - block.origin.y });
+      }
+      const movePoint = (point: { x: number; y: number }, by: { dx: number; dy: number }) => ({ x: point.x + by.dx, y: point.y + by.dy });
+
+      pushHistoryCheckpoint();
+      setStrokes((current) => [
+        ...current
+          .filter((stroke) => !isOrganizeStroke(stroke.id))
+          .map((stroke) => {
+            const by = shift.get(stroke.id);
+            return by ? { ...stroke, points: stroke.points.map((point) => movePoint(point, by)) } : stroke;
+          }),
+        ...result.addition.strokes,
+      ]);
+      setNotes((current) => [
+        ...current
+          .filter((note) => !isOrganizeNote(note.id))
+          .map((note) => {
+            const by = shift.get(note.id);
+            if (by) return { ...note, x: note.x + by.dx, y: note.y + by.dy };
+            const move = result.moves.get(note.id);
+            const fill = result.recolor.get(note.id);
+            return { ...note, ...(move ?? {}), ...(fill && !note.variant ? { color: fill } : {}) };
+          }),
+        ...result.addition.notes,
+      ]);
+      setShapes((current) => [
+        ...current
+          // Organize's own connectors are redrawn; arrows inside diagrams and sketches move with them.
+          .filter((shape) => !(shape.kind === "arrow" && isOrganizeArrow(shape.id)))
+          .map((shape) => {
+            const by = shift.get(shape.id);
+            if (by && shape.kind === "arrow") return { ...shape, start: movePoint(shape.start, by), end: movePoint(shape.end, by) };
+            const move = shape.kind === "rectangle" ? result.moves.get(shape.id) : undefined;
+            return move && shape.kind === "rectangle" ? { ...shape, ...move } : shape;
+          }),
+        ...result.addition.arrows,
+      ]);
+      setBoardImages((current) => current.map((image) => {
+        const move = result.moves.get(image.id);
+        return move ? { ...image, ...move } : image;
+      }));
+      clearSelection();
+      setToolMode("select");
+      const movedBoxes = items.map((item) => ({ ...item, ...(result.moves.get(item.id) ?? {}) }));
+      fitViewTo(boundsOf([...movedBoxes, ...(additionBounds(result.addition) ? [additionBounds(result.addition)!] : [])]));
+      setLastAiChange(data?.summary || "Organized the board.");
+      setOrganizePrompt("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Mate-E couldn't organize the board right now.");
+    } finally {
+      setAssistLoading(null);
+    }
   }
 
   async function handleSourceAttachment(event: React.ChangeEvent<HTMLInputElement>) {
@@ -1527,41 +1729,6 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     setSelectedShapeIds([]);
     setSelectedImageIds([nextImage.id]);
     setToolMode("select");
-  }
-
-  async function generateBoardImageFromPrompt(overrides?: { prompt?: string; workspaceGoal?: string }) {
-    const prompt = (overrides?.prompt ?? annotationDraft).trim();
-    if (!prompt) {
-      toast.error("Add an image prompt first.");
-      return;
-    }
-
-    setImagePromptLoading(true);
-    try {
-      const effectiveWorkspaceGoal = overrides?.workspaceGoal ?? workspaceGoal;
-      const response = await fetch("/api/workspace/whiteboard-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt,
-          workspaceGoal: effectiveWorkspaceGoal,
-          boardSummary,
-          annotations,
-        }),
-      });
-
-      const data = await safeJson(response);
-      if (!response.ok || !data?.ok || typeof data?.imageUrl !== "string") {
-        throw new Error(data?.error || "Image generation is unavailable right now.");
-      }
-
-      await placeBoardImageFromUrl(data.imageUrl, truncateText(prompt, 48) || "AI image");
-      toast.success("Generated image placed on the board.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Image generation is unavailable right now.");
-    } finally {
-      setImagePromptLoading(false);
-    }
   }
 
   async function downloadBoard(format: ExportFormat) {
@@ -1658,7 +1825,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   }
 
   function nudgeZoom(delta: number) {
-    setViewportScale((current) => clamp(round2(current + delta), 0.6, 2.5));
+    setViewportScale((current) => clamp(round2(current + delta), MIN_ZOOM, 2.5));
   }
 
   function resetViewport() {
@@ -1888,8 +2055,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     setNotes(snapshot.notes);
     setAnnotations(snapshot.annotations);
     setWorkspaceGoal(snapshot.workspaceGoal);
-    setAssistSuggestion(null);
-    setShowOverlayGuide(true);
+    setLastAiChange(null);
     clearSelection();
     setToolMode("select");
     resetViewport();
@@ -2269,29 +2435,6 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                     strokeWidth={2}
                   />
                 ) : null}
-                {assistSuggestion && showOverlayGuide
-                  ? assistSuggestion.connections.map((connection) => {
-                      const from = assistSuggestion.nodes.find((node) => node.id === connection.from);
-                      const to = assistSuggestion.nodes.find((node) => node.id === connection.to);
-                      if (!from || !to) return null;
-                      return (
-                        <g key={`${connection.from}-${connection.to}-${connection.label}`}>
-                          <line x1={from.x * CANVAS_WIDTH} y1={from.y * CANVAS_HEIGHT} x2={to.x * CANVAS_WIDTH} y2={to.y * CANVAS_HEIGHT} stroke="#0ea5e9" strokeDasharray="8 8" strokeWidth="2" />
-                          <text x={((from.x + to.x) / 2) * CANVAS_WIDTH} y={((from.y + to.y) / 2) * CANVAS_HEIGHT - 8} fontSize="14" textAnchor="middle" fill="#0369a1">
-                            {connection.label}
-                          </text>
-                        </g>
-                      );
-                    })
-                  : null}
-                {assistSuggestion && showOverlayGuide
-                  ? assistSuggestion.nodes.map((node) => (
-                      <g key={node.id} transform={`translate(${node.x * CANVAS_WIDTH}, ${node.y * CANVAS_HEIGHT})`}>
-                        <rect x={-86} y={-24} width={172} height={48} rx={18} fill="rgba(14,165,233,0.14)" stroke="#0284c7" strokeDasharray="8 5" />
-                        <text textAnchor="middle" y="6" fontSize="15" fill="#0f172a">{node.label}</text>
-                      </g>
-                    ))
-                  : null}
                 {canManipulateSelection && shapes.map((shape) => {
                   if (!selectedShapeIds.includes(shape.id)) return null;
                   if (shape.kind === "rectangle") {
@@ -2304,6 +2447,42 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
 
               {notes.map((note) => {
                 const selected = selectedNoteIds.includes(note.id);
+                if (note.variant) {
+                  const editingThis = editingNoteId === note.id;
+                  return (
+                    <div
+                      key={note.id}
+                      className={toolMode === "select" ? "absolute cursor-grab" : "absolute"}
+                      style={{ left: note.x, top: note.y, width: note.width, height: note.height }}
+                      onPointerDown={(event) => handleNoteHeaderPointerDown(note.id, event)}
+                      onDoubleClick={() => setEditingNoteId(note.id)}
+                      title="Double-click to edit"
+                    >
+                      {note.variant === "node" ? renderNodeBackground(note, selected) : selected ? <div className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-sky-500" /> : null}
+                      {editingThis ? (
+                        <textarea
+                          autoFocus
+                          value={note.text}
+                          onChange={(event) => updateNoteText(note.id, event.target.value)}
+                          onBlur={() => setEditingNoteId(null)}
+                          onKeyDown={(event) => event.key === "Escape" && setEditingNoteId(null)}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          className="absolute inset-1 resize-none rounded-lg bg-white/90 p-1 text-center text-sm leading-5 text-slate-900 outline-none ring-2 ring-sky-400"
+                        />
+                      ) : (
+                        <div
+                          className={note.variant === "node"
+                            ? "pointer-events-none absolute inset-0 flex items-center justify-center whitespace-pre-wrap break-words px-4 text-center text-[14px] font-medium leading-5 text-slate-900"
+                            : "pointer-events-none absolute inset-0 flex items-center justify-center text-center leading-tight"}
+                          style={note.variant === "label" ? { fontSize: note.fontSize ?? 13, color: note.color, fontWeight: (note.fontSize ?? 13) >= 17 ? 600 : 500 } : undefined}
+                        >
+                          {note.variant === "label" ? <span className="whitespace-pre-wrap break-words rounded-md bg-white/85 px-1">{note.text}</span> : note.text}
+                        </div>
+                      )}
+                      {selected && canManipulateSelection && !editingThis ? renderNoteHandles(note, startNoteResize) : null}
+                    </div>
+                  );
+                }
                 return (
                   <div
                     key={note.id}
@@ -2530,101 +2709,145 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </button>
                 </div>
 
+                {lastAiChange ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-950">
+                    <p>{lastAiChange}</p>
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={() => { undoBoardState(); setLastAiChange(null); }} disabled={!canUndo} className="rounded-full border border-emerald-300 bg-white px-3 py-1 text-xs font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-50">
+                        Undo
+                      </button>
+                      <button type="button" onClick={() => setLastAiChange(null)} className="rounded-full px-2 py-1 text-xs text-emerald-800 hover:bg-emerald-100">
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="rounded-2xl border border-slate-200 bg-white p-3">
-                  <p className={sectionTitleClass}>Generate an image</p>
+                  <p className={sectionTitleClass}>Add from a note</p>
+                  <div role="radiogroup" aria-label="What to add" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                    {([
+                      ["note", "Simple note"],
+                      ["diagram", "Diagram"],
+                      ["concept-map", "Concept map"],
+                      ["flowchart", "Flow chart"],
+                    ] as Array<[NoteMode, string]>).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={noteMode === mode}
+                        onClick={() => setNoteMode(mode)}
+                        className={noteMode === mode
+                          ? "rounded-lg bg-white px-2 py-1.5 text-xs font-semibold text-slate-950 shadow-sm"
+                          : "rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-950"}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <textarea
-                    value={imagePrompt}
-                    onChange={(event) => setImagePrompt(event.target.value)}
+                    value={annotationDraft}
+                    onChange={(event) => setAnnotationDraft(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void generateBoardImageFromPrompt({ prompt: imagePrompt });
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void addFromNote();
                     }}
-                    placeholder="e.g. a simple diagram of a customer journey"
-                    className="mt-2 min-h-[72px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                    placeholder={noteMode === "note"
+                      ? "Type a note to drop on the board"
+                      : noteMode === "flowchart"
+                        ? "Describe a process: who does what, in what order, and what decisions come up"
+                        : noteMode === "concept-map"
+                          ? "Paste notes on a topic; Mate-E maps the ideas and how they connect"
+                          : "Describe a system, plan or structure; Mate-E draws its parts and links"}
+                    className="mt-2 min-h-[88px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
                   />
                   <button
                     type="button"
-                    onClick={() => void generateBoardImageFromPrompt({ prompt: imagePrompt })}
-                    disabled={imagePromptLoading || !imagePrompt.trim()}
+                    onClick={() => void addFromNote()}
+                    disabled={!annotationDraft.trim() || assistLoading !== null || (noteMode !== "note" && Boolean(assistEntitlement?.locked))}
                     className="mt-2 rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
                   >
-                    {imagePromptLoading ? "Generating… (about 10s)" : "Generate image"}
+                    {assistLoading === "from-note"
+                      ? "Building…"
+                      : noteMode === "note" ? "Place on board" : noteMode === "flowchart" ? "Make flow chart" : noteMode === "concept-map" ? "Make concept map" : "Make diagram"}
                   </button>
                 </div>
 
                 <div className="rounded-2xl border border-slate-200 bg-white p-3">
-                  <p className={sectionTitleClass}>Add a note</p>
-                  <textarea
-                    value={annotationDraft}
-                    onChange={(event) => setAnnotationDraft(event.target.value)}
-                    placeholder="Type a note to drop on the board"
-                    className="mt-2 min-h-[72px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-                  />
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button type="button" onClick={addStickyNoteFromDraft} disabled={!annotationDraft.trim()} className="rounded-full bg-slate-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600">
-                      Place on board
-                    </button>
-                    <button type="button" onClick={addAnnotation} disabled={!annotationDraft.trim()} className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50">
-                      Save to side notes
-                    </button>
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-slate-200 bg-white p-3">
                   <p className={sectionTitleClass}>Organize the board</p>
-                  <input
-                    value={workspaceGoal}
-                    onChange={(event) => setWorkspaceGoal(event.target.value)}
-                    placeholder="What is this board for? (optional)"
-                    className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                  <p className="mt-1 text-xs leading-5 text-slate-500">Rearranges what&apos;s already here: groups, sequences and connects your notes, sketches and images, and adds titles and frames.</p>
+                  <textarea
+                    value={organizePrompt}
+                    onChange={(event) => setOrganizePrompt(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void organizeWithMateE();
+                    }}
+                    placeholder="How should it be organized? e.g. group by owner, make it a timeline, or add the missing steps"
+                    className="mt-2 min-h-[64px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
                   />
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {[
-                      ["clean-sketch", "Clean layout"],
-                      ["flowchart", inferredTaskCount >= 2 ? "Build timeline" : "Convert to flowchart"],
-                      ["relationships", "Map relationships"],
-                      ["visualize", "Visualize structure"],
-                    ].map(([intent, label]) => (
+                      ["Group by theme", "Group these by theme and name each group."],
+                      ["Timeline", "Turn this into a timeline in the order things happen."],
+                      ["Flow", "Lay this out as a step-by-step flow and add any obvious missing step."],
+                      ["Mind map", "Make a mind map around the main idea."],
+                    ].map(([label, instruction]) => (
                       <button
-                        key={intent}
+                        key={label}
                         type="button"
-                        onClick={() => requestAssist(intent as WhiteboardAssistIntent)}
+                        onClick={() => void organizeWithMateE(instruction)}
                         disabled={assistLoading !== null || Boolean(assistEntitlement?.locked)}
-                        className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-medium text-cyan-950 hover:bg-cyan-100 disabled:opacity-60"
+                        className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1 text-xs font-medium text-cyan-950 hover:bg-cyan-100 disabled:opacity-60"
                       >
-                        {assistLoading === intent ? "Thinking..." : label}
+                        {label}
                       </button>
                     ))}
                   </div>
-                  {assistEntitlement ? (
-                    <div className={assistEntitlement.locked
-                      ? "mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-950"
-                      : "mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700"
-                    }>
-                      <p>{assistEntitlement.message}</p>
-                      {!assistEntitlement.premiumActive ? (
-                        <div className="mt-3">
-                          <Link href="/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
-                            Upgrade to Premium
-                          </Link>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void organizeWithMateE()}
+                    disabled={assistLoading !== null || Boolean(assistEntitlement?.locked)}
+                    className="mt-2 rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
+                  >
+                    {assistLoading === "organize" ? "Organizing…" : "Organize"}
+                  </button>
                 </div>
 
-                {assistSuggestion ? (
-                  <div className="rounded-2xl border border-cyan-200 bg-cyan-50 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-950">{assistSuggestion.title}</p>
-                      <button type="button" onClick={applyAssistSuggestion} className="rounded-full border border-cyan-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-cyan-100">
-                        Apply
-                      </button>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => setShowOverlayGuide((current) => !current)} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-900 hover:bg-white">
-                        {showOverlayGuide ? "Hide guide" : "Show guide"}
-                      </button>
-                    </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className={sectionTitleClass}>Generate a drawing</p>
+                  <textarea
+                    value={drawPrompt}
+                    onChange={(event) => setDrawPrompt(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void drawWithMateE();
+                    }}
+                    placeholder="e.g. the water cycle, a labeled plant cell, our office layout"
+                    className="mt-2 min-h-[64px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void drawWithMateE()}
+                    disabled={assistLoading !== null || !drawPrompt.trim() || Boolean(assistEntitlement?.locked)}
+                    className="mt-2 rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
+                  >
+                    {assistLoading === "drawing" ? "Drawing… (about 20s)" : "Draw it"}
+                  </button>
+                  <p className="mt-1.5 text-[11px] text-slate-500">Drawn with the pen, arrow and text tools, so every line can be moved, erased or edited.</p>
+                </div>
+
+                {assistEntitlement ? (
+                  <div className={assistEntitlement.locked
+                    ? "rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-950"
+                    : "rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700"
+                  }>
+                    <p>{assistEntitlement.message}</p>
+                    {!assistEntitlement.premiumActive ? (
+                      <div className="mt-3">
+                        <Link href="/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+                          Upgrade to Premium
+                        </Link>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -2964,6 +3187,10 @@ function renderBoardSvg({
   }
 
   for (const note of notes) {
+    if (note.variant) {
+      parts.push(svgVariantNote(note));
+      continue;
+    }
     parts.push(`<rect x="${round2(note.x)}" y="${round2(note.y)}" width="${round2(note.width)}" height="${round2(note.height)}" rx="18" fill="${escapeAttribute(note.color)}" stroke="#D97706" stroke-width="1.2" />`);
     const textLines = wrapSvgText(note.text, Math.max(80, note.width - 24), Math.max(2, Math.floor((note.height - 30) / 22)));
     textLines.forEach((line, index) => {
@@ -3005,7 +3232,60 @@ function drawShapeOnCanvas(context: CanvasRenderingContext2D, shape: BoardShape)
   context.fill();
 }
 
+function svgVariantNote(note: BoardNote) {
+  const parts: string[] = [];
+  const { x, y, width: w, height: h } = note;
+  if (note.variant === "node") {
+    const attrs = `fill="${escapeAttribute(note.color)}" stroke="#64748B" stroke-width="1.5"`;
+    if (note.shape === "diamond") parts.push(`<polygon points="${round2(x + w / 2)},${round2(y)} ${round2(x + w)},${round2(y + h / 2)} ${round2(x + w / 2)},${round2(y + h)} ${round2(x)},${round2(y + h / 2)}" ${attrs} />`);
+    else if (note.shape === "ellipse") parts.push(`<ellipse cx="${round2(x + w / 2)}" cy="${round2(y + h / 2)}" rx="${round2(w / 2)}" ry="${round2(h / 2)}" ${attrs} />`);
+    else parts.push(`<rect x="${round2(x)}" y="${round2(y)}" width="${round2(w)}" height="${round2(h)}" rx="${note.shape === "pill" ? round2(h / 2) : 14}" ${attrs} />`);
+  }
+  const size = note.variant === "label" ? note.fontSize ?? 13 : 14;
+  const lines = wrapSvgText(note.text, Math.max(40, w - (note.variant === "node" ? 28 : 8)), Math.max(1, Math.floor(h / (size + 6))));
+  const top = y + h / 2 - ((lines.length - 1) * (size + 5)) / 2 + size / 3;
+  lines.forEach((line, index) => {
+    parts.push(`<text x="${round2(x + w / 2)}" y="${round2(top + index * (size + 5))}" text-anchor="middle" font-family="Aptos, sans-serif" font-size="${size}" fill="${escapeAttribute(note.variant === "label" ? note.color : "#0F172A")}">${escapeText(line)}</text>`);
+  });
+  return parts.join("");
+}
+
+function drawVariantNoteOnCanvas(context: CanvasRenderingContext2D, note: BoardNote) {
+  const { x, y, width: w, height: h } = note;
+  if (note.variant === "node") {
+    context.fillStyle = note.color;
+    context.strokeStyle = "#64748B";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    if (note.shape === "diamond") {
+      context.moveTo(x + w / 2, y);
+      context.lineTo(x + w, y + h / 2);
+      context.lineTo(x + w / 2, y + h);
+      context.lineTo(x, y + h / 2);
+      context.closePath();
+    } else if (note.shape === "ellipse") {
+      context.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    } else {
+      context.roundRect(x, y, w, h, note.shape === "pill" ? h / 2 : 14);
+    }
+    context.fill();
+    context.stroke();
+  }
+  const size = note.variant === "label" ? note.fontSize ?? 13 : 14;
+  context.fillStyle = note.variant === "label" ? note.color : "#0F172A";
+  context.font = `${size}px "Aptos", sans-serif`;
+  context.textAlign = "center";
+  const lines = wrapSvgText(note.text, Math.max(40, w - (note.variant === "node" ? 28 : 8)), Math.max(1, Math.floor(h / (size + 6))));
+  const top = y + h / 2 - ((lines.length - 1) * (size + 5)) / 2 + size / 3;
+  lines.forEach((line, index) => context.fillText(line, x + w / 2, top + index * (size + 5)));
+  context.textAlign = "start";
+}
+
 function drawNoteOnCanvas(context: CanvasRenderingContext2D, note: BoardNote) {
+  if (note.variant) {
+    drawVariantNoteOnCanvas(context, note);
+    return;
+  }
   context.fillStyle = note.color;
   context.strokeStyle = "#D97706";
   context.lineWidth = 1.2;
@@ -3325,7 +3605,7 @@ function sanitizePersistedState(value: Partial<PersistedWhiteboardState> | null 
     annotations: Array.isArray(value?.annotations) ? value.annotations.filter((item): item is string => typeof item === "string").slice(0, 8) : [],
     workspaceGoal: typeof value?.workspaceGoal === "string" ? value.workspaceGoal : "",
     toolMode: isToolMode(value?.toolMode) ? value.toolMode : "select",
-    viewportScale: clamp(Number(value?.viewportScale) || 1, 0.6, 2.5),
+    viewportScale: clamp(Number(value?.viewportScale) || 1, MIN_ZOOM, 2.5),
     viewportOffset: {
       x: Number(value?.viewportOffset?.x) || 0,
       y: Number(value?.viewportOffset?.y) || 0,
@@ -3385,15 +3665,44 @@ function sanitizeShape(value: unknown): BoardShape | null {
 function sanitizeNote(value: unknown): BoardNote | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Record<string, unknown>;
+  const variant = candidate.variant === "node" || candidate.variant === "label" ? candidate.variant : undefined;
+  const minWidth = variant === "label" ? 24 : variant === "node" ? 60 : MIN_NOTE_WIDTH;
+  const minHeight = variant === "label" ? 16 : variant === "node" ? 36 : MIN_NOTE_HEIGHT;
   return {
     id: String(candidate.id || `note-${Date.now()}`),
     x: clamp(Number(candidate.x) || 0, 0, CANVAS_WIDTH),
     y: clamp(Number(candidate.y) || 0, 0, CANVAS_HEIGHT),
-    width: clamp(Number(candidate.width) || DEFAULT_NOTE_WIDTH, MIN_NOTE_WIDTH, CANVAS_WIDTH),
-    height: clamp(Number(candidate.height) || DEFAULT_NOTE_HEIGHT, MIN_NOTE_HEIGHT, CANVAS_HEIGHT),
+    width: clamp(Number(candidate.width) || DEFAULT_NOTE_WIDTH, minWidth, CANVAS_WIDTH),
+    height: clamp(Number(candidate.height) || DEFAULT_NOTE_HEIGHT, minHeight, CANVAS_HEIGHT),
     text: typeof candidate.text === "string" ? candidate.text : "",
     color: typeof candidate.color === "string" ? candidate.color : DEFAULT_NOTE_COLOR,
+    ...(variant ? { variant } : {}),
+    ...(variant && isNodeShape(candidate.shape) ? { shape: candidate.shape } : {}),
+    ...(variant && Number.isFinite(Number(candidate.fontSize)) ? { fontSize: clamp(Number(candidate.fontSize), 10, 40) } : {}),
   };
+}
+
+function isNodeShape(value: unknown): value is NodeShape {
+  return value === "box" || value === "pill" || value === "diamond" || value === "ellipse";
+}
+
+/** Fill and outline for a Mate-E diagram node. */
+function renderNodeBackground(note: BoardNote, selected: boolean) {
+  const stroke = selected ? "#0ea5e9" : "#64748b";
+  const width = selected ? 3 : 1.5;
+  const w = note.width;
+  const h = note.height;
+  return (
+    <svg className="pointer-events-none absolute inset-0 overflow-visible" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
+      {note.shape === "diamond" ? (
+        <polygon points={`${w / 2},1 ${w - 1},${h / 2} ${w / 2},${h - 1} 1,${h / 2}`} fill={note.color} stroke={stroke} strokeWidth={width} />
+      ) : note.shape === "ellipse" ? (
+        <ellipse cx={w / 2} cy={h / 2} rx={w / 2 - 1} ry={h / 2 - 1} fill={note.color} stroke={stroke} strokeWidth={width} />
+      ) : (
+        <rect x={1} y={1} width={w - 2} height={h - 2} rx={note.shape === "pill" ? (h - 2) / 2 : 14} fill={note.color} stroke={stroke} strokeWidth={width} />
+      )}
+    </svg>
+  );
 }
 
 function sanitizeImage(value: unknown): BoardImage | null {
