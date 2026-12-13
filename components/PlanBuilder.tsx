@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
+import { clearHandoffDraft, readHandoffDraft } from "@/components/HandoffSheet";
 import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
 import { clearLocalProjectState } from "@/lib/workspaceContext";
 import type { PlanProposal, PlanTask } from "@/lib/plans";
@@ -91,7 +92,9 @@ function today() {
 
 const PRIORITY_LABEL: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
 
-export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "" }: {
+export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "", handoffDraftId = "" }: {
+  /** A draft made from the Do conversation (sessionStorage id): fill in and build. */
+  handoffDraftId?: string;
   /** A task to open ready to schedule (the Plan link on a task). */
   focusTaskId?: string;
   initialObjective?: string;
@@ -135,6 +138,38 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       })
       .catch(() => setProjects([]));
   }, []);
+
+  // Arriving from the Do conversation: fill the form from the reviewed draft, then build.
+  const [fromDo, setFromDo] = useState(false);
+  const [startFromDraft, setStartFromDraft] = useState(false);
+  useEffect(() => {
+    if (!handoffDraftId) return;
+    const handoff = readHandoffDraft(handoffDraftId);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("draft");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    if (!handoff) return;
+    clearHandoffDraft(handoffDraftId);
+    setObjective(`${handoff.title}${handoff.summary ? `: ${handoff.summary}` : ""}`.slice(0, 600));
+    const noteLines = [
+      handoff.items.length ? `Steps discussed:\n${handoff.items.map((item) => `- ${item}`).join("\n")}` : "",
+      handoff.dates.length ? `Dates:\n${handoff.dates.map((item) => `- ${item.date}: ${item.label}`).join("\n")}` : "",
+      handoff.openQuestions.length ? `Open questions:\n${handoff.openQuestions.map((item) => `- ${item}`).join("\n")}` : "",
+    ].filter(Boolean).join("\n\n").slice(0, 3000);
+    setNotes(noteLines);
+    setShowNotes(Boolean(noteLines));
+    if (handoff.deadline) setDeadline(handoff.deadline);
+    setProjectChoice(handoff.projectId);
+    setFromDo(true);
+    setStartFromDraft(true);
+  }, [handoffDraftId]);
+
+  useEffect(() => {
+    if (!startFromDraft || projects === null) return;
+    setStartFromDraft(false);
+    void generate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once after the draft fills the form
+  }, [startFromDraft, projects]);
 
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -430,6 +465,12 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   return (
     <div className="grid gap-5">
       <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+        {fromDo ? (
+          <p className="mb-3 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">
+            Built from your Do conversation ·{" "}
+            <Link href="/app/workspace#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
+          </p>
+        ) : null}
         <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
         <p className="mt-1 text-sm text-slate-600">Describe the goal and pick its project. Mate-E breaks it into tasks and books work time in the free gaps of your calendar. You can change anything before it’s added.</p>
 

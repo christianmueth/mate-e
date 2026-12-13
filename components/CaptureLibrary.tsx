@@ -7,7 +7,7 @@ import type { CaptureSummary } from "@/lib/captures";
 
 /** Browsable list of the user's past captures, with search and delete. */
 
-const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions" };
+const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions", do: "Do conversation" };
 
 function formatDate(iso: string) {
   const date = new Date(iso);

@@ -15,7 +15,7 @@ type InitialBriefing = {
   createdAt?: string;
 };
 
-const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions" };
+const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions", do: "Do conversation" };
 
 export default function StudyNotesViewClient({ initialBriefing }: { initialBriefing?: InitialBriefing | null }) {
   const router = useRouter();
@@ -147,6 +147,12 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
           </div>
         ) : (
           <article className="rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+            {briefing.source === "do" ? (
+              <p className="mb-4 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900 print:hidden">
+                Built from your Do conversation ·{" "}
+                <Link href="/app/workspace#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
+              </p>
+            ) : null}
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture</p>
             {editing ? (
               <input

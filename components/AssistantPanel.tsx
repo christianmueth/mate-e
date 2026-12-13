@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import HandoffSheet from "@/components/HandoffSheet";
 import MarkdownText from "@/components/MarkdownText";
 import { trackClientEvent } from "@/lib/clientAnalytics";
 import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
@@ -47,6 +48,22 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   const [entitlement, setEntitlement] = useState<TutorChatEntitlement | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [addingKey, setAddingKey] = useState<string | null>(null);
+  const [turnMenuOpen, setTurnMenuOpen] = useState(false);
+  const [handoff, setHandoff] = useState<"plan" | "capture" | null>(null);
+  const turnMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!turnMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!turnMenuRef.current?.contains(event.target as Node)) setTurnMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setTurnMenuOpen(false);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [turnMenuOpen]);
   const timeZone = useMemo(() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -158,7 +175,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   const locked = Boolean(entitlement?.locked);
 
   return (
-    <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="assistant" className="scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
       <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Think it through with Mate-E, then act on it</h2>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
@@ -266,6 +283,39 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           {sending ? "Working…" : "Send"}
         </button>
       </form>
+
+      <div ref={turnMenuRef} className="relative mt-2 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setTurnMenuOpen((current) => !current)}
+          disabled={locked || sending || !turns.some((turn) => !turn.pending)}
+          aria-expanded={turnMenuOpen}
+          title={turns.length ? "Turn this conversation into a plan or a capture" : "Talk with Mate-E first"}
+          className="rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Turn into… ▾
+        </button>
+        {turnMenuOpen ? (
+          <div className="absolute bottom-full right-0 z-20 mb-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 shadow-lg" role="menu">
+            {([
+              ["plan", "Make a plan from this conversation", "Opens in Plan after you check the draft"],
+              ["capture", "Capture a briefing from this conversation", "Saved to Capture after you check the draft"],
+            ] as const).map(([type, title, detail]) => (
+              <button
+                key={type}
+                type="button"
+                role="menuitem"
+                onClick={() => { setTurnMenuOpen(false); setHandoff(type); }}
+                className="block w-full rounded-xl px-3 py-2 text-left hover:bg-slate-50"
+              >
+                <span className="block text-sm font-medium text-slate-900">{title}</span>
+                <span className="block text-xs text-slate-500">{detail}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {handoff ? <HandoffSheet type={handoff} timeZone={timeZone} onClose={() => setHandoff(null)} /> : null}
     </section>
   );
 }
