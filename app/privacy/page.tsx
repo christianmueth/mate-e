@@ -1,91 +1,134 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import LegalPage, { LEGAL_CONTACT } from "@/components/LegalPage";
 
 export const metadata: Metadata = {
   title: "Privacy Policy - Mate-E",
-  description: "Privacy policy for Mate-E.",
+  description: "How Mate-E collects, uses, shares and protects your information, including data from Google.",
 };
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-16 text-slate-900 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10">
-        <h1 className="text-4xl font-semibold tracking-tight text-slate-950">Privacy Policy - Mate-E</h1>
-        <p className="mt-3 text-sm text-slate-500">Effective Date: May 2026</p>
+    <LegalPage title="Privacy Policy">
+      <section>
+        <p>
+          Mate-E (&ldquo;Mate-E&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) is a personal assistant at mate-e.com that helps you plan tasks,
+          schedule work around your calendar and follow through. This policy explains what information we collect, how we use and share
+          it, and the choices you have.
+        </p>
+      </section>
 
-        <div className="mt-10 space-y-8 text-sm leading-7 text-slate-700 sm:text-base">
-          <section>
-            <p>
-              Mate-E respects your privacy. This Privacy Policy explains what information we collect, how we use it, and your rights regarding your data.
-            </p>
-          </section>
+      <section>
+        <h2>Information we collect</h2>
+        <ul>
+          <li><strong>Account information:</strong> your name, email address and profile picture, and sign-in identifiers from our authentication provider (including Google, if you sign in with Google).</li>
+          <li><strong>Content you create:</strong> projects, tasks, plans, notes, calendar events, scheduled instructions, follow-ups, documents, whiteboards, uploads and your conversations with the assistant.</li>
+          <li><strong>Google Calendar data, if you connect it:</strong> the events on your calendars (titles, times, and whether you are busy). See &ldquo;Google user data&rdquo; below.</li>
+          <li><strong>Payment information:</strong> if you subscribe, our payment processor (Stripe) collects your card details. We receive only your subscription status and billing identifiers, never your full card number.</li>
+          <li><strong>Usage and device information:</strong> pages and features used, emails opened or clicked, browser type, time zone, and logs and diagnostics used to keep the service working and secure.</li>
+        </ul>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">Information We Collect</h2>
-            <p className="mt-2">Mate-E may collect the following information:</p>
-            <ul className="mt-3 list-disc space-y-2 pl-6">
-              <li>Account information such as email address and authentication identifiers</li>
-              <li>User-generated content including notes, whiteboards, uploads, and AI interactions</li>
-              <li>Device and usage information used for app functionality, analytics, security, and debugging</li>
-              <li>Log and diagnostic information related to crashes or service performance</li>
-            </ul>
-          </section>
+      <section>
+        <h2>How we use information</h2>
+        <ul>
+          <li>To provide Mate-E: build plans, find free time, schedule work blocks, send reminders and briefings, and answer your requests.</li>
+          <li>To remember context you share, so the assistant can pick up where you left off. You can view, edit and delete these memories in the app.</li>
+          <li>To authenticate you, secure accounts and prevent abuse or fraud.</li>
+          <li>To process payments and manage subscriptions.</li>
+          <li>To send the emails you asked for (such as daily briefings and reminders). Every briefing email has an unsubscribe link.</li>
+          <li>To understand which features are used and to fix problems.</li>
+        </ul>
+        <p>We do not sell your personal information, and we do not use it for advertising.</p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">How We Use Information</h2>
-            <p className="mt-2">We use collected information to:</p>
-            <ul className="mt-3 list-disc space-y-2 pl-6">
-              <li>Provide and maintain the Mate-E platform</li>
-              <li>Authenticate users and secure accounts</li>
-              <li>Enable productivity, collaboration, AI, and whiteboard functionality</li>
-              <li>Improve app performance and reliability</li>
-              <li>Prevent abuse, fraud, or unauthorized access</li>
-            </ul>
-          </section>
+      <section>
+        <h2>Google user data</h2>
+        <p>
+          If you choose to connect your Google account, Mate-E asks for read-only access to your Google Calendar
+          (<code>calendar.readonly</code>). We use this data only to provide features you can see in Mate-E:
+        </p>
+        <ul>
+          <li>showing your Google Calendar events alongside your Mate-E plans;</li>
+          <li>finding free time and avoiding conflicts when Mate-E schedules work blocks;</li>
+          <li>including your day&rsquo;s events in your briefing.</li>
+        </ul>
+        <p>
+          To create plans, event titles and times may be sent to our AI provider to process your request. They are not used to train
+          AI models. We do not sell Google user data, use it for advertising, or use it to build profiles of you for any other purpose.
+          People at Mate-E do not read your Google data unless you ask us to (for example, for support), it is needed for security or to
+          comply with the law, or it has been aggregated and anonymized for internal operations.
+        </p>
+        <p>
+          Mate-E&rsquo;s use and transfer of information received from Google APIs to any other app will adhere to the{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements.
+        </p>
+        <p>
+          You can disconnect Google Calendar in Mate-E at any time. When you do, we stop syncing and delete the copies of your Google
+          events stored by Mate-E. You can also revoke Mate-E&rsquo;s access in your Google Account&rsquo;s{" "}
+          <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">third-party access settings</a>;
+          syncing then stops.
+        </p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">Data Sharing</h2>
-            <p className="mt-2">Mate-E does not sell personal information.</p>
-            <p className="mt-2">
-              Data may be processed by trusted service providers used to operate the platform, including cloud hosting, authentication, analytics, AI, and storage providers.
-            </p>
-          </section>
+      <section>
+        <h2>Service providers</h2>
+        <p>We share information only with providers that help us run Mate-E, and only as needed to provide the service:</p>
+        <ul>
+          <li>Hosting and storage (Vercel, Neon database, Vercel Blob)</li>
+          <li>Sign-in and account management (Clerk)</li>
+          <li>AI processing (OpenAI and similar model providers), to generate plans, drafts and answers</li>
+          <li>Email delivery (Resend)</li>
+          <li>Payments (Stripe)</li>
+        </ul>
+        <p>We may also disclose information if required by law, or to protect the rights, safety and security of our users or Mate-E.</p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">Data Security</h2>
-            <p className="mt-2">
-              We take reasonable measures to protect user data, but no method of electronic storage or transmission is completely secure.
-            </p>
-          </section>
+      <section>
+        <h2>Retention, export and deletion</h2>
+        <p>
+          We keep your information while your account is active. From the <Link href="/account">Your data</Link> page you can download a
+          copy of everything in your account, or delete your account. Deleting your account permanently removes your projects, tasks,
+          events, memories, conversations and uploaded files, and cancels any active subscription. Copies in our providers&rsquo; backups
+          expire on their regular backup schedule. We may keep limited records where the law requires it, such as payment records.
+        </p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">User Content</h2>
-            <p className="mt-2">Users are responsible for the content they upload or create within Mate-E.</p>
-            <p className="mt-2">Do not upload illegal, harmful, or sensitive content you do not wish to store electronically.</p>
-          </section>
+      <section>
+        <h2>Cookies</h2>
+        <p>We use cookies and similar storage that are needed to keep you signed in and to make the app work. We do not use advertising cookies.</p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">Age Requirement</h2>
-            <p className="mt-2">Mate-E is intended only for users who are 18 years of age or older.</p>
-          </section>
+      <section>
+        <h2>Security</h2>
+        <p>
+          Data is encrypted in transit, and access is limited to what is needed to run the service. No method of storage or
+          transmission is completely secure, but we work to protect your information.
+        </p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">Changes To This Policy</h2>
-            <p className="mt-2">
-              This Privacy Policy may be updated periodically. Continued use of Mate-E after updates constitutes acceptance of the revised policy.
-            </p>
-          </section>
+      <section>
+        <h2>Age requirement</h2>
+        <p>Mate-E is intended only for people 18 or older. We do not knowingly collect information from children.</p>
+      </section>
 
-          <section>
-            <h2 className="text-lg font-semibold text-slate-950">Contact</h2>
-            <p className="mt-2">For questions regarding this Privacy Policy, contact:</p>
-            <p className="mt-3">
-              <a className="font-medium text-teal-700 underline underline-offset-4" href="mailto:christianmueth@outlook.com">
-                christianmueth@outlook.com
-              </a>
-            </p>
-          </section>
-        </div>
-      </div>
-    </main>
+      <section>
+        <h2>Changes to this policy</h2>
+        <p>
+          We may update this policy. We will change the effective date above, and for significant changes we will notify you by email
+          or in the app.
+        </p>
+      </section>
+
+      <section>
+        <h2>Contact</h2>
+        <p>
+          Questions or requests about your data: <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>
+        </p>
+      </section>
+    </LegalPage>
   );
 }
