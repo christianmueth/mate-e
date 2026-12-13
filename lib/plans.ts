@@ -161,6 +161,8 @@ export async function generatePlan(input: {
   deadline?: string | null;
   timeZone: string;
   now?: Date;
+  /** Planning for a project that doesn't exist yet: use this name and no existing tasks. */
+  newProjectTitle?: string | null;
 }): Promise<PlanProposal> {
   const objective = str(input.objective, 600);
   if (!objective) throw new PlanError("Describe what you want to get done first.");
@@ -189,10 +191,12 @@ export async function generatePlan(input: {
     calendarLoad(input.userId, timeZone, now, new Date(now.getTime() + 14 * 86_400_000)),
   ]);
   if (!project) throw new PlanError("Project not found.", 404);
+  const newProjectTitle = input.newProjectTitle?.trim().slice(0, 160) || null;
+  if (newProjectTitle) openTasks.length = 0;
 
   const context = [
     `Now: ${describeNow(now, timeZone)} (${timeZone})`,
-    `Project: ${project.title}${project.goal ? ` (goal: ${project.goal})` : ""}`,
+    newProjectTitle ? `Project: ${newProjectTitle} (new project)` : `Project: ${project.title}${project.goal ? ` (goal: ${project.goal})` : ""}`,
     deadline ? `Deadline: ${deadline}` : "Deadline: none given. Plan roughly the next two weeks.",
     openTasks.length
       ? `Open tasks already in the project:\n${openTasks.map((task) => `- ${task.title}${task.dueAt ? ` (due ${localDateString(task.dueAt, timeZone)})` : ""}`).join("\n")}`
@@ -310,6 +314,8 @@ export type PlanApplyInput = {
   title?: unknown;
   runId?: unknown;
   tasks?: unknown;
+  /** Set when this save created the project; undo then removes it if it is still empty. */
+  createdProjectId?: string | null;
 };
 
 export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
@@ -404,7 +410,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
       summary: summary.slice(0, 300),
       args: { title, taskCount: topLevel } as Prisma.InputJsonValue,
       before: Prisma.JsonNull,
-      after: { taskIds, eventIds } as Prisma.InputJsonValue,
+      after: { taskIds, eventIds, createdProjectId: input.createdProjectId ?? null } as Prisma.InputJsonValue,
       status: "APPLIED",
     },
     select: { id: true },

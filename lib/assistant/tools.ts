@@ -577,7 +577,7 @@ const internalTools: Record<string, ToolSpec> = {
       throw new ToolInputError("apply_plan is not callable.");
     },
     async undo(ctx, _before, after) {
-      const record = (after ?? {}) as { taskIds?: unknown; eventIds?: unknown };
+      const record = (after ?? {}) as { taskIds?: unknown; eventIds?: unknown; createdProjectId?: unknown };
       const taskIds = Array.isArray(record.taskIds) ? record.taskIds.filter((id): id is string => typeof id === "string") : [];
       const eventIds = Array.isArray(record.eventIds) ? record.eventIds.filter((id): id is string => typeof id === "string") : [];
       const now = new Date();
@@ -586,6 +586,17 @@ const internalTools: Record<string, ToolSpec> = {
       }
       if (taskIds.length) {
         await prisma.planTask.updateMany({ where: { id: { in: taskIds }, userId: ctx.userId, deletedAt: null }, data: { deletedAt: now } });
+      }
+      // A project made by this plan goes too, unless something else was added to it since.
+      const createdProjectId = typeof record.createdProjectId === "string" ? record.createdProjectId : null;
+      if (createdProjectId) {
+        const [tasksLeft, eventsLeft] = await Promise.all([
+          prisma.planTask.count({ where: { projectId: createdProjectId, userId: ctx.userId, deletedAt: null } }),
+          prisma.calendarEvent.count({ where: { projectId: createdProjectId, userId: ctx.userId, deletedAt: null } }),
+        ]);
+        if (!tasksLeft && !eventsLeft) {
+          await prisma.workspaceProject.updateMany({ where: { id: createdProjectId, userId: ctx.userId, deletedAt: null }, data: { deletedAt: now } });
+        }
       }
     },
   },

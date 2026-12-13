@@ -5,24 +5,48 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
 import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import { clearLocalProjectState } from "@/lib/workspaceContext";
 import type { PlanProposal, PlanTask } from "@/lib/plans";
 
 /**
- * Plan page: describe a goal, Mate-E drafts tasks and books work blocks in your free
- * time, you review and edit, then add it. Nothing is saved until "Add to my plan", and
- * the whole plan can be undone in one click.
+ * Plan page: describe a goal, pick the project it belongs to (or name a new one), and
+ * Mate-E drafts tasks and books work blocks in your free time. Everything in the draft can
+ * be edited, reordered, removed or added to, or Mate-E can be asked to change it. Nothing is
+ * saved until "Add to …", and the whole plan can be undone in one click.
  */
 
-type DraftSubtask = PlanTask["subtasks"][number] & { include: boolean };
-type DraftTask = Omit<PlanTask, "subtasks"> & { include: boolean; includeBlock: boolean; subtasks: DraftSubtask[] };
-type Applied = { actionId: string; summary: string; undone: boolean };
+type DraftSubtask = PlanTask["subtasks"][number];
+type DraftTask = Omit<PlanTask, "block"> & {
+  showNotes: boolean;
+  /** Editable block fields; empty date means no block. */
+  blockDate: string;
+  blockStart: string;
+  blockEnd: string;
+  includeBlock: boolean;
+};
+type Applied = { actionId: string; summary: string; undone: boolean; project: { id: string; title: string; active: boolean; created: boolean } };
+type ProjectOption = { id: string; title: string; active: boolean };
+
+const NEW_PROJECT = "__new__";
+const ESTIMATES = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
+
+let keySeed = 0;
+const newKey = (prefix: string) => `${prefix}-new-${Date.now().toString(36)}-${keySeed++}`;
 
 function toDraft(plan: PlanProposal): DraftTask[] {
   return plan.tasks.map((task) => ({
-    ...task,
-    include: true,
+    key: task.key,
+    title: task.title,
+    notes: task.notes,
+    priority: task.priority,
+    estimateMinutes: task.estimateMinutes,
+    due: task.due,
+    subtasks: task.subtasks,
+    showNotes: false,
+    blockDate: task.block ? task.block.start.slice(0, 10) : "",
+    blockStart: task.block ? task.block.start.slice(11, 16) : "09:00",
+    blockEnd: task.block ? task.block.end.slice(11, 16) : "10:00",
     includeBlock: Boolean(task.block),
-    subtasks: task.subtasks.map((sub) => ({ ...sub, include: true })),
   }));
 }
 
@@ -35,20 +59,32 @@ function browserTimeZone() {
 }
 
 function formatMinutes(minutes: number | null) {
-  if (!minutes) return null;
+  if (!minutes) return "";
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`;
 }
 
-/** Local "YYYY-MM-DDTHH:mm" pair to "Tue, Dec 15 · 9:00 – 10:30 AM". */
-function formatBlock(block: { start: string; end: string }) {
-  const start = new Date(block.start);
-  const end = new Date(block.end);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return `${block.start} – ${block.end}`;
-  const day = start.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  const time = (date: Date) => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  return `${day} · ${time(start)} – ${time(end)}`;
+function toMinutes(time: string) {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function fromMinutes(total: number) {
+  const clamped = Math.min(Math.max(total, 0), 23 * 60 + 59);
+  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
+}
+
+function blockProblem(task: DraftTask) {
+  if (!task.includeBlock) return null;
+  if (!task.blockDate) return "Pick a date for the time block.";
+  if (!task.blockStart || !task.blockEnd || toMinutes(task.blockEnd) <= toMinutes(task.blockStart)) return "The block has to end after it starts.";
+  return null;
+}
+
+function today() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 const PRIORITY_LABEL: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
@@ -64,15 +100,32 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const [notes, setNotes] = useState(initialNotes);
   const [showNotes, setShowNotes] = useState(Boolean(initialNotes));
   const [deadline, setDeadline] = useState(/^\d{4}-\d{2}-\d{2}$/.test(initialDeadline) ? initialDeadline : "");
+  const [projects, setProjects] = useState<ProjectOption[] | null>(null);
+  const [projectChoice, setProjectChoice] = useState("");
+  const [newProjectTitle, setNewProjectTitle] = useState("");
   const [generating, setGenerating] = useState(false);
   const [plan, setPlan] = useState<PlanProposal | null>(null);
+  const [planTitle, setPlanTitle] = useState("");
   const [draft, setDraft] = useState<DraftTask[]>([]);
+  const [revision, setRevision] = useState("");
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState<Applied | null>(null);
   const [undoing, setUndoing] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Remount the calendar after changes so it reloads its events.
   const [calendarKey, setCalendarKey] = useState(0);
+
+  useEffect(() => {
+    void fetch("/api/projects", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((data: { ok?: boolean; projects?: ProjectOption[] }) => {
+        if (!data.ok || !data.projects) return;
+        setProjects(data.projects);
+        setProjectChoice((current) => current || data.projects!.find((project) => project.active)?.id || data.projects![0]?.id || NEW_PROJECT);
+      })
+      .catch(() => setProjects([]));
+  }, []);
 
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -82,24 +135,48 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on arrival
   }, []);
 
-  const keptTasks = draft.filter((task) => task.include);
-  const keptBlocks = keptTasks.filter((task) => task.includeBlock && task.block).length;
+  const creatingProject = projectChoice === NEW_PROJECT;
+  const targetName = creatingProject ? newProjectTitle.trim() || "a new project" : projects?.find((project) => project.id === projectChoice)?.title || "this project";
+  const keptTasks = draft.filter((task) => task.title.trim());
+  const keptBlocks = keptTasks.filter((task) => task.includeBlock).length;
+  const problems = keptTasks.map(blockProblem).filter(Boolean);
+  const canApply = keptTasks.length > 0 && !problems.length && !(creatingProject && !newProjectTitle.trim());
 
-  async function generate() {
+  function projectFields(forPreview = false) {
+    if (creatingProject) return { newProjectTitle: newProjectTitle.trim() || (forPreview ? "New project" : "") };
+    return projectChoice ? { projectId: projectChoice } : {};
+  }
+
+  async function generate(change?: string) {
     if (!objective.trim() || generating) return;
     setGenerating(true);
     setError(null);
     setApplied(null);
+    // A requested change is sent as notes alongside the current draft, so the new plan
+    // starts from what the user already edited.
+    const baseNotes = showNotes ? notes : "";
+    const revisionNotes = change
+      ? [
+          baseNotes,
+          "Current draft (the user may have edited it):",
+          ...keptTasks.map((task) => `- ${task.title}${task.due ? ` (due ${task.due})` : ""}${task.estimateMinutes ? ` ~${task.estimateMinutes} min` : ""}${task.subtasks.length ? `; steps: ${task.subtasks.map((sub) => sub.title).join(", ")}` : ""}`),
+          `Change requested: ${change}`,
+          "Keep everything the request doesn't mention.",
+        ].filter(Boolean).join("\n").slice(0, 3000)
+      : baseNotes;
     try {
       const response = await fetch("/api/plans", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ objective, notes: showNotes ? notes : "", deadline: deadline || null, timeZone: browserTimeZone() }),
+        body: JSON.stringify({ objective, notes: revisionNotes, deadline: deadline || null, timeZone: browserTimeZone(), ...projectFields(true) }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; plan?: PlanProposal; error?: string } | null;
       if (!response.ok || !data?.ok || !data.plan) throw new Error(data?.error || "Couldn't build a plan right now.");
       setPlan(data.plan);
+      setPlanTitle(data.plan.title);
       setDraft(toDraft(data.plan));
+      setRevision("");
+      if (creatingProject && !newProjectTitle.trim()) setNewProjectTitle(data.plan.title);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't build a plan right now.");
     } finally {
@@ -108,7 +185,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   }
 
   async function apply() {
-    if (!plan || !keptTasks.length || applying) return;
+    if (!plan || !canApply || applying) return;
     setApplying(true);
     setError(null);
     try {
@@ -116,28 +193,39 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: plan.title,
+          title: planTitle.trim() || plan.title,
           runId: plan.runId,
           timeZone: browserTimeZone(),
+          goal: objective,
+          deadline: deadline || null,
+          ...projectFields(),
           tasks: keptTasks.map((task) => ({
             title: task.title,
             notes: task.notes,
             priority: task.priority,
             estimateMinutes: task.estimateMinutes,
             due: task.due,
-            block: task.includeBlock ? task.block : null,
-            subtasks: task.subtasks.filter((sub) => sub.include).map((sub) => ({ title: sub.title, estimateMinutes: sub.estimateMinutes })),
+            block: task.includeBlock ? { start: `${task.blockDate}T${task.blockStart}`, end: `${task.blockDate}T${task.blockEnd}` } : null,
+            subtasks: task.subtasks.filter((sub) => sub.title.trim()).map((sub) => ({ title: sub.title, estimateMinutes: sub.estimateMinutes })),
           })),
         }),
       });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; actionId?: string; summary?: string; error?: string } | null;
-      if (!response.ok || !data?.ok || !data.actionId) throw new Error(data?.error || "Couldn't save the plan.");
-      setApplied({ actionId: data.actionId, summary: data.summary || "Plan added.", undone: false });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean; actionId?: string; summary?: string; error?: string;
+        project?: Applied["project"];
+      } | null;
+      if (!response.ok || !data?.ok || !data.actionId || !data.project) throw new Error(data?.error || "Couldn't save the plan.");
+      setApplied({ actionId: data.actionId, summary: data.summary || "Plan added.", undone: false, project: data.project });
+      if (data.project.created) {
+        setProjects((current) => [...(current ?? []), { id: data.project!.id, title: data.project!.title, active: false }]);
+        setProjectChoice(data.project.id);
+        setNewProjectTitle("");
+      }
       setPlan(null);
       setDraft([]);
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
-      toast.success("Plan added to your tasks and calendar.");
+      toast.success(`Plan added to ${data.project.title}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the plan.");
     } finally {
@@ -157,6 +245,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't undo that.");
       setApplied({ ...applied, undone: true });
+      if (applied.project.created) {
+        setProjects((current) => (current ?? []).filter((project) => project.id !== applied.project.id));
+        setProjectChoice((current) => (current === applied.project.id ? projects?.find((project) => project.active)?.id || NEW_PROJECT : current));
+      }
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
       toast.success("Plan removed.");
@@ -167,8 +259,66 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     }
   }
 
+  async function switchToProject() {
+    if (!applied || switching) return;
+    setSwitching(true);
+    try {
+      const response = await fetch(`/api/projects/${applied.project.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: true }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't switch projects.");
+      clearLocalProjectState();
+      window.location.assign("/app/workspace");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't switch projects.");
+      setSwitching(false);
+    }
+  }
+
   function updateTask(key: string, patch: Partial<DraftTask>) {
     setDraft((current) => current.map((task) => (task.key === key ? { ...task, ...patch } : task)));
+  }
+
+  function setEstimate(task: DraftTask, minutes: number | null) {
+    // Keep the block in step with the estimate when it has one.
+    const patch: Partial<DraftTask> = { estimateMinutes: minutes };
+    if (minutes && task.includeBlock && task.blockStart) patch.blockEnd = fromMinutes(toMinutes(task.blockStart) + Math.min(minutes, 12 * 60));
+    updateTask(task.key, patch);
+  }
+
+  function setBlockStart(task: DraftTask, start: string) {
+    // Moving the start keeps the block's length.
+    const length = Math.max(15, toMinutes(task.blockEnd) - toMinutes(task.blockStart)) || 60;
+    updateTask(task.key, { blockStart: start, blockEnd: start ? fromMinutes(toMinutes(start) + length) : task.blockEnd });
+  }
+
+  function addBlock(task: DraftTask) {
+    const minutes = Math.min(task.estimateMinutes ?? 60, 4 * 60);
+    updateTask(task.key, { includeBlock: true, blockDate: task.blockDate || task.due || today(), blockStart: "09:00", blockEnd: fromMinutes(9 * 60 + minutes) });
+  }
+
+  function moveTask(index: number, offset: number) {
+    setDraft((current) => {
+      const next = [...current];
+      const target = index + offset;
+      if (target < 0 || target >= next.length) return current;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  function removeTask(key: string) {
+    setDraft((current) => current.filter((task) => task.key !== key));
+  }
+
+  function addTask() {
+    setDraft((current) => [...current, {
+      key: newKey("t"), title: "", notes: "", priority: 2, estimateMinutes: 60, due: deadline || null, subtasks: [],
+      showNotes: false, blockDate: "", blockStart: "09:00", blockEnd: "10:00", includeBlock: false,
+    }]);
   }
 
   function updateSubtask(taskKey: string, subKey: string, patch: Partial<DraftSubtask>) {
@@ -177,11 +327,53 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     )));
   }
 
+  function removeSubtask(taskKey: string, subKey: string) {
+    setDraft((current) => current.map((task) => (task.key === taskKey ? { ...task, subtasks: task.subtasks.filter((sub) => sub.key !== subKey) } : task)));
+  }
+
+  function addSubtask(taskKey: string) {
+    setDraft((current) => current.map((task) => (
+      task.key === taskKey && task.subtasks.length < 6 ? { ...task, subtasks: [...task.subtasks, { key: newKey("s"), title: "", estimateMinutes: null }] } : task
+    )));
+  }
+
+  const projectPicker = (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="block text-sm font-medium text-slate-800">
+        Project
+        <select
+          value={projectChoice}
+          onChange={(event) => setProjectChoice(event.target.value)}
+          disabled={projects === null}
+          className="mt-2 block max-w-[16rem] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+        >
+          {projects === null ? <option value="">Loading…</option> : null}
+          {(projects ?? []).map((project) => (
+            <option key={project.id} value={project.id}>{project.title}{project.active ? " (current)" : ""}</option>
+          ))}
+          <option value={NEW_PROJECT}>+ New project…</option>
+        </select>
+      </label>
+      {creatingProject ? (
+        <label className="block text-sm font-medium text-slate-800">
+          New project name
+          <input
+            value={newProjectTitle}
+            onChange={(event) => setNewProjectTitle(event.target.value)}
+            placeholder={plan ? "Name the project" : "Optional: Mate-E can name it"}
+            maxLength={160}
+            className="mt-2 block w-64 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+          />
+        </label>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="grid gap-5">
       <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
         <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
-        <p className="mt-1 text-sm text-slate-600">Describe the goal. Mate-E breaks it into tasks and books work time in the free gaps of your calendar. You review everything before it’s added.</p>
+        <p className="mt-1 text-sm text-slate-600">Describe the goal and pick its project. Mate-E breaks it into tasks and books work time in the free gaps of your calendar. You can change anything before it’s added.</p>
 
         <div className="mt-5 grid gap-4">
           <label className="block text-sm font-medium text-slate-800">
@@ -198,6 +390,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           </label>
 
           <div className="flex flex-wrap items-end gap-3">
+            {plan ? null : projectPicker}
             <label className="block text-sm font-medium text-slate-800">
               Deadline <span className="font-normal text-slate-500">(optional)</span>
               <input
@@ -232,7 +425,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
               disabled={!objective.trim() || generating}
               className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
             >
-              {generating ? "Planning around your calendar…" : plan ? "Rebuild plan" : "Build plan"}
+              {generating ? "Planning around your calendar…" : plan ? "Start over" : "Build plan"}
             </button>
             {error ? <p className="text-sm text-rose-700">{error}</p> : null}
           </div>
@@ -240,12 +433,27 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
 
         {applied ? (
           <div className={applied.undone ? "mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4" : "mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"}>
-            <p className="text-sm font-medium text-slate-900">{applied.undone ? "Plan removed. Nothing from it is left on your calendar or task list." : applied.summary}</p>
+            <p className="text-sm font-medium text-slate-900">
+              {applied.undone
+                ? `Plan removed. Nothing from it is left on your calendar or task list${applied.project.created ? `, and the new project ${applied.project.title} was removed` : ""}.`
+                : `${applied.summary} to ${applied.project.created ? "the new project " : ""}${applied.project.title}.`}
+            </p>
             {applied.undone ? null : (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href="/app/workspace" className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
-                  Start on the Do page
-                </Link>
+                {applied.project.active ? (
+                  <Link href="/app/workspace" className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                    Start on the Do page
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void switchToProject()}
+                    disabled={switching}
+                    className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    {switching ? "Opening…" : `Open ${applied.project.title}`}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void undo()}
@@ -261,103 +469,171 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
 
         {plan ? (
           <div className="mt-6 rounded-[1.5rem] border border-cyan-200 bg-cyan-50/50 p-4 md:p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-800">Review your plan</p>
-            <h3 className="mt-1 text-lg font-semibold text-slate-950">{plan.title}</h3>
-            {plan.summary ? <p className="mt-1 text-sm leading-6 text-slate-700">{plan.summary}</p> : null}
-            <p className="mt-2 text-xs text-slate-500">Edit anything, untick what you don’t want, then add it.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-800">Review and edit your plan</p>
+            <input
+              value={planTitle}
+              onChange={(event) => setPlanTitle(event.target.value)}
+              aria-label="Plan title"
+              className="mt-1 w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-slate-950 outline-none hover:border-slate-200 focus:border-slate-400 focus:bg-white"
+            />
+            {plan.summary ? <p className="mt-1 px-1 text-sm leading-6 text-slate-700">{plan.summary}</p> : null}
+            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove tasks, or ask Mate-E for changes below.</p>
 
             <ol className="mt-4 space-y-3">
-              {draft.map((task, index) => (
-                <li key={task.key} className={task.include ? "rounded-2xl border border-slate-200 bg-white p-3" : "rounded-2xl border border-slate-200 bg-white/50 p-3 opacity-60"}>
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      checked={task.include}
-                      onChange={(event) => updateTask(task.key, { include: event.target.checked })}
-                      aria-label={`Include ${task.title}`}
-                      className="mt-2.5 h-4 w-4 shrink-0 accent-slate-900"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-slate-400">{index + 1}</span>
-                        <input
-                          value={task.title}
-                          onChange={(event) => updateTask(task.key, { title: event.target.value })}
-                          className="w-full rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold text-slate-950 outline-none hover:border-slate-200 focus:border-slate-400"
-                        />
+              {draft.map((task, index) => {
+                const problem = blockProblem(task);
+                return (
+                  <li key={task.key} className="rounded-2xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-start gap-2">
+                      <div className="flex shrink-0 flex-col items-center pt-1 text-slate-400">
+                        <button type="button" onClick={() => moveTask(index, -1)} disabled={index === 0} aria-label={`Move ${task.title || "task"} up`} className="rounded px-1 leading-none hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30">▲</button>
+                        <span className="text-xs font-semibold">{index + 1}</span>
+                        <button type="button" onClick={() => moveTask(index, 1)} disabled={index === draft.length - 1} aria-label={`Move ${task.title || "task"} down`} className="rounded px-1 leading-none hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30">▼</button>
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 pl-5 text-xs text-slate-600">
-                        <label className="flex items-center gap-1">
-                          Due
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-2">
                           <input
-                            type="date"
-                            value={task.due ?? ""}
-                            onChange={(event) => updateTask(task.key, { due: event.target.value || null })}
-                            className="rounded-md border border-slate-200 px-1.5 py-0.5 text-xs text-slate-800"
+                            value={task.title}
+                            onChange={(event) => updateTask(task.key, { title: event.target.value })}
+                            placeholder="Task name"
+                            autoFocus={!task.title && task.key.includes("-new-")}
+                            className="w-full rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold text-slate-950 outline-none hover:border-slate-200 focus:border-slate-400"
                           />
-                        </label>
-                        {formatMinutes(task.estimateMinutes) ? <span className="rounded-full bg-slate-100 px-2 py-0.5">~{formatMinutes(task.estimateMinutes)}</span> : null}
-                        <span className={task.priority === 1 ? "rounded-full bg-rose-50 px-2 py-0.5 text-rose-700" : "rounded-full bg-slate-100 px-2 py-0.5"}>{PRIORITY_LABEL[task.priority]}</span>
-                      </div>
-                      {task.block ? (
-                        <label className="mt-2 flex items-center gap-2 pl-5 text-xs text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={task.includeBlock}
-                            disabled={!task.include}
-                            onChange={(event) => updateTask(task.key, { includeBlock: event.target.checked })}
-                            className="h-3.5 w-3.5 accent-cyan-700"
+                          <button type="button" onClick={() => removeTask(task.key)} aria-label={`Remove ${task.title || "task"}`} title="Remove task" className="shrink-0 rounded-full px-2 py-1 text-sm text-slate-400 hover:bg-rose-50 hover:text-rose-700">✕</button>
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1.5 text-xs text-slate-600">
+                          <label className="flex items-center gap-1">
+                            Due
+                            <input type="date" value={task.due ?? ""} onChange={(event) => updateTask(task.key, { due: event.target.value || null })} className={smallInput} />
+                          </label>
+                          <label className="flex items-center gap-1">
+                            Takes
+                            <select value={task.estimateMinutes ?? ""} onChange={(event) => setEstimate(task, event.target.value ? Number(event.target.value) : null)} className={smallInput}>
+                              <option value="">Not sure</option>
+                              {[...new Set([...ESTIMATES, ...(task.estimateMinutes ? [task.estimateMinutes] : [])])].sort((a, b) => a - b).map((minutes) => (
+                                <option key={minutes} value={minutes}>{formatMinutes(minutes)}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="flex items-center gap-1">
+                            Priority
+                            <select value={task.priority} onChange={(event) => updateTask(task.key, { priority: Number(event.target.value) as 1 | 2 | 3 })} className={`${smallInput} ${task.priority === 1 ? "text-rose-700" : ""}`}>
+                              {[1, 2, 3].map((value) => <option key={value} value={value}>{PRIORITY_LABEL[value]}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" onClick={() => updateTask(task.key, { showNotes: !task.showNotes })} className="font-medium text-slate-500 hover:text-slate-900">
+                            {task.showNotes ? "Hide notes" : task.notes ? "Notes ✓" : "+ Notes"}
+                          </button>
+                        </div>
+
+                        {task.showNotes ? (
+                          <textarea
+                            value={task.notes}
+                            onChange={(event) => updateTask(task.key, { notes: event.target.value })}
+                            placeholder="Details, links, what done looks like…"
+                            className="mx-1.5 mt-2 block min-h-16 w-[calc(100%-0.75rem)] rounded-lg border border-slate-200 px-2 py-1.5 text-sm text-slate-800 outline-none focus:border-slate-400"
                           />
-                          Block time: <span className="font-medium text-slate-900">{formatBlock(task.block)}</span>
-                        </label>
-                      ) : (
-                        <p className="mt-2 pl-5 text-xs text-slate-500">No free slot found before the due date. You can schedule it later.</p>
-                      )}
-                      {task.subtasks.length ? (
-                        <ul className="mt-2 space-y-1 border-l border-slate-200 pl-4 ml-5">
+                        ) : null}
+
+                        <div className="mt-2 px-1.5">
+                          {task.includeBlock ? (
+                            <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-cyan-50 px-2 py-1.5 text-xs text-cyan-950">
+                              <span className="font-medium">Time block</span>
+                              <input type="date" value={task.blockDate} onChange={(event) => updateTask(task.key, { blockDate: event.target.value })} aria-label="Block date" className={smallInput} />
+                              <input type="time" value={task.blockStart} step={900} onChange={(event) => setBlockStart(task, event.target.value)} aria-label="Block start" className={smallInput} />
+                              <span>to</span>
+                              <input type="time" value={task.blockEnd} step={900} onChange={(event) => updateTask(task.key, { blockEnd: event.target.value })} aria-label="Block end" className={smallInput} />
+                              {!problem && task.blockStart && task.blockEnd ? <span className="text-cyan-800">({formatMinutes(toMinutes(task.blockEnd) - toMinutes(task.blockStart))})</span> : null}
+                              <button type="button" onClick={() => updateTask(task.key, { includeBlock: false })} className="ml-auto rounded-full px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-100">Don’t book</button>
+                            </div>
+                          ) : (
+                            <button type="button" onClick={() => addBlock(task)} className="text-xs font-medium text-cyan-800 hover:text-cyan-950">
+                              + Book time on the calendar
+                            </button>
+                          )}
+                          {problem ? <p className="mt-1 text-xs text-rose-700">{problem}</p> : null}
+                        </div>
+
+                        <ul className="ml-1.5 mt-2 space-y-1 border-l border-slate-200 pl-3">
                           {task.subtasks.map((sub) => (
-                            <li key={sub.key} className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={sub.include}
-                                disabled={!task.include}
-                                onChange={(event) => updateSubtask(task.key, sub.key, { include: event.target.checked })}
-                                aria-label={`Include ${sub.title}`}
-                                className="h-3.5 w-3.5 accent-slate-900"
-                              />
+                            <li key={sub.key} className="group flex items-center gap-1">
+                              <span className="text-slate-300">•</span>
                               <input
                                 value={sub.title}
                                 onChange={(event) => updateSubtask(task.key, sub.key, { title: event.target.value })}
+                                placeholder="Step"
+                                autoFocus={!sub.title && sub.key.includes("-new-")}
                                 className="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-slate-800 outline-none hover:border-slate-200 focus:border-slate-400"
                               />
+                              <button type="button" onClick={() => removeSubtask(task.key, sub.key)} aria-label={`Remove step ${sub.title}`} className="rounded-full px-1.5 text-xs text-slate-300 hover:bg-rose-50 hover:text-rose-700 group-hover:text-slate-400">✕</button>
                             </li>
                           ))}
+                          {task.subtasks.length < 6 ? (
+                            <li>
+                              <button type="button" onClick={() => addSubtask(task.key)} className="px-1 text-xs font-medium text-slate-500 hover:text-slate-900">+ Add a step</button>
+                            </li>
+                          ) : null}
                         </ul>
-                      ) : null}
+                      </div>
                     </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ol>
+            {draft.length < 10 ? (
+              <button type="button" onClick={addTask} className="mt-3 w-full rounded-2xl border border-dashed border-slate-300 bg-white/60 px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-white">
+                + Add a task
+              </button>
+            ) : null}
 
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void apply()}
-                disabled={!keptTasks.length || applying}
-                className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
-              >
-                {applying
-                  ? "Adding…"
-                  : `Add ${keptTasks.length} task${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""}`}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setPlan(null); setDraft([]); }}
-                className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
-              >
-                Discard
-              </button>
+            <div className="mt-4 rounded-2xl border border-violet-200 bg-white p-3">
+              <p className="text-sm font-medium text-slate-900">Want Mate-E to change something?</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  value={revision}
+                  onChange={(event) => setRevision(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && revision.trim()) void generate(revision.trim());
+                  }}
+                  placeholder="e.g. fewer tasks, add a review step, nothing on weekends"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-violet-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => void generate(revision.trim())}
+                  disabled={!revision.trim() || generating}
+                  className="rounded-full bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-50"
+                >
+                  {generating ? "Revising…" : "Revise plan"}
+                </button>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">Mate-E rebuilds the plan from your edits plus this request.</p>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3">
+              {projectPicker}
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void apply()}
+                  disabled={!canApply || applying}
+                  className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
+                >
+                  {applying
+                    ? "Adding…"
+                    : `Add ${keptTasks.length} task${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""} to ${targetName}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPlan(null); setDraft([]); }}
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+                >
+                  Discard
+                </button>
+                {creatingProject && !newProjectTitle.trim() ? <p className="text-xs text-rose-700">Name the new project first.</p> : null}
+                {problems.length ? <p className="text-xs text-rose-700">Fix the time block marked above first.</p> : null}
+              </div>
             </div>
           </div>
         ) : null}
@@ -367,3 +643,5 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     </div>
   );
 }
+
+const smallInput = "rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-800 outline-none focus:border-slate-400";
