@@ -561,6 +561,97 @@ const tools: Record<string, ToolSpec> = {
     },
   },
 
+  wait_on: {
+    kind: "write",
+    definition: {
+      name: "wait_on",
+      description: "Track that the user is waiting on someone for a task (sent a proposal, asked a question). Puts the task in Waiting; Mate-E brings it back with a drafted nudge after the wait. Mate-E never sends messages itself.",
+      parameters: {
+        type: "object",
+        properties: {
+          task_id: { type: "string", description: "The task they did, e.g. 'Send proposal'. Create it first if it does not exist." },
+          contact_name: { type: "string" },
+          contact_email: { type: "string" },
+          channel: { type: "string", enum: ["email", "phone", "message", "other"] },
+          wait_days: { type: "integer", description: "Days to wait before following up (default 3)." },
+        },
+        required: ["task_id", "contact_name"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { createFollowUp, FollowUpError } = await import("@/lib/followUps");
+      const task = await ownedTask(ctx, requiredId(args, "task_id"));
+      try {
+        const { followUp, before } = await createFollowUp(ctx.userId, {
+          taskId: task.id,
+          contactName: args.contact_name,
+          contactEmail: args.contact_email,
+          channel: args.channel,
+          waitDays: args.wait_days ?? 3,
+          via: "assistant",
+        });
+        return {
+          kind: "applied",
+          result: { follow_up_id: followUp.id, check_back: formatLocal(followUp.waitUntil, ctx.timeZone).slice(0, 10) },
+          summary: `Waiting on ${followUp.contactName} for "${task.title}" until ${formatLocal(followUp.waitUntil, ctx.timeZone).slice(0, 10)}`,
+          before: { taskId: task.id, ...before },
+          after: { followUpId: followUp.id },
+        };
+      } catch (error) {
+        if (error instanceof FollowUpError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, before, after) {
+      const record = (before ?? {}) as { taskId?: string; taskStatus?: string; existingId?: string | null };
+      const followUpId = (after as { followUpId?: string } | null)?.followUpId;
+      if (followUpId && !record.existingId) await prisma.followUp.updateMany({ where: { id: followUpId, userId: ctx.userId }, data: { deletedAt: new Date() } });
+      if (record.taskId && record.taskStatus) await prisma.planTask.updateMany({ where: { id: record.taskId, userId: ctx.userId }, data: { status: record.taskStatus } });
+    },
+  },
+
+  resolve_follow_up: {
+    kind: "write",
+    definition: {
+      name: "resolve_follow_up",
+      description: "Update a follow-up from the Waiting on list: replied (they answered; closes it and the task), nudge (the user nudged them; wait more days), or drop (stop waiting).",
+      parameters: {
+        type: "object",
+        properties: {
+          follow_up_id: { type: "string" },
+          outcome: { type: "string", enum: ["replied", "nudge", "drop"] },
+          wait_days: { type: "integer", description: "For nudge: days to wait again (default 3)." },
+        },
+        required: ["follow_up_id", "outcome"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { resolveFollowUp, FollowUpError } = await import("@/lib/followUps");
+      const outcome = ["replied", "nudge", "drop"].includes(String(args.outcome)) ? (String(args.outcome) as "replied" | "nudge" | "drop") : null;
+      if (!outcome) throw new ToolInputError("outcome must be replied, nudge or drop.");
+      try {
+        const { followUp, before } = await resolveFollowUp(ctx.userId, requiredId(args, "follow_up_id"), outcome, Number(args.wait_days) || 3);
+        const summary = outcome === "replied"
+          ? `${followUp.contactName} replied about "${followUp.task.title}"`
+          : outcome === "nudge"
+            ? `Nudged ${followUp.contactName}; checking back ${formatLocal(followUp.waitUntil, ctx.timeZone).slice(0, 10)}`
+            : `Stopped waiting on ${followUp.contactName}`;
+        return { kind: "applied", result: { status: followUp.status }, summary, before: { followUpId: followUp.id, ...before }, after: null };
+      } catch (error) {
+        if (error instanceof FollowUpError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, before) {
+      const record = (before ?? {}) as { followUpId?: string };
+      if (!record.followUpId) return;
+      const { restoreFollowUp } = await import("@/lib/followUps");
+      await restoreFollowUp(ctx.userId, record.followUpId, record as Record<string, string>);
+    },
+  },
+
   schedule_instruction: {
     kind: "write",
     definition: {

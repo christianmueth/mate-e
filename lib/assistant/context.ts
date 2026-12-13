@@ -35,7 +35,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
       where: { userId, deletedAt: null, status: { in: ["WAITING", "DUE"] }, task: { projectId } },
       orderBy: { waitUntil: "asc" },
       take: 5,
-      select: { contactName: true, waitUntil: true, task: { select: { title: true } } },
+      select: { id: true, contactName: true, waitUntil: true, status: true, task: { select: { id: true, title: true } } },
     }),
   ]);
 
@@ -71,7 +71,10 @@ export async function buildAssistantContext(userId: string, projectId: string, t
 
   if (followUps.length) {
     lines.push("", "Waiting on:");
-    for (const followUp of followUps) lines.push(`- ${followUp.contactName} re "${followUp.task.title}" (check back ${local(followUp.waitUntil).slice(0, 10)})`);
+    for (const followUp of followUps) {
+      const due = followUp.waitUntil <= now;
+      lines.push(`- [${followUp.id}] ${followUp.contactName} re "${followUp.task.title}" [task ${followUp.task.id}] (${due ? "follow-up DUE since" : "check back"} ${local(followUp.waitUntil).slice(0, 10)})`);
+    }
   }
 
   if (memories.length) {

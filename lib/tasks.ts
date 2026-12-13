@@ -221,6 +221,8 @@ export async function completeTask(userId: string, taskId: string, extra: Prisma
         });
       }
     }
+    // Finishing a task some other way ends any wait on it.
+    await tx.followUp.updateMany({ where: { taskId, status: { in: ["WAITING", "DUE"] } }, data: { status: "CLOSED" } });
     return { task, next };
   });
 
