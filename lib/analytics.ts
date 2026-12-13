@@ -15,6 +15,7 @@ export const ANALYTICS_EVENTS = [
   // AI usage and acceptance
   "ai_request",
   "ai_output_accepted",
+  "assistant_action_undone",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

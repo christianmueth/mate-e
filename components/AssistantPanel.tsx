@@ -1,0 +1,273 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import MarkdownText from "@/components/MarkdownText";
+import { trackClientEvent } from "@/lib/clientAnalytics";
+import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import type { TutorChatEntitlement } from "@/lib/subscriptionAccess";
+
+type ActionCard = {
+  id: string;
+  tool: string;
+  status: "PROPOSED" | "APPLIED" | "REJECTED" | "UNDONE";
+  summary: string;
+};
+
+type Turn = {
+  id: string;
+  message: string;
+  reply: string;
+  actions: ActionCard[];
+  createdAt: string;
+  pending?: boolean;
+};
+
+type QuickAction = { label: string; prompt: string };
+
+/**
+ * The central assistant on the Do page: one conversation per project. Every change the
+ * assistant makes appears as a card with Undo; deletes appear as proposals to approve.
+ */
+export default function AssistantPanel({ quickActions }: { quickActions: QuickAction[] }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const starterPrompt = searchParams.get("starterPrompt")?.trim() || "";
+  const handledStarterRef = useRef<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [entitlement, setEntitlement] = useState<TutorChatEntitlement | null>(null);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const timeZone = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch {
+      return "UTC";
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    fetch("/api/assistant", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((data: { ok?: boolean; turns?: Turn[]; entitlement?: TutorChatEntitlement; error?: string }) => {
+        if (cancelled) return;
+        if (!data.ok) throw new Error(data.error || "Couldn't load the conversation.");
+        setTurns(data.turns || []);
+        setEntitlement(data.entitlement || null);
+      })
+      .catch((error) => !cancelled && toast.error(error instanceof Error ? error.message : "Couldn't load the conversation."))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [turns.length]);
+
+  const send = useCallback(async (text: string) => {
+    const message = text.trim();
+    if (!message || sending) return;
+    const pendingId = `pending-${Date.now()}`;
+    setTurns((current) => [...current, { id: pendingId, message, reply: "", actions: [], createdAt: new Date().toISOString(), pending: true }]);
+    setDraft("");
+    setSending(true);
+    try {
+      const response = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, timeZone }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; turn?: Turn; error?: string; entitlement?: TutorChatEntitlement } | null;
+      if (data?.entitlement) setEntitlement(data.entitlement);
+      if (!response.ok || !data?.ok || !data.turn) throw new Error(data?.error || "Mate-E couldn't finish that.");
+      setTurns((current) => current.map((turn) => (turn.id === pendingId ? data.turn! : turn)));
+      if (data.turn.actions.some((action) => action.status === "APPLIED")) notifyChanged(router);
+    } catch (error) {
+      setTurns((current) => current.filter((turn) => turn.id !== pendingId));
+      setDraft(message);
+      toast.error(error instanceof Error ? error.message : "Mate-E couldn't finish that.");
+    } finally {
+      setSending(false);
+    }
+  }, [router, sending, timeZone]);
+
+  useEffect(() => {
+    if (!starterPrompt || loading || entitlement?.locked || handledStarterRef.current === starterPrompt) return;
+    handledStarterRef.current = starterPrompt;
+    void send(starterPrompt);
+  }, [entitlement?.locked, loading, send, starterPrompt]);
+
+  async function changeAction(action: ActionCard, op: "approve" | "reject" | "undo") {
+    setBusyActionId(action.id);
+    try {
+      const response = await fetch(`/api/assistant/actions/${action.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; action?: ActionCard; error?: string } | null;
+      if (!response.ok || !data?.ok || !data.action) throw new Error(data?.error || "Couldn't change that.");
+      const updated = data.action;
+      setTurns((current) => current.map((turn) => ({ ...turn, actions: turn.actions.map((item) => (item.id === updated.id ? updated : item)) })));
+      if (op !== "reject") notifyChanged(router);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't change that.");
+    } finally {
+      setBusyActionId(null);
+    }
+  }
+
+  const locked = Boolean(entitlement?.locked);
+
+  return (
+    <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
+      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Ask Mate-E to plan, schedule or change anything</h2>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+        It can add, move and finish tasks, put time on your calendar and remember decisions. Every change shows below with Undo.
+      </p>
+
+      {entitlement ? (
+        <div className={locked
+          ? "mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+          : "mt-4 text-xs text-slate-500"
+        }>
+          <span>{entitlement.message}</span>
+          {locked && !entitlement.premiumActive ? (
+            <Link
+              href="/app/billing"
+              onClick={() => trackClientEvent("upgrade_clicked", { source: "assistant_limit" })}
+              className="ml-3 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50"
+            >
+              Upgrade to Premium
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
+        {loading ? (
+          <p className="text-sm text-slate-500">Loading conversation…</p>
+        ) : turns.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            Try “Plan the next two weeks”, “Move everything due Friday to next week and remind me Monday”, or one of the quick actions below.
+          </p>
+        ) : (
+          turns.map((turn) => (
+            <div key={turn.id} className="space-y-2">
+              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2 text-sm text-white">{turn.message}</div>
+              {turn.pending ? (
+                <p className="text-sm text-slate-500">Working on it…</p>
+              ) : (
+                <div className="max-w-[92%] space-y-2">
+                  {turn.actions.length ? (
+                    <ul className="space-y-1.5">
+                      {turn.actions.map((action) => (
+                        <ActionCardRow key={action.id} action={action} busy={busyActionId === action.id} onChange={(op) => void changeAction(action, op)} />
+                      ))}
+                    </ul>
+                  ) : null}
+                  {turn.reply ? <MarkdownText text={turn.reply} className="space-y-2 text-sm leading-6 text-slate-800" /> : null}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {quickActions.map((action) => (
+          <button
+            key={action.label}
+            type="button"
+            onClick={() => void send(action.prompt)}
+            disabled={sending || locked}
+            className="rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {action.label}
+          </button>
+        ))}
+      </div>
+
+      <form
+        className="mt-3 flex items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send(draft);
+        }}
+      >
+        <textarea
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void send(draft);
+            }
+          }}
+          rows={2}
+          disabled={locked}
+          placeholder="Tell Mate-E what to do…"
+          aria-label="Message Mate-E"
+          className="min-h-[3rem] flex-1 resize-y rounded-2xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-slate-900"
+        />
+        <button
+          type="submit"
+          disabled={sending || locked || !draft.trim()}
+          className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-300"
+        >
+          {sending ? "Working…" : "Send"}
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function notifyChanged(router: ReturnType<typeof useRouter>) {
+  window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+  router.refresh();
+}
+
+function ActionCardRow({ action, busy, onChange }: { action: ActionCard; busy: boolean; onChange: (op: "approve" | "reject" | "undo") => void }) {
+  const tone = action.status === "PROPOSED"
+    ? "border-amber-200 bg-amber-50"
+    : action.status === "APPLIED"
+      ? "border-cyan-200 bg-white"
+      : "border-slate-200 bg-slate-100";
+  return (
+    <li className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm ${tone}`}>
+      <span className={action.status === "UNDONE" || action.status === "REJECTED" ? "text-slate-500 line-through" : "text-slate-900"}>
+        {action.status === "PROPOSED" ? "Needs your OK: " : ""}
+        {action.summary}
+      </span>
+      <span className="flex shrink-0 gap-1.5">
+        {action.status === "APPLIED" ? (
+          <button type="button" disabled={busy} onClick={() => onChange("undo")} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+            Undo
+          </button>
+        ) : action.status === "PROPOSED" ? (
+          <>
+            <button type="button" disabled={busy} onClick={() => onChange("approve")} className="rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-white disabled:opacity-50">
+              Approve
+            </button>
+            <button type="button" disabled={busy} onClick={() => onChange("reject")} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+              Dismiss
+            </button>
+          </>
+        ) : (
+          <span className="text-xs text-slate-500">{action.status === "UNDONE" ? "Undone" : "Dismissed"}</span>
+        )}
+      </span>
+    </li>
+  );
+}
