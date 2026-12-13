@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { callLLMResult } from "@/lib/aiClient";
+import type { AiRunContext } from "@/lib/aiRuns";
 
 export type ChatV1Role = "system" | "user" | "assistant";
 
@@ -29,6 +30,8 @@ export type ChatV1Request = {
   structured_output?: ChatV1StructuredOutput;
   allowUnauthenticated?: boolean;
   disableOpenAICompat?: boolean;
+  /** Labels the AiRun row for this call (feature, project, trigger). */
+  run?: AiRunContext;
 };
 
 export type ChatV1Response = {
@@ -186,6 +189,7 @@ export async function chatV1(req: ChatV1Request): Promise<ChatV1Response> {
             }
           : undefined,
       disableOpenAICompat: req.disableOpenAICompat,
+      run: req.run ?? { feature: "chat_api" },
     }
   );
 
@@ -209,5 +213,6 @@ export async function chatV1(req: ChatV1Request): Promise<ChatV1Response> {
     provider: "openai",
     output_text: outputText,
     ...(outputJson !== undefined ? { output_json: outputJson } : {}),
+    usage: { input_tokens: result.usage?.inputTokens, output_tokens: result.usage?.outputTokens },
   };
 }

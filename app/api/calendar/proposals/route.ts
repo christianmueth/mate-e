@@ -23,14 +23,14 @@ export async function POST(request: Request) {
     if (!title || !deadline || Number.isNaN(deadline.getTime()) || deadline <= new Date() || !Number.isInteger(hours) || hours < 1 || hours > 80) {
       return NextResponse.json({ ok: false, error: "Provide a title, a future deadline, and 1–80 hours." }, { status: 400 });
     }
-    if (taskId && !await prisma.planTask.findFirst({ where: { id: taskId, userId: user.id, projectId: project.id }, select: { id: true } })) {
+    if (taskId && !await prisma.planTask.findFirst({ where: { id: taskId, userId: user.id, projectId: project.id, deletedAt: null }, select: { id: true } })) {
       return NextResponse.json({ ok: false, error: "Choose a task from your active workspace project." }, { status: 400 });
     }
 
     const [availabilityRecord, events] = await Promise.all([
       prisma.calendarAvailability.findUnique({ where: { userId: user.id } }),
       prisma.calendarEvent.findMany({
-        where: { userId: user.id, startsAt: { lte: deadline } },
+        where: { userId: user.id, startsAt: { lte: deadline }, deletedAt: null },
         select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
       }),
     ]);

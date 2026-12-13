@@ -82,6 +82,7 @@ export async function POST(req: Request) {
     if (user) after(() => track(user.id, "ai_request", { properties: { feature: "whiteboard_assist" } }));
 
     const response = await chatV1({
+      run: { feature: "whiteboard_assist" },
       allowUnauthenticated: true,
       temperature: 0.3,
       max_output_tokens: 700,

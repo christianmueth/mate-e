@@ -29,12 +29,12 @@ export async function GET() {
     const project = await getActiveWorkspaceProject(user.id);
     const [events, tasks] = await Promise.all([
       prisma.calendarEvent.findMany({
-        where: { userId: user.id, projectId: project.id },
+        where: { userId: user.id, projectId: project.id, deletedAt: null },
         orderBy: { startsAt: "asc" },
         select: eventSelect,
       }),
       prisma.planTask.findMany({
-        where: { userId: user.id, projectId: project.id },
+        where: { userId: user.id, projectId: project.id, deletedAt: null },
         orderBy: [{ dueAt: "asc" }, { createdAt: "desc" }],
         select: { id: true, title: true, description: true, status: true, dueAt: true },
       }),
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
     const project = await getActiveWorkspaceProject(user.id);
     if (input.data.taskId) {
-      const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user.id, projectId: project.id }, select: { id: true } });
+      const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user.id, projectId: project.id, deletedAt: null }, select: { id: true } });
       if (!task) return NextResponse.json({ ok: false, error: "Choose a task from your active workspace project." }, { status: 400 });
     }
 

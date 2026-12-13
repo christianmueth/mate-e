@@ -62,7 +62,7 @@ Instructions:
       { role: "user" as const, content: userPrompt }
     ];
     
-    const result = await callLLMResult(messages, 4000);
+    const result = await callLLMResult(messages, 4000, 0.7, { run: { feature: "study_notes" } });
     if (!result.ok) {
       if (result.reason === "TIMEOUT" && String(result.lastStatus || "").toUpperCase() === "IN_QUEUE") {
         const err: any = new Error("AI generation is queued and did not start yet. Try again in a minute.");

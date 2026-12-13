@@ -1325,6 +1325,7 @@ async function generateCardsWithOpenAI(
     );
 
     const qaResult = await callLLMResult(qaMessages, qaMaxTokens, 0, {
+      run: { feature: "flashcards" },
       topP: 1,
       stop: ["</final>"],
       disableOpenAICompat: true,
@@ -1507,6 +1508,7 @@ async function generateCardsWithOpenAI(
       const maxTokens = Math.min(OPENAI_MAX_OUTPUT_TOKENS, TOKENS_PER_CARD * m + TOKENS_OVERHEAD);
 
       const result = await callLLMResult(batchMessages as any, maxTokens, 0, {
+      run: { feature: "flashcards" },
         topP: 1,
         guidedJson: makeGuidedJson(m),
         // NOTE: do NOT disable OpenAI-compat here.
@@ -1587,6 +1589,7 @@ async function generateCardsWithOpenAI(
             ];
 
             const repaired = await callLLMResult(repairMessages, Math.min(OPENAI_MAX_OUTPUT_TOKENS, 900), 0, {
+      run: { feature: "flashcards" },
               topP: 1,
               guidedJson: undefined,
               disableOpenAICompat: true,
@@ -1720,6 +1723,7 @@ async function generateCardsWithOpenAI(
   );
 
   const result = await callLLMResult(messages, nonGuidedMaxTokens, 0, {
+      run: { feature: "flashcards" },
     topP: 1,
     guidedJson: undefined,
     disableOpenAICompat: true,
@@ -1779,6 +1783,7 @@ async function generateCardsWithOpenAI(
     ];
 
     const repaired = await callLLMResult(repairMessages, OPENAI_MAX_OUTPUT_TOKENS, 0, {
+      run: { feature: "flashcards" },
       topP: 1,
       guidedJson: undefined,
       disableOpenAICompat: true,
@@ -1805,6 +1810,7 @@ async function generateCardsWithOpenAI(
     ];
 
     const qaResult = await callLLMResult(qaMessages, OPENAI_MAX_OUTPUT_TOKENS, 0, {
+      run: { feature: "flashcards" },
       topP: 1,
       stop: ["</final>"],
       disableOpenAICompat: true,

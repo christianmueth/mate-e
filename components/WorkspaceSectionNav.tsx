@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ProjectSwitcher from "@/components/ProjectSwitcher";
 
 const items = [
   {
@@ -32,7 +33,7 @@ export default function WorkspaceSectionNav({
     <section className="rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Current project</p>
       <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-950">{projectName}</h1>
+        <h1><ProjectSwitcher projectName={projectName} /></h1>
         <div className="flex flex-wrap gap-2">
           {items.map((item) => {
             const active = item.matches.includes(currentPath);
