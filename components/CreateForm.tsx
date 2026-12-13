@@ -255,7 +255,8 @@ export default function CreateForm({
           // Store briefing content in sessionStorage and redirect to a viewer page
           sessionStorage.setItem("latestStudyNotes", JSON.stringify(data));
           toast.success("Your project briefing is ready.");
-          window.location.href = "/app/study-notes/view";
+          // Saved captures get a permanent link, so they can be reopened from Past captures.
+          window.location.href = data.deckId ? `/app/study-notes/view?deckId=${encodeURIComponent(data.deckId)}` : "/app/study-notes/view";
         } else {
           throw new Error("We couldn't prepare the project briefing.");
         }

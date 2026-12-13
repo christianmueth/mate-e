@@ -332,6 +332,7 @@ export default function WorkspaceWhiteboard() {
   const [assistLoading, setAssistLoading] = useState<WhiteboardAssistIntent | null>(null);
   const [assistEntitlement, setAssistEntitlement] = useState<UsageEntitlement | null>(null);
   const [imagePromptLoading, setImagePromptLoading] = useState(false);
+  const [imagePrompt, setImagePrompt] = useState("");
   const [assistSuggestion, setAssistSuggestion] = useState<WhiteboardAssistSuggestion | null>(null);
   const [showOverlayGuide, setShowOverlayGuide] = useState(true);
   const [draftShape, setDraftShape] = useState<DraftShape | null>(null);
@@ -796,6 +797,7 @@ export default function WorkspaceWhiteboard() {
 
     processedCommandRef.current = commandKey;
     setShowCopilot(true);
+    setShowControlsPanel(false);
     if (commandGoal.trim()) {
       setWorkspaceGoal(commandGoal.trim());
     }
@@ -1060,12 +1062,6 @@ export default function WorkspaceWhiteboard() {
     { mode: "arrow" as ToolMode, short: "Arr", label: "Arrow" },
     { mode: "note" as ToolMode, short: "Note", label: "Sticky note" },
   ];
-  const activeTool = toolRail.find((item) => item.mode === toolMode) ?? toolRail[0];
-  const selectionSummary = useMemo(() => {
-    const totalSelected = selectedStrokeIds.length + selectedShapeIds.length + selectedNoteIds.length + selectedImageIds.length;
-    if (!totalSelected) return "Nothing selected";
-    return `${selectedStrokeIds.length} stroke${selectedStrokeIds.length === 1 ? "" : "s"}, ${selectedShapeIds.length} shape${selectedShapeIds.length === 1 ? "" : "s"}, ${selectedNoteIds.length} note${selectedNoteIds.length === 1 ? "" : "s"}, ${selectedImageIds.length} image${selectedImageIds.length === 1 ? "" : "s"}`;
-  }, [selectedImageIds.length, selectedNoteIds.length, selectedShapeIds.length, selectedStrokeIds.length]);
 
   const boardTransform = useMemo(
     () => `translate(${viewportOffset.x}px, ${viewportOffset.y}px) scale(${viewportScale})`,
@@ -2005,311 +2001,132 @@ export default function WorkspaceWhiteboard() {
     }
   }
 
-  return (
-    <div className="space-y-4">
-      <section className="rounded-[2rem] border border-slate-200 bg-white/85 p-4 shadow-sm backdrop-blur">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Board</p>
-            <input
-              value={boardName}
-              onChange={(event) => setBoardName(event.target.value)}
-              placeholder={DEFAULT_BOARD_NAME}
-              className="mt-2 w-full max-w-xl border-0 bg-transparent p-0 text-2xl font-semibold tracking-tight text-slate-950 outline-none placeholder:text-slate-400"
-            />
-            <p className="mt-2 text-xs text-slate-500">{activeBoardId ? "Saved board" : "Unsaved board"} • {boardSummary}</p>
-          </div>
+  const panelButtonClass = (open: boolean) => open
+    ? "rounded-full border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+    : "rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
+  const sectionTitleClass = "text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500";
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={saveBoardToCloud} disabled={remoteSyncSaving} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60">
-              {remoteSyncSaving ? "Saving..." : "Save"}
-            </button>
-            <button type="button" onClick={shareBoard} className="rounded-full border border-slate-300 px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
-              Share
-            </button>
-            <button type="button" onClick={() => setShowControlsPanel((current) => !current)} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
-              {showControlsPanel ? "Hide tools" : "Tools"}
-            </button>
-            <button type="button" onClick={() => setShowCopilot((current) => !current)} className="rounded-full border border-cyan-300 bg-cyan-50 px-4 py-2 text-sm font-medium text-cyan-950 hover:bg-cyan-100">
-              {showCopilot ? "Hide assistant" : "Assistant"}
-            </button>
-            <button type="button" onClick={undoBoardState} disabled={!canUndo} className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50">
-              Undo
-            </button>
-            <button type="button" onClick={redoBoardState} disabled={!canRedo} className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50">
-              Redo
-            </button>
-            <details className="relative">
-              <summary className="list-none cursor-pointer rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
-                {exportingFormat ? `Exporting ${exportingFormat.toUpperCase()}...` : "Export"}
-              </summary>
-              <div className="absolute right-0 z-30 mt-2 w-[220px] rounded-3xl border border-slate-200 bg-white p-3 shadow-xl">
-                <p className="px-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Visual downloads</p>
-                <div className="mt-3 grid gap-2">
-                  {[
-                    ["png", "PNG image"],
-                    ["jpeg", "JPG image"],
-                    ["webp", "WebP image"],
-                    ["svg", "SVG vector"],
-                  ].map(([format, label]) => (
-                    <button
-                      key={format}
-                      type="button"
-                      onClick={() => void downloadBoard(format as ExportFormat)}
-                      disabled={exportingFormat !== null}
-                      className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-white disabled:opacity-60"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+  return (
+    <div className="space-y-3">
+      <section className="flex flex-col gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-4 py-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 flex-1">
+          <input
+            value={boardName}
+            onChange={(event) => setBoardName(event.target.value)}
+            placeholder={DEFAULT_BOARD_NAME}
+            aria-label="Board name"
+            className="w-full max-w-xl border-0 bg-transparent p-0 text-xl font-semibold tracking-tight text-slate-950 outline-none placeholder:text-slate-400"
+          />
+          <p className="mt-0.5 text-xs text-slate-500">{activeBoardId ? "Saved to your account" : "Not saved yet"}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={undoBoardState} disabled={!canUndo} title="Undo (Ctrl+Z)" className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-40">
+            Undo
+          </button>
+          <button type="button" onClick={redoBoardState} disabled={!canRedo} title="Redo" className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-40">
+            Redo
+          </button>
+          <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
+          <button
+            type="button"
+            aria-expanded={showControlsPanel}
+            onClick={() => { setShowControlsPanel((current) => !current); setShowCopilot(false); }}
+            className={panelButtonClass(showControlsPanel)}
+          >
+            Boards &amp; settings
+          </button>
+          <button
+            type="button"
+            aria-expanded={showCopilot}
+            onClick={() => { setShowCopilot((current) => !current); setShowControlsPanel(false); }}
+            className={panelButtonClass(showCopilot)}
+          >
+            Assistant
+          </button>
+          <details className="relative">
+            <summary className="list-none cursor-pointer rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+              {exportingFormat ? `Exporting ${exportingFormat.toUpperCase()}...` : "Share"}
+            </summary>
+            <div className="absolute right-0 z-30 mt-2 w-[220px] rounded-3xl border border-slate-200 bg-white p-3 shadow-xl">
+              <button type="button" onClick={shareBoard} className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-white">
+                Share link
+              </button>
+              <p className="mt-3 px-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Download</p>
+              <div className="mt-3 grid gap-2">
+                {[
+                  ["png", "PNG image"],
+                  ["jpeg", "JPG image"],
+                  ["webp", "WebP image"],
+                  ["svg", "SVG vector"],
+                ].map(([format, label]) => (
+                  <button
+                    key={format}
+                    type="button"
+                    onClick={() => void downloadBoard(format as ExportFormat)}
+                    disabled={exportingFormat !== null}
+                    className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-white disabled:opacity-60"
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-            </details>
-          </div>
+            </div>
+          </details>
+          <button type="button" onClick={saveBoardToCloud} disabled={remoteSyncSaving} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60">
+            {remoteSyncSaving ? "Saving..." : "Save"}
+          </button>
         </div>
       </section>
 
-      <section className="relative overflow-hidden rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-sky-50 shadow-sm">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,_rgba(56,189,248,0.14),_transparent_34%),radial-gradient(circle_at_bottom_right,_rgba(16,185,129,0.12),_transparent_28%)]" />
-
-        <div className="relative min-h-[80vh] p-4 md:p-6">
-          <div className={isCompactViewport
-            ? "absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-[1.5rem] border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur"
-            : "absolute left-4 top-6 z-20 flex flex-col gap-2 rounded-[1.5rem] border border-slate-200 bg-white/90 p-2 shadow-lg backdrop-blur md:left-6"
-          }>
+      <section className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">
+          <div role="toolbar" aria-label="Drawing tools" className="flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1">
             {toolRail.map((item) => (
               <button
                 key={item.mode}
                 type="button"
-                title={item.label}
+                aria-pressed={toolMode === item.mode}
                 onClick={() => setToolMode(item.mode)}
                 className={toolMode === item.mode
-                  ? "min-w-[60px] shrink-0 rounded-2xl bg-slate-950 px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-white"
-                  : "min-w-[60px] shrink-0 rounded-2xl bg-white px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-slate-700 hover:bg-slate-50"
+                  ? "rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+                  : "rounded-full px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                 }
               >
-                {item.short}
+                {item.label}
               </button>
             ))}
-            <div className={isCompactViewport ? "shrink-0 rounded-2xl border border-slate-200 bg-slate-50 p-2" : "mt-1 rounded-2xl border border-slate-200 bg-slate-50 p-2"}>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Ink</p>
-              <div className={isCompactViewport ? "mt-2 flex gap-2" : "mt-2 grid grid-cols-3 gap-2"}>
-                {COLOR_SWATCHES.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    title={`Use ${color}`}
-                    onClick={() => setPenColor(color)}
-                    className={penColor === color
-                      ? "h-7 w-7 rounded-full ring-2 ring-slate-950 ring-offset-2"
-                      : "h-7 w-7 rounded-full ring-1 ring-slate-200"
-                    }
-                    style={{ backgroundColor: color }}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
-
-          {showControlsPanel ? (
-            <aside className={isCompactViewport
-              ? "absolute inset-x-3 bottom-20 z-20 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white/97 shadow-xl backdrop-blur"
-              : "absolute left-4 top-28 z-20 w-full max-w-[320px] overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white/95 shadow-xl backdrop-blur md:left-[6.5rem] md:top-6"
-            }>
-              <div className={isCompactViewport ? "max-h-[60vh] overflow-y-auto p-4" : "max-h-[calc(100vh-13rem)] overflow-y-auto p-4"}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Tools</p>
-                    <p className="mt-1 text-sm text-slate-600">Board setup, saved boards, and assets.</p>
-                  </div>
-                  <button type="button" onClick={() => setShowControlsPanel(false)} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                    Hide
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-4">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Tooling</p>
-                      <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-[11px] font-medium text-cyan-900">Active: {activeTool.label}</span>
-                    </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      {toolRail.map((item) => (
-                        <button
-                          key={item.mode}
-                          type="button"
-                          onClick={() => setToolMode(item.mode)}
-                          className={toolMode === item.mode
-                            ? "rounded-2xl bg-slate-950 px-3 py-2 text-left text-sm font-medium text-white"
-                            : "rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-slate-50"
-                          }
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mt-3 text-xs text-slate-500">Selection: {selectionSummary}</p>
-                  </div>
-
-                  <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3" open>
-                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Boards</summary>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => loadBoardFromCloud()} disabled={remoteSyncLoading} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60">
-                        {remoteSyncLoading ? "Loading..." : "Load latest"}
-                      </button>
-                      <button type="button" onClick={createNewBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                        New
-                      </button>
-                      <button type="button" onClick={clearBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                        Clear
-                      </button>
-                    </div>
-                    <div className="mt-3 space-y-2">
-                      {remoteBoards.length ? remoteBoards.map((board) => (
-                        <div key={board.boardId} className={board.boardId === activeBoardId ? "rounded-2xl border border-cyan-300 bg-cyan-50 px-3 py-3" : "rounded-2xl border border-slate-200 bg-white px-3 py-3"}>
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              {renamingBoardId === board.boardId ? (
-                                <div className="space-y-2">
-                                  <input
-                                    value={renameDraft}
-                                    onChange={(event) => setRenameDraft(event.target.value)}
-                                    className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-slate-900"
-                                  />
-                                  <div className="flex flex-wrap gap-2">
-                                    <button type="button" onClick={() => void renameBoardInCloud(board.boardId, renameDraft)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                                      Save
-                                    </button>
-                                    <button type="button" onClick={() => { setRenamingBoardId(null); setRenameDraft(""); }} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <>
-                                  <p className="truncate text-sm font-medium text-slate-900">{board.boardName}</p>
-                                  <p className="mt-1 text-xs text-slate-500">Saved {formatSavedAt(board.savedAt)}</p>
-                                </>
-                              )}
-                            </div>
-                            <div className="flex gap-2">
-                              <button type="button" onClick={() => loadBoardFromCloud(board.boardId)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                                Open
-                              </button>
-                              <button type="button" onClick={() => { setRenamingBoardId(board.boardId); setRenameDraft(board.boardName); }} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                                Rename
-                              </button>
-                              <button type="button" onClick={() => deleteBoardFromCloud(board.boardId)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )) : <p className="text-sm text-slate-500">No saved boards yet.</p>}
-                    </div>
-                  </details>
-
-                  <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3" open>
-                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Canvas Setup</summary>
-                    <div className="mt-3 space-y-4">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Board presets</p>
-                        <div className="mt-2 grid gap-2">
-                          {BOARD_PRESETS.map((preset) => (
-                            <button key={preset.id} type="button" onClick={() => applyBoardPreset(preset.id)} className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-slate-50">
-                              <span className="block">{preset.label}</span>
-                              <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">{preset.description}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Viewport</p>
-                        <div className="mt-2 flex items-center gap-2">
-                          <button type="button" onClick={() => nudgeZoom(-0.1)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-900 hover:bg-slate-50">-</button>
-                          <input type="range" min={0.6} max={2.5} step={0.05} value={viewportScale} onChange={(event) => setViewportScale(Number(event.target.value))} className="w-full" />
-                          <button type="button" onClick={() => nudgeZoom(0.1)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-900 hover:bg-slate-50">+</button>
-                        </div>
-                        <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-600">
-                          <span>{Math.round(viewportScale * 100)}%</span>
-                          <button type="button" onClick={resetViewport} className="rounded-full border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50">Reset</button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Draw style</p>
-                        <div className="mt-2 grid gap-3 sm:grid-cols-3">
-                          <label className="block text-xs font-medium text-slate-700">
-                            Pen color
-                            <input type="color" value={penColor} onChange={(event) => setPenColor(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white p-1" />
-                          </label>
-                          <label className="block text-xs font-medium text-slate-700">
-                            Note color
-                            <input type="color" value={noteColor} onChange={(event) => setNoteColor(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white p-1" />
-                          </label>
-                          <label className="block text-xs font-medium text-slate-700">
-                            Pen width
-                            <input type="range" min={1} max={12} value={penWidth} onChange={(event) => setPenWidth(Number(event.target.value))} className="mt-3 w-full" />
-                            <span className="mt-1 block text-xs text-slate-500">{penWidth}px</span>
-                          </label>
-                        </div>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {NOTE_COLOR_SWATCHES.map((color) => (
-                            <button
-                              key={color}
-                              type="button"
-                              title={`Use note color ${color}`}
-                              onClick={() => setNoteColor(color)}
-                              className={noteColor === color
-                                ? "h-7 w-7 rounded-full ring-2 ring-slate-950 ring-offset-2"
-                                : "h-7 w-7 rounded-full ring-1 ring-slate-200"
-                              }
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Assets</p>
-                        <label className="mt-2 block text-xs font-medium text-slate-700">
-                          Source overlay
-                          <input type="file" accept="image/*,.pdf" onChange={handleSourceAttachment} className="mt-2 block w-full text-xs text-slate-600" />
-                        </label>
-                        <label className="mt-3 block text-xs font-medium text-slate-700">
-                          Add image to board
-                          <input type="file" accept="image/*" onChange={handleBoardImageAttachment} className="mt-2 block w-full text-xs text-slate-600" />
-                          <span className="mt-2 block text-[11px] text-slate-500">Paste copied images with Ctrl+V or use the assistant image action.</span>
-                        </label>
-                        {sourceAttachmentName ? (
-                          <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-600">
-                            {sourceAttachmentName}
-                            {sourceOverlayKind === "pdf" ? ` • page ${pdfCurrentPage} of ${pdfPageCount}` : ""}
-                          </div>
-                        ) : null}
-                        {sourceOverlayKind === "pdf" ? (
-                          <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-600">
-                            <div className="flex items-center justify-between gap-2">
-                              <button type="button" onClick={() => void goToPdfPage(pdfCurrentPage - 1)} disabled={pdfLoading || pdfCurrentPage <= 1} className="rounded-full border border-slate-300 px-3 py-1 font-medium text-slate-700 disabled:opacity-50">
-                                Prev
-                              </button>
-                              <span>{pdfLoading ? "Rendering..." : `Page ${pdfCurrentPage} / ${pdfPageCount}`}</span>
-                              <button type="button" onClick={() => void goToPdfPage(pdfCurrentPage + 1)} disabled={pdfLoading || pdfCurrentPage >= pdfPageCount} className="rounded-full border border-slate-300 px-3 py-1 font-medium text-slate-700 disabled:opacity-50">
-                                Next
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                  </details>
-                </div>
-              </div>
-            </aside>
+          <div className="flex shrink-0 items-center gap-1.5 px-1" aria-label="Ink color">
+            {COLOR_SWATCHES.map((color) => (
+              <button
+                key={color}
+                type="button"
+                title={`Ink ${color}`}
+                aria-pressed={penColor === color}
+                onClick={() => setPenColor(color)}
+                className={penColor === color
+                  ? "h-6 w-6 rounded-full ring-2 ring-slate-950 ring-offset-2"
+                  : "h-6 w-6 rounded-full ring-1 ring-slate-300"
+                }
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+          {selectedCount ? (
+            <button type="button" onClick={removeSelectedItems} className="shrink-0 rounded-full border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50">
+              Delete selected ({selectedCount})
+            </button>
           ) : null}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1">
+            <button type="button" onClick={() => nudgeZoom(-0.1)} aria-label="Zoom out" className="rounded-full px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100">−</button>
+            <button type="button" onClick={resetViewport} title="Reset zoom" className="min-w-[3.5rem] rounded-full px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">{Math.round(viewportScale * 100)}%</button>
+            <button type="button" onClick={() => nudgeZoom(0.1)} aria-label="Zoom in" className="rounded-full px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100">+</button>
+          </div>
+        </div>
 
-          <div ref={boardViewportRef} className={isCompactViewport ? "relative min-h-[72vh] overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-inner" : "relative min-h-[78vh] overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-inner"}>
+        <div className="flex flex-col lg:flex-row">
+          <div ref={boardViewportRef} className={isCompactViewport ? "relative h-[62vh] min-h-[420px] flex-1 overflow-hidden bg-white" : "relative h-[72vh] min-h-[480px] flex-1 overflow-hidden bg-white"}>
             <div className="absolute left-0 top-0" style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, transform: boardTransform, transformOrigin: "top left" }}>
               {sourceAttachmentUrl && (sourceOverlayKind === "image" || sourceOverlayKind === "pdf") ? (
                 <img src={sourceAttachmentUrl} alt="workspace source overlay" className="pointer-events-none absolute inset-0 h-full w-full object-contain opacity-25" />
@@ -2490,174 +2307,333 @@ export default function WorkspaceWhiteboard() {
               })}
             </div>
 
-            {showCopilot ? (
-              <div className={isCompactViewport
-                ? "absolute inset-x-3 bottom-20 z-20 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white/97 shadow-xl backdrop-blur"
-                : "absolute bottom-4 right-4 top-20 z-20 w-full max-w-[320px] overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white/95 shadow-xl backdrop-blur md:bottom-6 md:right-6"
-              }>
-                <div className="flex h-full flex-col">
+          </div>
+
+          {showControlsPanel ? (
+            <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
+              <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="px-4 pt-4">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-700">Assistant</p>
-                  </div>
-                  <button type="button" onClick={() => setShowCopilot(false)} className="mr-4 mt-4 rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                    Hide
+                  <p className="text-sm font-semibold text-slate-950">Boards &amp; settings</p>
+                  <button type="button" onClick={() => setShowControlsPanel(false)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                    Close
                   </button>
                 </div>
 
-                <div className={isCompactViewport ? "max-h-[60vh] flex-1 space-y-4 overflow-y-auto px-4 pb-4" : "flex-1 space-y-4 overflow-y-auto px-4 pb-4"}>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mt-3 space-y-2">
-                      {copilotObservations.map((observation) => (
-                        <div key={observation} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm leading-6 text-slate-700">
-                          {observation}
-                        </div>
-                      ))}
-                    </div>
+                <details className="rounded-2xl border border-slate-200 bg-white p-3" open>
+                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Saved boards</summary>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => loadBoardFromCloud()} disabled={remoteSyncLoading} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60">
+                      {remoteSyncLoading ? "Loading..." : "Load latest"}
+                    </button>
+                    <button type="button" onClick={createNewBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                      New
+                    </button>
+                    <button type="button" onClick={clearBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                      Clear
+                    </button>
                   </div>
-
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mt-3 space-y-2">
-                      {workspaceMemory.length ? workspaceMemory.map((item) => (
-                        <div key={item} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm leading-6 text-slate-700">
-                          {item}
-                        </div>
-                      )) : null}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {[
-                        ["clean-sketch", "Clean layout"],
-                        ["flowchart", inferredTaskCount >= 2 ? "Build timeline" : "Convert to flowchart"],
-                        ["relationships", "Map relationships"],
-                        ["visualize", "Visualize structure"],
-                      ].map(([intent, label]) => (
-                        <button
-                          key={intent}
-                          type="button"
-                          onClick={() => requestAssist(intent as WhiteboardAssistIntent)}
-                          disabled={assistLoading !== null || Boolean(assistEntitlement?.locked)}
-                          className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-medium text-cyan-950 hover:bg-cyan-100 disabled:opacity-60"
-                        >
-                          {assistLoading === intent ? "Thinking..." : label}
-                        </button>
-                      ))}
-                    </div>
-                    {assistEntitlement ? (
-                      <div className={assistEntitlement.locked
-                        ? "mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-950"
-                        : "mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700"
-                      }>
-                        <p>{assistEntitlement.message}</p>
-                        {!assistEntitlement.premiumActive ? (
-                          <div className="mt-3">
-                            <Link href="/app/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
-                              Upgrade to Premium
-                            </Link>
+                  <div className="mt-3 space-y-2">
+                    {remoteBoards.length ? remoteBoards.map((board) => (
+                      <div key={board.boardId} className={board.boardId === activeBoardId ? "rounded-2xl border border-cyan-300 bg-cyan-50 px-3 py-3" : "rounded-2xl border border-slate-200 bg-white px-3 py-3"}>
+                        <div className="flex flex-col gap-2">
+                          <div className="min-w-0">
+                            {renamingBoardId === board.boardId ? (
+                              <div className="space-y-2">
+                                <input
+                                  value={renameDraft}
+                                  onChange={(event) => setRenameDraft(event.target.value)}
+                                  className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-slate-900"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  <button type="button" onClick={() => void renameBoardInCloud(board.boardId, renameDraft)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                                    Save
+                                  </button>
+                                  <button type="button" onClick={() => { setRenamingBoardId(null); setRenameDraft(""); }} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                <p className="truncate text-sm font-medium text-slate-900">{board.boardName}</p>
+                                <p className="mt-1 text-xs text-slate-500">Saved {formatSavedAt(board.savedAt)}</p>
+                              </>
+                            )}
                           </div>
-                        ) : null}
+                          <div className="flex gap-2">
+                            <button type="button" onClick={() => loadBoardFromCloud(board.boardId)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                              Open
+                            </button>
+                            <button type="button" onClick={() => { setRenamingBoardId(board.boardId); setRenameDraft(board.boardName); }} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                              Rename
+                            </button>
+                            <button type="button" onClick={() => deleteBoardFromCloud(board.boardId)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )) : <p className="text-sm text-slate-500">No saved boards yet.</p>}
+                  </div>
+                </details>
+
+
+                <details className="rounded-2xl border border-slate-200 bg-white p-3" open>
+                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Pen &amp; notes</summary>
+                  <div className="mt-3">
+                  <div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Pen color
+                        <input type="color" value={penColor} onChange={(event) => setPenColor(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white p-1" />
+                      </label>
+                      <label className="block text-xs font-medium text-slate-700">
+                        Note color
+                        <input type="color" value={noteColor} onChange={(event) => setNoteColor(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white p-1" />
+                      </label>
+                      <label className="block text-xs font-medium text-slate-700">
+                        Pen width
+                        <input type="range" min={1} max={12} value={penWidth} onChange={(event) => setPenWidth(Number(event.target.value))} className="mt-3 w-full" />
+                        <span className="mt-1 block text-xs text-slate-500">{penWidth}px</span>
+                      </label>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {NOTE_COLOR_SWATCHES.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          title={`Use note color ${color}`}
+                          onClick={() => setNoteColor(color)}
+                          className={noteColor === color
+                            ? "h-7 w-7 rounded-full ring-2 ring-slate-950 ring-offset-2"
+                            : "h-7 w-7 rounded-full ring-1 ring-slate-200"
+                          }
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  </div>
+                </details>
+
+                <details className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Images &amp; overlays</summary>
+                  <div className="mt-3">
+                  <div>
+                    <label className="mt-2 block text-xs font-medium text-slate-700">
+                      Source overlay
+                      <input type="file" accept="image/*,.pdf" onChange={handleSourceAttachment} className="mt-2 block w-full text-xs text-slate-600" />
+                    </label>
+                    <label className="mt-3 block text-xs font-medium text-slate-700">
+                      Add image to board
+                      <input type="file" accept="image/*" onChange={handleBoardImageAttachment} className="mt-2 block w-full text-xs text-slate-600" />
+                      <span className="mt-2 block text-[11px] text-slate-500">Paste copied images with Ctrl+V or use the assistant image action.</span>
+                    </label>
+                    {sourceAttachmentName ? (
+                      <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-600">
+                        {sourceAttachmentName}
+                        {sourceOverlayKind === "pdf" ? ` • page ${pdfCurrentPage} of ${pdfPageCount}` : ""}
                       </div>
                     ) : null}
-                    <label className="mt-4 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                      <input
-                        value={workspaceGoal}
-                        onChange={(event) => setWorkspaceGoal(event.target.value)}
-                        placeholder="Focus"
-                        className="mt-2 w-full rounded-2xl border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-slate-900"
-                      />
-                    </label>
-                    <label className="mt-3 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
-                      <textarea
-                        value={annotationDraft}
-                        onChange={(event) => setAnnotationDraft(event.target.value)}
-                        placeholder="Prompt"
-                        className="mt-2 min-h-[88px] w-full rounded-2xl border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-slate-900"
-                      />
-                    </label>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" onClick={addStickyNoteFromDraft} className="rounded-full bg-slate-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800">
-                        Place note
-                      </button>
-                      <button type="button" onClick={() => void generateBoardImageFromPrompt()} disabled={imagePromptLoading} className="rounded-full border border-cyan-300 bg-cyan-50 px-3 py-1.5 text-sm font-medium text-cyan-950 hover:bg-cyan-100 disabled:opacity-60">
-                        {imagePromptLoading ? "Generating image..." : "Ask AI for image"}
-                      </button>
-                      <button type="button" onClick={addAnnotation} className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50">
-                        Save annotation
-                      </button>
-                      {selectedCount ? (
-                        <button type="button" onClick={removeSelectedItems} className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50">
-                          Delete selection
+                    {sourceOverlayKind === "pdf" ? (
+                      <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-xs text-slate-600">
+                        <div className="flex items-center justify-between gap-2">
+                          <button type="button" onClick={() => void goToPdfPage(pdfCurrentPage - 1)} disabled={pdfLoading || pdfCurrentPage <= 1} className="rounded-full border border-slate-300 px-3 py-1 font-medium text-slate-700 disabled:opacity-50">
+                            Prev
+                          </button>
+                          <span>{pdfLoading ? "Rendering..." : `Page ${pdfCurrentPage} / ${pdfPageCount}`}</span>
+                          <button type="button" onClick={() => void goToPdfPage(pdfCurrentPage + 1)} disabled={pdfLoading || pdfCurrentPage >= pdfPageCount} className="rounded-full border border-slate-300 px-3 py-1 font-medium text-slate-700 disabled:opacity-50">
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                  </div>
+                </details>
+
+                <details className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Start from a template</summary>
+                  <div className="mt-3">
+                  <div>
+                    <div className="mt-2 grid gap-2">
+                      {BOARD_PRESETS.map((preset) => (
+                        <button key={preset.id} type="button" onClick={() => applyBoardPreset(preset.id)} className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-slate-50">
+                          <span className="block">{preset.label}</span>
+                          <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">{preset.description}</span>
                         </button>
-                      ) : null}
+                      ))}
                     </div>
                   </div>
 
-                  {assistSuggestion ? (
-                    <div className="rounded-2xl border border-cyan-200 bg-cyan-50 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-slate-950">{assistSuggestion.title}</p>
-                        <button type="button" onClick={applyAssistSuggestion} className="rounded-full border border-cyan-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-cyan-100">
-                          Apply
-                        </button>
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => setShowOverlayGuide((current) => !current)} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-900 hover:bg-white">
-                          {showOverlayGuide ? "Hide guide" : "Show guide"}
-                        </button>
-                      </div>
+                  </div>
+                </details>
+              </div>
+            </aside>
+          ) : null}
+
+          {showCopilot ? (
+            <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
+              <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-slate-950">Assistant</p>
+                  <button type="button" onClick={() => setShowCopilot(false)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                    Close
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className={sectionTitleClass}>Generate an image</p>
+                  <textarea
+                    value={imagePrompt}
+                    onChange={(event) => setImagePrompt(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void generateBoardImageFromPrompt({ prompt: imagePrompt });
+                    }}
+                    placeholder="e.g. a simple diagram of a customer journey"
+                    className="mt-2 min-h-[72px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void generateBoardImageFromPrompt({ prompt: imagePrompt })}
+                    disabled={imagePromptLoading || !imagePrompt.trim()}
+                    className="mt-2 rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600"
+                  >
+                    {imagePromptLoading ? "Generating… (about 10s)" : "Generate image"}
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className={sectionTitleClass}>Add a note</p>
+                  <textarea
+                    value={annotationDraft}
+                    onChange={(event) => setAnnotationDraft(event.target.value)}
+                    placeholder="Type a note to drop on the board"
+                    className="mt-2 min-h-[72px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" onClick={addStickyNoteFromDraft} disabled={!annotationDraft.trim()} className="rounded-full bg-slate-950 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600">
+                      Place on board
+                    </button>
+                    <button type="button" onClick={addAnnotation} disabled={!annotationDraft.trim()} className="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50">
+                      Save to side notes
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className={sectionTitleClass}>Organize the board</p>
+                  <input
+                    value={workspaceGoal}
+                    onChange={(event) => setWorkspaceGoal(event.target.value)}
+                    placeholder="What is this board for? (optional)"
+                    className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {[
+                      ["clean-sketch", "Clean layout"],
+                      ["flowchart", inferredTaskCount >= 2 ? "Build timeline" : "Convert to flowchart"],
+                      ["relationships", "Map relationships"],
+                      ["visualize", "Visualize structure"],
+                    ].map(([intent, label]) => (
+                      <button
+                        key={intent}
+                        type="button"
+                        onClick={() => requestAssist(intent as WhiteboardAssistIntent)}
+                        disabled={assistLoading !== null || Boolean(assistEntitlement?.locked)}
+                        className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-medium text-cyan-950 hover:bg-cyan-100 disabled:opacity-60"
+                      >
+                        {assistLoading === intent ? "Thinking..." : label}
+                      </button>
+                    ))}
+                  </div>
+                  {assistEntitlement ? (
+                    <div className={assistEntitlement.locked
+                      ? "mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-950"
+                      : "mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700"
+                    }>
+                      <p>{assistEntitlement.message}</p>
+                      {!assistEntitlement.premiumActive ? (
+                        <div className="mt-3">
+                          <Link href="/app/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+                            Upgrade to Premium
+                          </Link>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
-
-                  {recentActivity.length ? (
-                    <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Recent activity</summary>
-                      <div className="mt-3 space-y-2">
-                        {recentActivity.map((item) => (
-                          <div key={`${item.createdAt}-${item.content}`} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm leading-6 text-slate-700">
-                            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.role === "assistant" ? "Mate-E" : "You"} • {formatSavedAt(item.createdAt)}</p>
-                            <p className="mt-1">{truncateText(item.content, 140)}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
-                  ) : null}
-
-                  {annotations.length ? (
-                    <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Saved notes</summary>
-                      <div className="mt-3 space-y-2">
-                        {annotations.map((annotation) => (
-                          <div key={annotation} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700">
-                            {annotation}
-                          </div>
-                        ))}
-                      </div>
-                    </details>
-                  ) : null}
                 </div>
-                </div>
-              </div>
-            ) : null}
 
-            <div className={isCompactViewport
-              ? "absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap justify-center gap-2"
-              : "absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 flex-wrap justify-center gap-2 md:bottom-6"
-            }>
-              <div className="rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur">
-                {Math.round(viewportScale * 100)}%
+                {assistSuggestion ? (
+                  <div className="rounded-2xl border border-cyan-200 bg-cyan-50 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-950">{assistSuggestion.title}</p>
+                      <button type="button" onClick={applyAssistSuggestion} className="rounded-full border border-cyan-300 bg-white px-3 py-1 text-xs font-medium text-slate-900 hover:bg-cyan-100">
+                        Apply
+                      </button>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => setShowOverlayGuide((current) => !current)} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-900 hover:bg-white">
+                        {showOverlayGuide ? "Hide guide" : "Show guide"}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {copilotObservations.length ? (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                    <p className={sectionTitleClass}>What I notice</p>
+                    <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
+                      {copilotObservations.map((observation) => <li key={observation}>{observation}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {workspaceMemory.length ? (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                    <p className={sectionTitleClass}>Project context</p>
+                    <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
+                      {workspaceMemory.map((item) => <li key={item}>{item}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {recentActivity.length ? (
+                  <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Recent activity</summary>
+                    <div className="mt-3 space-y-2">
+                      {recentActivity.map((item) => (
+                        <div key={`${item.createdAt}-${item.content}`} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm leading-6 text-slate-700">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.role === "assistant" ? "Mate-E" : "You"} • {formatSavedAt(item.createdAt)}</p>
+                          <p className="mt-1">{truncateText(item.content, 140)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
+
+                {annotations.length ? (
+                  <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Saved notes</summary>
+                    <div className="mt-3 space-y-2">
+                      {annotations.map((annotation) => (
+                        <div key={annotation} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700">
+                          {annotation}
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
               </div>
-              {sourceAttachmentName ? (
-                <div className="rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur">
-                  {sourceAttachmentName}
-                </div>
-              ) : null}
-              <div className="rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm backdrop-blur">
-                {boardSummary}
-              </div>
-            </div>
-          </div>
+            </aside>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+          <span>{boardSummary}</span>
+          {sourceAttachmentName ? <span>Overlay: {sourceAttachmentName}</span> : null}
+          <span className="ml-auto hidden sm:inline">Paste images with Ctrl+V</span>
         </div>
       </section>
     </div>
