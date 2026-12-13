@@ -1,9 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ToolDefinition } from "@/lib/aiClient";
-import { DEFAULT_AVAILABILITY, expandBusy, sanitizeAvailability } from "@/lib/calendarPlanner";
+import { DEFAULT_AVAILABILITY, expandBusy, localDaysBetween, sanitizeAvailability } from "@/lib/calendarPlanner";
 import { completeTask, createTask, deleteTask, getTask, TaskError, taskSelect, updateTask, type TaskRecord } from "@/lib/tasks";
-import { formatLocal, localDay, parseLocalDateTime, zonedTimeToUtc } from "@/lib/assistant/time";
+import { formatLocal, parseLocalDateTime, zonedTimeToUtc } from "@/lib/assistant/time";
 
 /**
  * The central assistant's tools. Each one is a JSON schema the model sees plus a server
@@ -892,8 +892,8 @@ export async function findFreeSlots(
   const stepMs = 30 * 60_000;
   const durationMs = options.durationMinutes * 60_000;
 
-  for (let dayCursor = new Date(options.from); dayCursor <= options.to && slots.length < options.count; dayCursor = new Date(dayCursor.getTime() + 86_400_000)) {
-    const day = localDay(dayCursor, ctx.timeZone);
+  for (const day of localDaysBetween(options.from, options.to, ctx.timeZone)) {
+    if (slots.length >= options.count) break;
     if (!availability.workdays.includes(day.weekday)) continue;
     const dayStart = zonedTimeToUtc(day.year, day.month, day.day, Math.floor(availability.startMinutes / 60), availability.startMinutes % 60, ctx.timeZone);
     const dayEnd = zonedTimeToUtc(day.year, day.month, day.day, Math.floor(availability.endMinutes / 60), availability.endMinutes % 60, ctx.timeZone);

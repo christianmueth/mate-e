@@ -5,6 +5,7 @@ import { markAiRunAccepted, recordAiRun } from "@/lib/aiRuns";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { createTask, TaskError } from "@/lib/tasks";
 import { findFreeSlots, type ToolContext } from "@/lib/assistant/tools";
+import { expandBusy } from "@/lib/calendarPlanner";
 import { describeNow, formatLocal, parseLocalDateTime, zonedTimeToUtc } from "@/lib/assistant/time";
 
 /**
@@ -29,11 +30,13 @@ export type PlanTask = {
   notes: string;
   priority: 1 | 2 | 3;
   estimateMinutes: number | null;
-  /** Local date, YYYY-MM-DD. */
+  /** Local due date YYYY-MM-DD, or date and time YYYY-MM-DDTHH:mm. */
   due: string | null;
   subtasks: PlanSubtask[];
   /** Suggested work block in local time, YYYY-MM-DDTHH:mm. */
   block: { start: string; end: string } | null;
+  /** No free time before its due date or the deadline: left unbooked. */
+  noSlot?: boolean;
 };
 
 export type PlanProposal = {
@@ -71,7 +74,7 @@ const PLAN_TOOL: ToolDefinition = {
               notes: { type: "string", description: "Optional, one line." },
               priority: { type: "integer", enum: [1, 2, 3], description: "1 high, 2 normal, 3 low." },
               estimate_minutes: { type: "integer", description: "Realistic total effort, 15-240." },
-              due: { type: "string", description: "Local due date YYYY-MM-DD, or empty if none." },
+              due: { type: "string", description: "Local due date YYYY-MM-DD, or YYYY-MM-DDTHH:mm when the time matters, or empty if none." },
               subtasks: {
                 type: "array",
                 maxItems: MAX_PLAN_SUBTASKS,
@@ -99,7 +102,7 @@ const PLAN_RULES = [
   "- Return 3 to 8 top-level tasks in the order they should happen. Add subtasks only where a task has clear separate steps.",
   "- Titles are concrete and verb-first (\"Draft the launch email\", not \"Email\").",
   "- Estimates are honest effort in minutes. Split anything over 4 hours into separate tasks.",
-  "- Due dates are local YYYY-MM-DD, never before today, and on or before the deadline when there is one. Spread work out; leave a buffer before the deadline.",
+  "- Due dates are local YYYY-MM-DD (add THH:mm only when a time matters), never before now, and before the deadline when there is one. The deadline is a hard limit, including its time of day. Spread work out; leave a buffer before the deadline.",
   "- Look at the calendar load: avoid putting due dates on days that are already full.",
   "- Do not repeat tasks the person already has open.",
   "- No owners, teams or sprints unless the person asks. Write for one person.",
@@ -123,12 +126,42 @@ function clampEstimate(value: unknown) {
   return Math.min(Math.max(n, 5), 8 * 60);
 }
 
-function normalizeDate(value: unknown, minDate: string, maxDate: string | null) {
-  const text = str(value, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  if (text < minDate) return minDate;
-  if (maxDate && text > maxDate) return maxDate;
-  return text;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+/** "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm" (seconds and a space separator are tolerated). */
+export function normalizeDue(value: unknown): string | null {
+  const text = str(value, 25).replace(" ", "T");
+  if (DATE_RE.test(text)) return text;
+  const withTime = text.slice(0, 16);
+  if (DATE_TIME_RE.test(withTime)) {
+    const [hour, minute] = withTime.slice(11).split(":").map(Number);
+    return hour < 24 && minute < 60 ? withTime : withTime.slice(0, 10);
+  }
+  return null;
+}
+
+/**
+ * The moment a due date or deadline ends: its time when it has one, otherwise the end of
+ * that local day.
+ */
+export function dueMoment(due: string, timeZone: string) {
+  if (DATE_TIME_RE.test(due)) return parseLocalDateTime(due, timeZone) ?? endOfLocalDay(due.slice(0, 10), timeZone);
+  return endOfLocalDay(due, timeZone);
+}
+
+/** A task's due date, kept between now and the deadline. */
+function clampDue(value: unknown, now: Date, timeZone: string, deadline: string | null) {
+  const due = normalizeDue(value);
+  if (!due) return null;
+  const today = localDateString(now, timeZone);
+  if (deadline && dueMoment(due, timeZone) > dueMoment(deadline, timeZone)) return deadline;
+  if (due.slice(0, 10) < today || dueMoment(due, timeZone) < now) return deadline && deadline.slice(0, 10) === today ? deadline : today;
+  return due;
+}
+
+function describeDue(due: string) {
+  return DATE_TIME_RE.test(due) ? `${due.slice(0, 10)} at ${due.slice(11)}` : due;
 }
 
 function localDateString(date: Date, timeZone: string) {
@@ -181,11 +214,12 @@ export async function generatePlan(input: {
   const notes = typeof input.notes === "string" ? input.notes.trim().slice(0, 3000) : "";
   const now = input.now ?? new Date();
   const { timeZone } = input;
-  const today = localDateString(now, timeZone);
-  const deadline = input.deadline ? normalizeDate(input.deadline, today, null) : null;
-  const deadlineEnd = deadline ? endOfLocalDay(deadline, timeZone) : null;
+  const deadline = input.deadline ? normalizeDue(input.deadline) : null;
+  const deadlineEnd = deadline ? dueMoment(deadline, timeZone) : null;
+  if (deadlineEnd && deadlineEnd <= now) throw new PlanError("That deadline has already passed. Pick a later date or time.");
+  // Blocks never go past the deadline; with none, plan about two weeks out.
   const horizonEnd = new Date(Math.min(
-    deadlineEnd ? Math.max(deadlineEnd.getTime(), now.getTime() + 86_400_000) : now.getTime() + DEFAULT_HORIZON_DAYS * 86_400_000,
+    deadlineEnd ? deadlineEnd.getTime() : now.getTime() + DEFAULT_HORIZON_DAYS * 86_400_000,
     now.getTime() + MAX_HORIZON_DAYS * 86_400_000
   ));
 
@@ -209,10 +243,10 @@ export async function generatePlan(input: {
   const context = [
     `Now: ${describeNow(now, timeZone)} (${timeZone})`,
     newProjectTitle ? `Project: ${newProjectTitle} (new project)` : `Project: ${project.title}${project.goal ? ` (goal: ${project.goal})` : ""}`,
-    deadline ? `Deadline: ${deadline}` : "Deadline: none given. Plan roughly the next two weeks.",
+    deadline ? `Deadline: ${describeDue(deadline)}${DATE_TIME_RE.test(deadline) ? "" : " (end of day)"}. Everything must be finished before it.` : "Deadline: none given. Plan roughly the next two weeks.",
     input.task
       ? [
-          `Task to plan: ${str(input.task.title, 160)}${input.task.due ? ` (due ${input.task.due})` : ""}`,
+          `Task to plan: ${str(input.task.title, 160)}${input.task.due ? ` (due ${describeDue(input.task.due)})` : ""}`,
           input.task.notes ? `Task details: ${str(input.task.notes, 1000)}` : "",
           input.task.existingSteps?.length ? `Steps it already has:\n${input.task.existingSteps.map((step) => `- ${step}`).join("\n")}` : "",
         ].filter(Boolean).join("\n")
@@ -269,7 +303,7 @@ export async function generatePlan(input: {
       notes: str(task.notes, 300),
       priority,
       estimateMinutes: clampEstimate(task.estimate_minutes),
-      due: normalizeDate(task.due, today, deadline),
+      due: clampDue(task.due, now, timeZone, deadline),
       // A task's steps are one level: no sub-steps.
       subtasks: input.task ? [] : subtasks,
       block: null,
@@ -277,7 +311,7 @@ export async function generatePlan(input: {
   });
   if (!tasks.length) throw new PlanError("The planner did not return any tasks. Try describing the goal in a bit more detail.", 502);
 
-  await scheduleBlocks(tasks, { userId: input.userId, projectId: project.id, projectTitle: project.title, timeZone, email: null }, now, horizonEnd);
+  await scheduleBlocks(tasks, { userId: input.userId, projectId: project.id, projectTitle: project.title, timeZone, email: null }, now, horizonEnd, deadline);
 
   return {
     title: input.task ? str(input.task.title, 80) : str(raw.title, 80) || str(objective, 80),
@@ -291,56 +325,93 @@ const MAX_PLANNED_MINUTES_PER_DAY = 240;
 const MAX_BLOCK_MINUTES = 240;
 const BREAK_MINUTES = 30;
 
+const blockMinutesFor = (estimate: number | null) => Math.min(Math.max(Math.ceil((estimate ?? 60) / 30) * 30, 30), MAX_BLOCK_MINUTES);
+
+/** Days already at the daily cap of plan work, as busy time for a block of this length. */
+function capBusy(minutesByDay: Map<string, number>, minutes: number, timeZone: string) {
+  const busy: Array<{ start: Date; end: Date }> = [];
+  for (const [day, used] of minutesByDay) {
+    if (used + minutes > MAX_PLANNED_MINUTES_PER_DAY) {
+      const [year, month, date] = day.split("-").map(Number);
+      busy.push({ start: zonedTimeToUtc(year, month, date, 0, 0, timeZone), end: endOfLocalDay(day, timeZone) });
+    }
+  }
+  return busy;
+}
+
 /**
- * Give each task one work block in free time, in plan order, before its due date when
- * possible. A task gets one block for its whole estimate, up to 4 hours (longer tasks get
- * their first session booked), with a short break between blocks and at most 4 hours of
- * plan work on one day.
+ * The first free slot for a block that ends by `limit`, around the calendar and `reserved`.
+ * Tries `after` first (to keep plan order), then anywhere from now. A long task that has no
+ * room for its whole block gets a shorter first session (at least an hour) instead.
  */
-async function scheduleBlocks(tasks: PlanTask[], ctx: ToolContext, now: Date, horizonEnd: Date) {
+async function slotBefore(
+  ctx: ToolContext,
+  options: { now: Date; after: Date; limit: Date; minutes: number; reserved: Array<{ start: Date; end: Date }>; minutesByDay: Map<string, number> }
+) {
+  const { now, limit } = options;
+  if (limit <= now) return null;
+  const lengths = [options.minutes, ...(options.minutes > 60 ? [60] : [])];
+  for (const minutes of lengths) {
+    const extraBusy = [...options.reserved, ...capBusy(options.minutesByDay, minutes, ctx.timeZone)];
+    const starts = options.after > now && options.after < limit ? [options.after, now] : [now];
+    for (const from of starts) {
+      const [slot] = await findFreeSlots(ctx, { from, to: limit, durationMinutes: minutes, count: 1, extraBusy });
+      if (slot && slot.end <= limit) return { ...slot, minutes };
+    }
+  }
+  return null;
+}
+
+/**
+ * Give each task one work block in free time (working hours, around existing events and the
+ * plan's other blocks), in plan order where possible. Every block ends before the task's due
+ * time and the plan deadline: a task with no room before them is left unbooked and marked,
+ * never booked late. One block per task, up to 4 hours (longer tasks get their first session
+ * booked), a short break between blocks and at most 4 hours of plan work on one day.
+ */
+async function scheduleBlocks(tasks: PlanTask[], ctx: ToolContext, now: Date, horizonEnd: Date, deadline: string | null) {
   const reserved: Array<{ start: Date; end: Date }> = [];
   const minutesByDay = new Map<string, number>();
-  let cursor = now;
+  let after = now;
   for (const task of tasks) {
-    const minutes = Math.min(Math.max(Math.ceil((task.estimateMinutes ?? 60) / 30) * 30, 30), MAX_BLOCK_MINUTES);
-    const dueEnd = task.due ? endOfLocalDay(task.due, ctx.timeZone) : horizonEnd;
-    const searchEnd = new Date(Math.max(Math.min(dueEnd.getTime(), horizonEnd.getTime()), cursor.getTime() + 86_400_000));
-    const find = async (to: Date) => {
-      // Skip days that would go over the daily cap with this block.
-      const extraBusy = [...reserved];
-      for (const [day, used] of minutesByDay) {
-        if (used + minutes > MAX_PLANNED_MINUTES_PER_DAY) {
-          const [year, month, date] = day.split("-").map(Number);
-          extraBusy.push({ start: zonedTimeToUtc(year, month, date, 0, 0, ctx.timeZone), end: endOfLocalDay(day, ctx.timeZone) });
-        }
+    const minutes = blockMinutesFor(task.estimateMinutes);
+    const dueEnd = task.due ? dueMoment(task.due, ctx.timeZone) : null;
+    const limit = new Date(Math.min(dueEnd?.getTime() ?? Infinity, horizonEnd.getTime()));
+    let slot = await slotBefore(ctx, { now, after, limit, minutes, reserved, minutesByDay });
+    // The model's due date for a step is a guess; the deadline is the user's. When the step
+    // doesn't fit before its own due date, book it before the deadline and move the due date.
+    if (!slot && limit < horizonEnd) {
+      slot = await slotBefore(ctx, { now, after, limit: horizonEnd, minutes, reserved, minutesByDay });
+      if (slot) {
+        const day = localDateString(slot.end, ctx.timeZone);
+        task.due = deadline && deadline.slice(0, 10) === day ? deadline : day;
       }
-      const [slot] = await findFreeSlots(ctx, { from: cursor, to, durationMinutes: minutes, count: 1, extraBusy });
-      return slot;
-    };
-    let slot = await find(searchEnd);
-    // Nothing before the due date: take the first free slot in the horizon instead.
-    if (!slot && searchEnd < horizonEnd) slot = await find(horizonEnd);
-    if (!slot) continue;
+    }
+    if (!slot) {
+      task.noSlot = true;
+      continue;
+    }
     reserved.push({ start: slot.start, end: new Date(slot.end.getTime() + BREAK_MINUTES * 60_000) });
     const day = localDateString(slot.start, ctx.timeZone);
-    minutesByDay.set(day, (minutesByDay.get(day) ?? 0) + minutes);
-    cursor = slot.start;
+    minutesByDay.set(day, (minutesByDay.get(day) ?? 0) + slot.minutes);
+    if (slot.start > after) after = slot.start;
     task.block = { start: formatLocal(slot.start, ctx.timeZone).slice(0, 16), end: formatLocal(slot.end, ctx.timeZone).slice(0, 16) };
   }
 }
 
 /**
- * One free work block for a task in a draft plan (a task the user added, or one the first
- * pass couldn't fit). Same rules as scheduleBlocks: before the due date when possible, then
- * anywhere in the next 60 days; around the draft's other blocks with a break; at most 4
- * hours of plan work a day. Returns local "YYYY-MM-DDTHH:mm" times, or null.
+ * One free work block for a task in a draft plan (a step the user added, or one the first
+ * pass couldn't fit). Same rules as scheduleBlocks: it ends before the step's due time and
+ * the plan deadline (or within 60 days when neither is set); around the calendar and the
+ * draft's other blocks with a break; at most 4 hours of plan work a day. Returns local
+ * "YYYY-MM-DDTHH:mm" times, or null when nothing fits before the due date.
  */
 export async function findPlanSlot(
   ctx: ToolContext,
-  input: { estimateMinutes?: unknown; due?: unknown; reserved?: unknown; now?: Date }
+  input: { estimateMinutes?: unknown; due?: unknown; deadline?: unknown; reserved?: unknown; now?: Date }
 ) {
   const now = input.now ?? new Date();
-  const minutes = Math.min(Math.max(Math.ceil((clampEstimate(input.estimateMinutes) ?? 60) / 30) * 30, 30), MAX_BLOCK_MINUTES);
+  const minutes = blockMinutesFor(clampEstimate(input.estimateMinutes));
   const reserved: Array<{ start: Date; end: Date }> = [];
   const minutesByDay = new Map<string, number>();
   for (const item of Array.isArray(input.reserved) ? input.reserved.slice(0, 20) : []) {
@@ -352,20 +423,14 @@ export async function findPlanSlot(
     const day = localDateString(start, ctx.timeZone);
     minutesByDay.set(day, (minutesByDay.get(day) ?? 0) + Math.round((end.getTime() - start.getTime()) / 60_000));
   }
-  const extraBusy = [...reserved];
-  for (const [day, used] of minutesByDay) {
-    if (used + minutes > MAX_PLANNED_MINUTES_PER_DAY) {
-      const [year, month, date] = day.split("-").map(Number);
-      extraBusy.push({ start: zonedTimeToUtc(year, month, date, 0, 0, ctx.timeZone), end: endOfLocalDay(day, ctx.timeZone) });
-    }
-  }
-  const horizonEnd = new Date(now.getTime() + MAX_HORIZON_DAYS * 86_400_000);
-  const today = localDateString(now, ctx.timeZone);
-  const due = normalizeDate(input.due, today, null);
-  const dueEnd = due ? endOfLocalDay(due, ctx.timeZone) : null;
-  const find = async (to: Date) => (await findFreeSlots(ctx, { from: now, to, durationMinutes: minutes, count: 1, extraBusy }))[0];
-  let slot = dueEnd && dueEnd > now ? await find(new Date(Math.min(dueEnd.getTime(), horizonEnd.getTime()))) : undefined;
-  if (!slot) slot = await find(horizonEnd);
+  const due = normalizeDue(input.due);
+  const deadline = normalizeDue(input.deadline);
+  const limit = new Date(Math.min(
+    due ? dueMoment(due, ctx.timeZone).getTime() : Infinity,
+    deadline ? dueMoment(deadline, ctx.timeZone).getTime() : Infinity,
+    now.getTime() + MAX_HORIZON_DAYS * 86_400_000
+  ));
+  const slot = await slotBefore(ctx, { now, after: now, limit, minutes, reserved, minutesByDay });
   if (!slot) return null;
   return { start: formatLocal(slot.start, ctx.timeZone).slice(0, 16), end: formatLocal(slot.end, ctx.timeZone).slice(0, 16) };
 }
@@ -379,11 +444,20 @@ export type PlanApplyInput = {
   createdProjectId?: string | null;
   /** Task-oriented plan: the steps are saved as subtasks of this task (existing, or new). */
   parent?: { id: string } | { title: string; notes?: string; due?: string | null } | null;
+  /** Plan deadline, YYYY-MM-DD or YYYY-MM-DDTHH:mm: no block may end after it. */
+  deadline?: unknown;
+  now?: Date;
 };
+
+/** Local date or date-time to the saved due moment: a bare date means 5pm that day. */
+function dueToDate(value: unknown, timeZone: string) {
+  const due = normalizeDue(value);
+  return due ? parseLocalDateTime(due, timeZone, 17) : null;
+}
 
 export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   const rawTasks = Array.isArray(input.tasks) ? input.tasks.slice(0, MAX_PLAN_TASKS) : [];
-  type Clean = { title: string; notes: string; priority: number; estimateMinutes: number | null; dueAt: Date | null; subtasks: Array<{ title: string; estimateMinutes: number | null }>; block: { start: Date; end: Date } | null };
+  type Clean = { title: string; notes: string; priority: number; estimateMinutes: number | null; dueKey: string | null; dueAt: Date | null; subtasks: Array<{ title: string; estimateMinutes: number | null }>; block: { start: Date; end: Date } | null };
   const cleaned: Clean[] = [];
   for (const item of rawTasks) {
     const task = (item ?? {}) as Record<string, unknown>;
@@ -401,7 +475,8 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
       notes: str(task.notes, 300),
       priority: [1, 2, 3].includes(Number(task.priority)) ? Number(task.priority) : 2,
       estimateMinutes: clampEstimate(task.estimateMinutes),
-      dueAt: task.due ? parseLocalDateTime(task.due, ctx.timeZone, 17) : null,
+      dueKey: normalizeDue(task.due),
+      dueAt: dueToDate(task.due, ctx.timeZone),
       subtasks: (Array.isArray(task.subtasks) ? task.subtasks : [])
         .slice(0, MAX_PLAN_SUBTASKS)
         .map((sub) => {
@@ -413,6 +488,61 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
     });
   }
   if (!cleaned.length) throw new PlanError("Keep at least one task to add the plan.");
+
+  // The draft's blocks were found a while ago and may have been edited: check each one
+  // against the calendar as it is now and the deadline. A block that clashes is moved to the
+  // next free time before its due date; one that can't fit is left off, never booked late.
+  const now = input.now ?? new Date();
+  const deadline = normalizeDue(input.deadline);
+  const deadlineEnd = deadline ? dueMoment(deadline, ctx.timeZone) : null;
+  const moved: string[] = [];
+  const dropped: string[] = [];
+  {
+    const blocks = cleaned.filter((task) => task.block).map((task) => task.block!);
+    const windowStart = new Date(Math.min(now.getTime(), ...blocks.map((block) => block.start.getTime())));
+    const windowEnd = new Date(Math.max(now.getTime() + MAX_HORIZON_DAYS * 86_400_000, ...blocks.map((block) => block.end.getTime())));
+    const events = blocks.length
+      ? await prisma.calendarEvent.findMany({
+          where: { userId: ctx.userId, deletedAt: null, startsAt: { lte: windowEnd } },
+          select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
+        })
+      : [];
+    const busy = expandBusy(events, windowStart, windowEnd);
+    const placed: Array<{ start: Date; end: Date }> = [];
+    const minutesByDay = new Map<string, number>();
+    for (const task of cleaned) {
+      if (!task.block) continue;
+      const block = task.block;
+      const limit = new Date(Math.min(
+        task.dueAt && task.dueKey ? dueMoment(task.dueKey, ctx.timeZone).getTime() : Infinity,
+        deadlineEnd?.getTime() ?? Infinity
+      ));
+      const clashes = [...busy, ...placed].some((other) => block.start < other.end && block.end > other.start);
+      const late = block.end > limit;
+      const past = block.start < new Date(now.getTime() - 5 * 60_000);
+      if (clashes || late || past) {
+        const minutes = Math.round((block.end.getTime() - block.start.getTime()) / 60_000);
+        const slot = await slotBefore(ctx, {
+          now,
+          after: now,
+          limit: new Date(Math.min(limit.getTime(), now.getTime() + MAX_HORIZON_DAYS * 86_400_000)),
+          minutes: Math.min(Math.max(minutes, 30), MAX_BLOCK_MINUTES),
+          reserved: placed.map((item) => ({ start: item.start, end: new Date(item.end.getTime() + BREAK_MINUTES * 60_000) })),
+          minutesByDay,
+        });
+        if (!slot) {
+          task.block = null;
+          dropped.push(task.title);
+          continue;
+        }
+        task.block = { start: slot.start, end: slot.end };
+        moved.push(task.title);
+      }
+      placed.push(task.block);
+      const day = localDateString(task.block.start, ctx.timeZone);
+      minutesByDay.set(day, (minutesByDay.get(day) ?? 0) + Math.round((task.block.end.getTime() - task.block.start.getTime()) / 60_000));
+    }
+  }
 
   const taskIds: string[] = [];
   const eventIds: string[] = [];
@@ -433,7 +563,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
       const created = await createTask(ctx.userId, ctx.projectId, {
         title,
         description: input.parent.notes ? input.parent.notes.slice(0, 2000) : undefined,
-        dueAt: input.parent.due ? parseLocalDateTime(input.parent.due, ctx.timeZone, 17) : null,
+        dueAt: dueToDate(input.parent.due, ctx.timeZone),
       }, "user");
       taskIds.push(created.id);
       parentId = created.id;
@@ -473,9 +603,9 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
     }
   } catch (error) {
     // Leave nothing half-applied.
-    const now = new Date();
-    if (eventIds.length) await prisma.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { deletedAt: now } }).catch(() => undefined);
-    if (taskIds.length) await prisma.planTask.updateMany({ where: { id: { in: taskIds } }, data: { deletedAt: now } }).catch(() => undefined);
+    const removedAt = new Date();
+    if (eventIds.length) await prisma.calendarEvent.updateMany({ where: { id: { in: eventIds } }, data: { deletedAt: removedAt } }).catch(() => undefined);
+    if (taskIds.length) await prisma.planTask.updateMany({ where: { id: { in: taskIds } }, data: { deletedAt: removedAt } }).catch(() => undefined);
     if (error instanceof TaskError) throw new PlanError(error.message);
     throw error;
   }
@@ -484,9 +614,14 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   const subCount = parentId ? 0 : taskIds.length - topLevel;
   const title = str(input.title, 80) || "your plan";
   const blocksText = eventIds.length ? ` and ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : "";
-  const summary = parentId
+  const quote = (titles: string[]) => titles.map((item) => `"${item}"`).join(", ");
+  const notes = [
+    moved.length ? `moved ${quote(moved)} to the next free time before ${moved.length === 1 ? "it's" : "they're"} due, since the chosen time clashed or was too late` : "",
+    dropped.length ? `couldn't book ${quote(dropped)}: no free time before ${dropped.length === 1 ? "it's" : "they're"} due` : "",
+  ].filter(Boolean).join("; ");
+  const summary = (parentId
     ? `Planned "${parentTitle}": ${topLevel} step${topLevel === 1 ? "" : "s"}${blocksText}`
-    : `Added "${title}": ${topLevel} task${topLevel === 1 ? "" : "s"}${subCount ? `, ${subCount} subtask${subCount === 1 ? "" : "s"}` : ""}${eventIds.length ? `, ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : ""}`;
+    : `Added "${title}": ${topLevel} task${topLevel === 1 ? "" : "s"}${subCount ? `, ${subCount} subtask${subCount === 1 ? "" : "s"}` : ""}${eventIds.length ? `, ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : ""}`) + (notes ? ` (${notes})` : "");
 
   const runId = typeof input.runId === "string" && input.runId
     ? (await prisma.aiRun.findFirst({ where: { id: input.runId, userId: ctx.userId }, select: { id: true } }))?.id ?? null
@@ -508,6 +643,6 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   if (runId) void markAiRunAccepted(runId, true);
   runAfterResponse(() => track(ctx.userId, "ai_output_accepted", { projectId: ctx.projectId, properties: { tool: "apply_plan", tasks: taskIds.length, blocks: eventIds.length } }));
 
-  return { actionId: action.id, summary, taskCount: taskIds.length, blockCount: eventIds.length, parentTaskId: parentId };
+  return { actionId: action.id, summary, moved, dropped, taskCount: taskIds.length, blockCount: eventIds.length, parentTaskId: parentId };
 }
 

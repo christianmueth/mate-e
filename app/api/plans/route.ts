@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { safeUpsertUser } from "@/lib/db";
 import { PlanProjectError, resolvePlanProject } from "@/lib/planProject";
 import { prisma } from "@/lib/db";
-import { safeTimeZone } from "@/lib/assistant/time";
+import { formatLocal, safeTimeZone } from "@/lib/assistant/time";
 import { generatePlan, PlanError } from "@/lib/plans";
 import { getTutorChatEntitlement } from "@/lib/subscriptionAccess";
 
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       task = {
         title: existing.title,
         notes: existing.description,
-        due: existing.dueAt ? new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(existing.dueAt) : null,
+        due: existing.dueAt ? formatLocal(existing.dueAt, zone) : null,
         existingSteps: existing.subtasks.map((sub) => sub.title),
       };
     } else if (body.newTask === true) {

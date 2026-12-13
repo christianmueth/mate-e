@@ -10,9 +10,9 @@ type Availability = { workdays: number[]; startMinutes: number; endMinutes: numb
 type ProposalItem = { title: string; startsAt: string; endsAt: string };
 type Proposal = { id: string; title: string; deadline: string; totalMinutes: number; taskId: string | null; items: ProposalItem[] };
 type DraftBlock = { key: string; title: string; date: string; start: string; end: string };
-type Request = { title: string; hours: number; deadline: string; taskId: string | null };
+type Request = { title: string; hours: number; deadline: string; deadlineTime: string; taskId: string | null };
 
-export type SchedulePrefill = { title: string; taskId: string | null; hours: number; deadline: string; nonce: number };
+export type SchedulePrefill = { title: string; taskId: string | null; hours: number; deadline: string; deadlineTime?: string; nonce: number };
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -45,6 +45,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState("2");
   const [deadline, setDeadline] = useState("");
+  const [deadlineTime, setDeadlineTime] = useState("17:00");
   const [taskId, setTaskId] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [draft, setDraft] = useState<DraftBlock[]>([]);
@@ -65,6 +66,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
     setTaskId(prefill.taskId ?? "");
     setHours(String(prefill.hours));
     setDeadline(prefill.deadline);
+    setDeadlineTime(prefill.deadlineTime || "17:00");
     setProposal(null);
     setDraft([]);
   }, [prefill]);
@@ -82,7 +84,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
       body: JSON.stringify({
         title: request.title,
         hours: request.hours,
-        deadline: new Date(`${request.deadline}T17:00:00`).toISOString(),
+        deadline: new Date(`${request.deadline}T${request.deadlineTime || "17:00"}:00`).toISOString(),
         taskId: request.taskId,
         timeZone: timeZone(),
         ...extra,
@@ -100,7 +102,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
     setBusy("propose");
     try {
       await saveAvailability();
-      await propose({ title, hours: Number(hours), deadline, taskId: taskId || null });
+      await propose({ title, hours: Number(hours), deadline, deadlineTime, taskId: taskId || null });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to suggest time.");
     } finally {
@@ -170,7 +172,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
         <label className="text-sm font-medium text-slate-800">What needs time?<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Draft the final report" className={inputClass} /></label>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm font-medium text-slate-800">Hours needed<input required min="0.5" max="80" step="0.5" type="number" value={hours} onChange={(event) => setHours(event.target.value)} className={inputClass} /></label>
-          <label className="text-sm font-medium text-slate-800">Finish by<input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} className={inputClass} /></label>
+          <div className="text-sm font-medium text-slate-800">Finish by<div className="mt-1.5 flex gap-2"><input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} aria-label="Finish by date" className={`${compactInput} min-w-0 flex-1`} /><input required type="time" step={900} value={deadlineTime} onChange={(event) => setDeadlineTime(event.target.value)} aria-label="Finish by time" className={`${compactInput} w-36 shrink-0`} /></div></div>
           <label className="text-sm font-medium text-slate-800">For task<select value={taskId} onChange={(event) => setTaskId(event.target.value)} className={inputClass}><option value="">No task</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
         </div>
         <details className="rounded-xl border border-violet-200 bg-white/70 px-3 py-2">
@@ -248,6 +250,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
 
 export default CalendarPlanningAssistant;
 
+const compactInput = "rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100";
 const inputClass = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100";
 const smallInput = "rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 outline-none focus:border-violet-600";
 const buttonClass = "rounded-full border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50";

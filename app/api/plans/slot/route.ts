@@ -8,7 +8,7 @@ import { PlanProjectError, resolvePlanProject } from "@/lib/planProject";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/plans/slot — { estimateMinutes, due?, reserved: [{start, end}], timeZone,
+// POST /api/plans/slot — { estimateMinutes, due?, deadline?, reserved: [{start, end}], timeZone,
 // projectId? | newProjectTitle? } finds a free work block for one task in a draft plan.
 // Returns { block: { start, end } | null } in local time. Saves nothing.
 export async function POST(request: Request) {
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     const { project } = await resolvePlanProject(user.id, body, { allowCreate: false });
     const block = await findPlanSlot(
       { userId: user.id, projectId: project.id, projectTitle: project.title, timeZone: safeTimeZone(body.timeZone), email: null },
-      { estimateMinutes: body.estimateMinutes, due: body.due, reserved: body.reserved }
+      { estimateMinutes: body.estimateMinutes, due: body.due, deadline: body.deadline, reserved: body.reserved }
     );
     return NextResponse.json({ ok: true, block });
   } catch (error) {
