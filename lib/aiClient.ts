@@ -239,3 +239,84 @@ export async function callLLM(
   const result = await callLLMResult(messages, maxTokens, temperature);
   return result.ok ? result.content : null;
 }
+
+// ---------------------------------------------------------------------------
+// Tool calling (central assistant). OpenAI chat-completions message shapes.
+
+export type ToolMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+
+export type ToolDefinition = {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+};
+
+export type ToolCallResult =
+  | {
+      ok: true;
+      content: string | null;
+      toolCalls: ToolCall[];
+      model: string;
+      usage: { inputTokens?: number; outputTokens?: number };
+    }
+  | { ok: false; reason: LLMFailureReason; httpStatus?: number; message?: string };
+
+/**
+ * One chat-completions call with tools. Unlike callLLMResult it does not log an
+ * AiRun itself: the assistant loop records each call so actions can link to it.
+ */
+export async function callLLMWithTools(
+  messages: ToolMessage[],
+  tools: ToolDefinition[],
+  options: { maxTokens?: number; temperature?: number; toolChoice?: "auto" | "none"; timeoutMs?: number } = {}
+): Promise<ToolCallResult> {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) return { ok: false, reason: "NOT_CONFIGURED" };
+  const model = process.env.OPENAI_ASSISTANT_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const baseUrl = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+
+  try {
+    const resp = await fetchWithTimeout(
+      `${baseUrl}/chat/completions`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages,
+          ...(tools.length ? { tools, tool_choice: options.toolChoice ?? "auto", parallel_tool_calls: true } : {}),
+          max_tokens: options.maxTokens ?? 900,
+          temperature: options.temperature ?? 0.2,
+        }),
+      },
+      options.timeoutMs ?? 60_000
+    );
+    if (!resp.ok) {
+      const errorText = await resp.text().catch(() => "");
+      console.error(`[aiClient] tool call error: ${resp.status} ${errorText.slice(0, 300)}`);
+      return { ok: false, reason: "HTTP_ERROR", httpStatus: resp.status, message: errorText.slice(0, 300) };
+    }
+    const data = await resp.json();
+    const message = data?.choices?.[0]?.message ?? {};
+    const toolCalls: ToolCall[] = Array.isArray(message.tool_calls)
+      ? message.tool_calls.filter((call: any) => call?.type === "function" && typeof call?.function?.name === "string")
+      : [];
+    return {
+      ok: true,
+      content: typeof message.content === "string" ? stripThinkBlocks(message.content) : null,
+      toolCalls,
+      model: typeof data?.model === "string" ? data.model : model,
+      usage: {
+        inputTokens: typeof data?.usage?.prompt_tokens === "number" ? data.usage.prompt_tokens : undefined,
+        outputTokens: typeof data?.usage?.completion_tokens === "number" ? data.usage.completion_tokens : undefined,
+      },
+    };
+  } catch (err: any) {
+    if (String(err?.name || "") === "AbortError") return { ok: false, reason: "TIMEOUT", message: "LLM request timed out" };
+    return { ok: false, reason: "EXCEPTION", message: String(err?.message || err) };
+  }
+}

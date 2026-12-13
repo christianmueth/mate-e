@@ -259,7 +259,9 @@ model AssistantAction {
   id         String    @id @default(cuid())
   userId     String
   runId      String?
+  projectId  String?
   tool       String
+  summary    String?  // one line shown on the chat card, e.g. "Created 4 tasks"
   args       Json
   before     Json?
   after      Json?

@@ -64,6 +64,8 @@ export async function GET(req: Request) {
       where: {
         userId: user.id,
         mode: { in: ["tutor_chat", "tutor_guidance", "study_recovery", "verify_answer", "compare_explanations"] },
+        // Central assistant turns share the tutor_chat mode (and its daily limit) but are a separate conversation.
+        AND: [{ OR: [{ origin: null }, { origin: { not: "central_assistant" } }] }],
         ...(deck ? { OR: [{ deckId: deck.id }, { deckId: null }] } : {}),
       },
       orderBy: { createdAt: "desc" },
@@ -134,6 +136,8 @@ export async function POST(req: Request) {
           where: {
             userId: user.id,
             mode: { in: ["tutor_chat", "tutor_guidance", "study_recovery", "verify_answer", "compare_explanations"] },
+            // Central assistant turns share the tutor_chat mode (and its daily limit) but are a separate conversation.
+            AND: [{ OR: [{ origin: null }, { origin: { not: "central_assistant" } }] }],
             ...(deck ? { OR: [{ deckId: deck.id }, { deckId: null }] } : {}),
           },
           orderBy: { createdAt: "desc" },

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
-import DoPageAssistant from "@/components/DoPageAssistant";
+import AssistantPanel from "@/components/AssistantPanel";
+import TaskListCard from "@/components/TaskListCard";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { deriveProjectName } from "@/lib/currentProject";
@@ -99,11 +100,10 @@ export default async function WorkspacePage() {
     <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
       <WorkspaceSectionNav currentPath="/app/workspace" projectName={memoryCard.workspaceName} />
 
-      <DoPageAssistant
-        title="Use Mate-E on the work itself"
-        subtitle="Run bounded AI guidance here on the active workspace instead of carrying a full chat surface across every page."
-        actions={doAssistantActions}
-      />
+      <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
+        <AssistantPanel quickActions={doAssistantActions} />
+        <TaskListCard />
+      </div>
 
       {secondaryActions.length ? (
         <section>
@@ -558,22 +558,23 @@ function buildDoAssistantActions(
     || primaryAction.title
     || workspaceName;
 
+  // Preset prompts to the central assistant, so they share its tools, memory and limits.
   return [
     {
-      label: "Define the next move",
-      prompt: `Turn ${activeFocus} into one concrete next step I can do now. Keep it bounded and practical.`,
+      label: "What should I do next?",
+      prompt: `Look at my open tasks for ${workspaceName} and tell me the one thing to do next and why. If that step is missing from my tasks, add it.`,
     },
     {
       label: "Find the blocker",
-      prompt: `What is the most likely blocker preventing progress on ${activeFocus}, and how should I resolve it first?`,
+      prompt: `What is most likely blocking progress on ${activeFocus}? Suggest how to clear it, add a task for the first step, and remember the blocker.`,
     },
     {
-      label: "Create a short plan",
-      prompt: `Build a short execution plan for ${activeFocus} with milestones, dependencies, and the first move to start with.`,
+      label: "Plan this week",
+      prompt: "Plan my week: pick the most important open tasks, find free time on my calendar, and add time blocks for them.",
     },
     {
-      label: "Give me an alternative",
-      prompt: `If ${primaryAction.title} is not the best next move for ${activeFocus}, what is the strongest alternative and why?`,
+      label: "Catch me up",
+      prompt: `Where am I on ${workspaceName}? Summarize what's done, what's overdue and what's next in a few lines.`,
     },
   ];
 }

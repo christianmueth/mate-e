@@ -1,0 +1,639 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import type { ToolDefinition } from "@/lib/aiClient";
+import { DEFAULT_AVAILABILITY, sanitizeAvailability } from "@/lib/calendarPlanner";
+import { completeTask, createTask, deleteTask, getTask, TaskError, taskSelect, updateTask, type TaskRecord } from "@/lib/tasks";
+import { formatLocal, localDay, parseLocalDateTime, zonedTimeToUtc } from "@/lib/assistant/time";
+
+/**
+ * The central assistant's tools. Each one is a JSON schema the model sees plus a server
+ * function. Tools come in three kinds (build guide, "Foundation"):
+ *   read         — runs immediately, nothing is logged
+ *   write        — applied immediately, logged to AssistantAction with before/after, undoable
+ *   consequential — saved as PROPOSED and only applied when the user approves (deletes)
+ */
+
+export type ToolContext = {
+  userId: string;
+  projectId: string;
+  projectTitle: string;
+  timeZone: string;
+  /** Email for event reminders, when known. */
+  email: string | null;
+};
+
+export type ToolKind = "read" | "write" | "consequential";
+
+export type ToolOutcome =
+  | { kind: "read"; result: unknown }
+  | { kind: "applied"; result: unknown; summary: string; before: unknown; after: unknown }
+  | { kind: "proposed"; summary: string };
+
+type Args = Record<string, unknown>;
+
+type ToolSpec = {
+  kind: ToolKind;
+  definition: ToolDefinition["function"];
+  run: (ctx: ToolContext, args: Args) => Promise<ToolOutcome>;
+  /** For consequential tools: what approving does. */
+  apply?: (ctx: ToolContext, args: Args) => Promise<{ result: unknown; summary: string; before: unknown; after: unknown }>;
+  /** Reverse an applied action from its stored before/after. */
+  undo?: (ctx: ToolContext, before: unknown, after: unknown) => Promise<void>;
+};
+
+export class ToolInputError extends Error {}
+
+// ---------------------------------------------------------------------------
+// Helpers
+
+const str = (value: unknown, max = 2000) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+
+function requiredId(args: Args, key: string) {
+  const id = str(args[key], 120);
+  if (!id) throw new ToolInputError(`${key} is required.`);
+  return id;
+}
+
+function localDate(ctx: ToolContext, value: unknown, label: string, defaultHour = 17) {
+  if (value === null || value === "") return null;
+  if (value === undefined) return undefined;
+  const parsed = parseLocalDateTime(value, ctx.timeZone, defaultHour);
+  if (!parsed) throw new ToolInputError(`${label} must be a date like 2026-12-18 or 2026-12-18T17:00.`);
+  return parsed;
+}
+
+/** Compact task shape for the model: local times, short field names. */
+function taskForModel(task: TaskRecord, ctx: ToolContext) {
+  return {
+    id: task.id,
+    title: task.title,
+    status: task.status,
+    priority: task.priority,
+    due: task.dueAt ? formatLocal(task.dueAt, ctx.timeZone) : null,
+    ...(task.estimateMinutes ? { estimate_minutes: task.estimateMinutes } : {}),
+    ...(task.recurrenceRule ? { recurrence: task.recurrenceRule } : {}),
+    ...(task.parentId ? { parent_task_id: task.parentId } : {}),
+    ...(task.dependsOnId ? { depends_on: task.dependsOnId } : {}),
+    ...(task.description ? { notes: task.description.slice(0, 200) } : {}),
+  };
+}
+
+async function ownedTask(ctx: ToolContext, taskId: string) {
+  const task = await getTask(ctx.userId, taskId);
+  if (!task || task.projectId !== ctx.projectId) throw new ToolInputError(`Task ${taskId} was not found in ${ctx.projectTitle}.`);
+  return task;
+}
+
+const eventSelect = { id: true, title: true, startsAt: true, endsAt: true, taskId: true, reminderMinutes: true } as const;
+type EventRecord = Prisma.CalendarEventGetPayload<{ select: typeof eventSelect }>;
+
+function eventForModel(event: EventRecord, ctx: ToolContext) {
+  return {
+    id: event.id,
+    title: event.title,
+    start: formatLocal(event.startsAt, ctx.timeZone),
+    end: formatLocal(event.endsAt, ctx.timeZone),
+    ...(event.taskId ? { task_id: event.taskId } : {}),
+    ...(event.reminderMinutes ? { reminder_minutes: event.reminderMinutes } : {}),
+  };
+}
+
+async function ownedEvent(ctx: ToolContext, eventId: string) {
+  const event = await prisma.calendarEvent.findFirst({ where: { id: eventId, userId: ctx.userId, deletedAt: null }, select: eventSelect });
+  if (!event) throw new ToolInputError(`Event ${eventId} was not found.`);
+  return event;
+}
+
+function wrapTaskError(error: unknown): never {
+  if (error instanceof TaskError) throw new ToolInputError(error.message);
+  throw error;
+}
+
+const TASK_FIELDS = ["title", "description", "status", "priority", "dueAt", "estimateMinutes", "recurrenceRule", "parentId", "dependsOnId", "position", "completedAt"] as const;
+
+function taskSnapshot(task: TaskRecord) {
+  const snapshot: Record<string, unknown> = { id: task.id };
+  for (const field of TASK_FIELDS) snapshot[field] = task[field] instanceof Date ? (task[field] as Date).toISOString() : task[field];
+  return snapshot;
+}
+
+function snapshotToData(snapshot: Record<string, unknown>) {
+  const data: Record<string, unknown> = {};
+  for (const field of TASK_FIELDS) {
+    if (!(field in snapshot)) continue;
+    const value = snapshot[field];
+    data[field] = (field === "dueAt" || field === "completedAt") && typeof value === "string" ? new Date(value) : value;
+  }
+  return data as Prisma.PlanTaskUncheckedUpdateInput;
+}
+
+// ---------------------------------------------------------------------------
+// Tools
+
+const tools: Record<string, ToolSpec> = {
+  list_tasks: {
+    kind: "read",
+    definition: {
+      name: "list_tasks",
+      description: "List tasks in the current project. Use filters to find tasks due in a range. Times are local to the user.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: { type: "string", enum: ["TODO", "DOING", "WAITING", "DONE"], description: "Only tasks with this status." },
+          due_from: { type: "string", description: "Only tasks due at or after this local date/time." },
+          due_to: { type: "string", description: "Only tasks due at or before this local date/time. A bare date includes the whole day." },
+          include_done: { type: "boolean", description: "Include completed tasks (default false)." },
+        },
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const dueFrom = localDate(ctx, args.due_from, "due_from", 0);
+      const dueTo = typeof args.due_to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.due_to.trim())
+        ? parseLocalDateTime(`${args.due_to.trim()}T23:59`, ctx.timeZone)
+        : localDate(ctx, args.due_to, "due_to");
+      const status = str(args.status, 10).toUpperCase();
+      const tasks = await prisma.planTask.findMany({
+        where: {
+          userId: ctx.userId,
+          projectId: ctx.projectId,
+          deletedAt: null,
+          ...(status ? { status } : args.include_done ? {} : { status: { not: "DONE" } }),
+          ...(dueFrom || dueTo ? { dueAt: { ...(dueFrom ? { gte: dueFrom } : {}), ...(dueTo ? { lte: dueTo } : {}) } } : {}),
+        },
+        orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { position: "asc" }],
+        take: 60,
+        select: taskSelect,
+      });
+      return { kind: "read", result: { count: tasks.length, tasks: tasks.map((task) => taskForModel(task, ctx)) } };
+    },
+  },
+
+  create_task: {
+    kind: "write",
+    definition: {
+      name: "create_task",
+      description: "Create a task in the current project. Use concrete, verb-first titles a person can finish in one sitting.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          notes: { type: "string" },
+          priority: { type: "integer", enum: [1, 2, 3], description: "1 high, 2 normal, 3 low." },
+          due: { type: "string", description: "Local due date or date-time, e.g. 2026-12-18 or 2026-12-18T09:00." },
+          estimate_minutes: { type: "integer" },
+          recurrence_rule: { type: "string", description: "RRULE for repeating tasks, e.g. FREQ=WEEKLY;BYDAY=FR." },
+          parent_task_id: { type: "string", description: "Make this a subtask of another task." },
+          depends_on: { type: "string", description: "Task id that must be finished first." },
+        },
+        required: ["title"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const task = await createTask(ctx.userId, ctx.projectId, {
+        title: args.title,
+        description: args.notes,
+        priority: args.priority,
+        dueAt: localDate(ctx, args.due, "due"),
+        estimateMinutes: args.estimate_minutes,
+        recurrenceRule: args.recurrence_rule,
+        parentId: args.parent_task_id,
+        dependsOnId: args.depends_on,
+      }, "ai").catch(wrapTaskError);
+      const due = task.dueAt ? ` (due ${formatLocal(task.dueAt, ctx.timeZone).replace("T", " ")})` : "";
+      return {
+        kind: "applied",
+        result: { created: taskForModel(task, ctx) },
+        summary: `Created task "${task.title}"${due}`,
+        before: null,
+        after: { taskId: task.id },
+      };
+    },
+    async undo(ctx, _before, after) {
+      const taskId = (after as { taskId?: string } | null)?.taskId;
+      if (taskId) await deleteTask(ctx.userId, taskId).catch(() => undefined);
+    },
+  },
+
+  update_tasks: {
+    kind: "write",
+    definition: {
+      name: "update_tasks",
+      description: "Change one or more tasks at once (reschedule, rename, reprioritize, change status). Use this for bulk moves like 'move everything due Friday to next week'. Set status DONE only via complete_task.",
+      parameters: {
+        type: "object",
+        properties: {
+          updates: {
+            type: "array",
+            maxItems: 50,
+            items: {
+              type: "object",
+              properties: {
+                task_id: { type: "string" },
+                title: { type: "string" },
+                notes: { type: "string" },
+                priority: { type: "integer", enum: [1, 2, 3] },
+                due: { type: ["string", "null"], description: "New local due date/time, or null to clear." },
+                status: { type: "string", enum: ["TODO", "DOING", "WAITING"] },
+                estimate_minutes: { type: ["integer", "null"] },
+              },
+              required: ["task_id"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["updates"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const updates = Array.isArray(args.updates) ? (args.updates as Args[]).slice(0, 50) : [];
+      if (!updates.length) throw new ToolInputError("updates must list at least one task.");
+      // Validate everything first so a bad entry does not leave a half-applied batch.
+      const prepared = [] as Array<{ task: TaskRecord; input: Record<string, unknown> }>;
+      for (const update of updates) {
+        const task = await ownedTask(ctx, requiredId(update, "task_id"));
+        const input: Record<string, unknown> = {};
+        if (update.title !== undefined) input.title = update.title;
+        if (update.notes !== undefined) input.description = update.notes;
+        if (update.priority !== undefined) input.priority = update.priority;
+        if (update.due !== undefined) input.dueAt = localDate(ctx, update.due, "due");
+        if (update.status !== undefined) {
+          if (String(update.status).toUpperCase() === "DONE") throw new ToolInputError("Use complete_task to mark a task done.");
+          input.status = update.status;
+        }
+        if (update.estimate_minutes !== undefined) input.estimateMinutes = update.estimate_minutes;
+        prepared.push({ task, input });
+      }
+      const before: Record<string, unknown>[] = [];
+      const changed: TaskRecord[] = [];
+      for (const { task, input } of prepared) {
+        before.push(taskSnapshot(task));
+        const { task: updated } = await updateTask(ctx.userId, task.id, input).catch(wrapTaskError);
+        changed.push(updated);
+      }
+      const names = changed.slice(0, 3).map((task) => `"${task.title}"`).join(", ");
+      return {
+        kind: "applied",
+        result: { updated: changed.map((task) => taskForModel(task, ctx)) },
+        summary: changed.length === 1 ? `Updated ${names}` : `Updated ${changed.length} tasks (${names}${changed.length > 3 ? ", …" : ""})`,
+        before,
+        after: changed.map(taskSnapshot),
+      };
+    },
+    async undo(ctx, before) {
+      for (const snapshot of (before as Record<string, unknown>[]) ?? []) {
+        await prisma.planTask.updateMany({ where: { id: String(snapshot.id), userId: ctx.userId }, data: snapshotToData(snapshot) as Prisma.PlanTaskUncheckedUpdateManyInput });
+      }
+    },
+  },
+
+  complete_task: {
+    kind: "write",
+    definition: {
+      name: "complete_task",
+      description: "Mark a task done. A repeating task automatically gets its next instance.",
+      parameters: { type: "object", properties: { task_id: { type: "string" } }, required: ["task_id"], additionalProperties: false },
+    },
+    async run(ctx, args) {
+      const task = await ownedTask(ctx, requiredId(args, "task_id"));
+      const { task: done, next } = await completeTask(ctx.userId, task.id).catch(wrapTaskError);
+      return {
+        kind: "applied",
+        result: { completed: taskForModel(done, ctx), ...(next ? { next_instance: taskForModel(next, ctx) } : {}) },
+        summary: `Completed "${done.title}"${next?.dueAt ? `; next one due ${formatLocal(next.dueAt, ctx.timeZone).slice(0, 10)}` : ""}`,
+        before: taskSnapshot(task),
+        after: { taskId: done.id, nextTaskId: next?.id ?? null },
+      };
+    },
+    async undo(ctx, before, after) {
+      const snapshot = before as Record<string, unknown>;
+      await prisma.planTask.updateMany({ where: { id: String(snapshot.id), userId: ctx.userId }, data: snapshotToData(snapshot) as Prisma.PlanTaskUncheckedUpdateManyInput });
+      const nextTaskId = (after as { nextTaskId?: string | null } | null)?.nextTaskId;
+      if (nextTaskId) await prisma.planTask.updateMany({ where: { id: nextTaskId, userId: ctx.userId }, data: { deletedAt: new Date() } });
+    },
+  },
+
+  delete_task: {
+    kind: "consequential",
+    definition: {
+      name: "delete_task",
+      description: "Propose deleting a task (and its subtasks). The user must approve before it happens.",
+      parameters: {
+        type: "object",
+        properties: { task_id: { type: "string" }, reason: { type: "string" } },
+        required: ["task_id"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const task = await ownedTask(ctx, requiredId(args, "task_id"));
+      return { kind: "proposed", summary: `Delete task "${task.title}"` };
+    },
+    async apply(ctx, args) {
+      const task = await ownedTask(ctx, requiredId(args, "task_id"));
+      const { deletedIds } = await deleteTask(ctx.userId, task.id).catch(wrapTaskError);
+      return { result: { deleted: deletedIds.length }, summary: `Deleted task "${task.title}"`, before: { deletedIds }, after: null };
+    },
+    async undo(ctx, before) {
+      const ids = (before as { deletedIds?: string[] } | null)?.deletedIds ?? [];
+      if (ids.length) await prisma.planTask.updateMany({ where: { id: { in: ids }, userId: ctx.userId }, data: { deletedAt: null } });
+    },
+  },
+
+  list_events: {
+    kind: "read",
+    definition: {
+      name: "list_events",
+      description: "List calendar events (all projects) between two local dates. Defaults to the next 7 days.",
+      parameters: {
+        type: "object",
+        properties: { from: { type: "string" }, to: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const from = localDate(ctx, args.from, "from", 0) ?? new Date();
+      const to = localDate(ctx, args.to, "to", 23) ?? new Date(from.getTime() + 7 * 86_400_000);
+      const events = await prisma.calendarEvent.findMany({
+        where: { userId: ctx.userId, deletedAt: null, startsAt: { lte: to }, endsAt: { gte: from } },
+        orderBy: { startsAt: "asc" },
+        take: 80,
+        select: eventSelect,
+      });
+      return { kind: "read", result: { count: events.length, events: events.map((event) => eventForModel(event, ctx)) } };
+    },
+  },
+
+  find_free_time: {
+    kind: "read",
+    definition: {
+      name: "find_free_time",
+      description: "Find open slots within the user's working hours that do not overlap existing events.",
+      parameters: {
+        type: "object",
+        properties: {
+          duration_minutes: { type: "integer", description: "Length of each slot." },
+          from: { type: "string", description: "Local date/time to start looking (default now)." },
+          to: { type: "string", description: "Local date/time to stop looking (default 7 days later)." },
+          count: { type: "integer", description: "How many slots to return (default 3, max 10)." },
+        },
+        required: ["duration_minutes"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const duration = Math.round(Number(args.duration_minutes));
+      if (!Number.isFinite(duration) || duration < 5 || duration > 600) throw new ToolInputError("duration_minutes must be between 5 and 600.");
+      const from = localDate(ctx, args.from, "from", 0) ?? new Date();
+      const to = localDate(ctx, args.to, "to", 23) ?? new Date(from.getTime() + 7 * 86_400_000);
+      const count = Math.min(10, Math.max(1, Math.round(Number(args.count) || 3)));
+      const slots = await findFreeSlots(ctx, { from, to, durationMinutes: duration, count });
+      return { kind: "read", result: { slots: slots.map((slot) => ({ start: formatLocal(slot.start, ctx.timeZone), end: formatLocal(slot.end, ctx.timeZone) })) } };
+    },
+  },
+
+  create_event: {
+    kind: "write",
+    definition: {
+      name: "create_event",
+      description: "Add an event or time block to the calendar. Check find_free_time first to avoid overlaps. reminder_minutes sends an email reminder before it starts.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          start: { type: "string", description: "Local start date-time, e.g. 2026-12-14T09:00." },
+          end: { type: "string", description: "Local end date-time." },
+          task_id: { type: "string", description: "Link the block to a task." },
+          reminder_minutes: { type: "integer", enum: [5, 15, 60, 1440] },
+          notes: { type: "string" },
+        },
+        required: ["title", "start", "end"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const title = str(args.title, 160);
+      if (!title) throw new ToolInputError("title is required.");
+      const start = localDate(ctx, args.start, "start", 9);
+      const end = localDate(ctx, args.end, "end", 10);
+      if (!start || !end || end <= start) throw new ToolInputError("end must be after start.");
+      const taskId = str(args.task_id, 120) || null;
+      if (taskId) await ownedTask(ctx, taskId);
+      const reminderMinutes = [5, 15, 60, 1440].includes(Number(args.reminder_minutes)) ? Number(args.reminder_minutes) : null;
+      const conflicts = await overlappingEvents(ctx, start, end);
+      const event = await prisma.calendarEvent.create({
+        data: {
+          userId: ctx.userId,
+          projectId: ctx.projectId,
+          title,
+          description: str(args.notes) || null,
+          startsAt: start,
+          endsAt: end,
+          timezone: ctx.timeZone,
+          taskId,
+          reminderMinutes: reminderMinutes && ctx.email ? reminderMinutes : null,
+          reminderEmail: reminderMinutes && ctx.email ? ctx.email : null,
+        },
+        select: eventSelect,
+      });
+      return {
+        kind: "applied",
+        result: {
+          created: eventForModel(event, ctx),
+          ...(conflicts.length ? { warning: `Overlaps ${conflicts.map((c) => `"${c.title}"`).join(", ")}` } : {}),
+          ...(reminderMinutes && !ctx.email ? { note: "No email on file, so no reminder was set." } : {}),
+        },
+        summary: `Added "${event.title}" on ${formatLocal(event.startsAt, ctx.timeZone).replace("T", " at ")}`,
+        before: null,
+        after: { eventId: event.id },
+      };
+    },
+    async undo(ctx, _before, after) {
+      const eventId = (after as { eventId?: string } | null)?.eventId;
+      if (eventId) await prisma.calendarEvent.updateMany({ where: { id: eventId, userId: ctx.userId }, data: { deletedAt: new Date() } });
+    },
+  },
+
+  move_event: {
+    kind: "write",
+    definition: {
+      name: "move_event",
+      description: "Move a calendar event to a new local start and end time.",
+      parameters: {
+        type: "object",
+        properties: { event_id: { type: "string" }, start: { type: "string" }, end: { type: "string" } },
+        required: ["event_id", "start", "end"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const event = await ownedEvent(ctx, requiredId(args, "event_id"));
+      const start = localDate(ctx, args.start, "start", 9);
+      const end = localDate(ctx, args.end, "end", 10);
+      if (!start || !end || end <= start) throw new ToolInputError("end must be after start.");
+      const updated = await prisma.calendarEvent.update({ where: { id: event.id }, data: { startsAt: start, endsAt: end, reminderSentAt: null }, select: eventSelect });
+      return {
+        kind: "applied",
+        result: { moved: eventForModel(updated, ctx) },
+        summary: `Moved "${event.title}" to ${formatLocal(start, ctx.timeZone).replace("T", " at ")}`,
+        before: { eventId: event.id, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() },
+        after: { eventId: event.id, startsAt: start.toISOString(), endsAt: end.toISOString() },
+      };
+    },
+    async undo(ctx, before) {
+      const b = before as { eventId: string; startsAt: string; endsAt: string };
+      await prisma.calendarEvent.updateMany({ where: { id: b.eventId, userId: ctx.userId }, data: { startsAt: new Date(b.startsAt), endsAt: new Date(b.endsAt), reminderSentAt: null } });
+    },
+  },
+
+  delete_event: {
+    kind: "consequential",
+    definition: {
+      name: "delete_event",
+      description: "Propose deleting a calendar event. The user must approve before it happens.",
+      parameters: { type: "object", properties: { event_id: { type: "string" } }, required: ["event_id"], additionalProperties: false },
+    },
+    async run(ctx, args) {
+      const event = await ownedEvent(ctx, requiredId(args, "event_id"));
+      return { kind: "proposed", summary: `Delete event "${event.title}" (${formatLocal(event.startsAt, ctx.timeZone).replace("T", " ")})` };
+    },
+    async apply(ctx, args) {
+      const event = await ownedEvent(ctx, requiredId(args, "event_id"));
+      await prisma.calendarEvent.update({ where: { id: event.id }, data: { deletedAt: new Date() } });
+      return { result: { deleted: true }, summary: `Deleted event "${event.title}"`, before: { eventId: event.id }, after: null };
+    },
+    async undo(ctx, before) {
+      const eventId = (before as { eventId?: string } | null)?.eventId;
+      if (eventId) await prisma.calendarEvent.updateMany({ where: { id: eventId, userId: ctx.userId }, data: { deletedAt: null } });
+    },
+  },
+
+  remember: {
+    kind: "write",
+    definition: {
+      name: "remember",
+      description: "Save something worth remembering about this project or the user: a decision, fact, preference or blocker. Keep it to one sentence. Do not save things already in tasks.",
+      parameters: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: ["decision", "fact", "preference", "blocker"] },
+          content: { type: "string" },
+          about: { type: "string", enum: ["project", "user"], description: "project (default) or the user in general." },
+        },
+        required: ["kind", "content"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const kind = ["decision", "fact", "preference", "blocker"].includes(String(args.kind)) ? String(args.kind) : "fact";
+      const content = str(args.content, 500);
+      if (!content) throw new ToolInputError("content is required.");
+      const memory = await prisma.projectMemory.create({
+        data: { userId: ctx.userId, projectId: args.about === "user" ? null : ctx.projectId, kind, content, sourceRef: "assistant" },
+        select: { id: true },
+      });
+      return { kind: "applied", result: { remembered: memory.id }, summary: `Remembered (${kind}): ${content}`, before: null, after: { memoryId: memory.id } };
+    },
+    async undo(ctx, _before, after) {
+      const memoryId = (after as { memoryId?: string } | null)?.memoryId;
+      if (memoryId) await prisma.projectMemory.updateMany({ where: { id: memoryId, userId: ctx.userId }, data: { deletedAt: new Date() } });
+    },
+  },
+
+  forget: {
+    kind: "write",
+    definition: {
+      name: "forget",
+      description: "Forget a remembered item that is wrong or out of date.",
+      parameters: { type: "object", properties: { memory_id: { type: "string" } }, required: ["memory_id"], additionalProperties: false },
+    },
+    async run(ctx, args) {
+      const memoryId = requiredId(args, "memory_id");
+      const memory = await prisma.projectMemory.findFirst({ where: { id: memoryId, userId: ctx.userId, deletedAt: null }, select: { id: true, content: true } });
+      if (!memory) throw new ToolInputError(`Memory ${memoryId} was not found.`);
+      await prisma.projectMemory.update({ where: { id: memory.id }, data: { deletedAt: new Date() } });
+      return { kind: "applied", result: { forgotten: memory.id }, summary: `Forgot: ${memory.content}`, before: { memoryId: memory.id }, after: null };
+    },
+    async undo(ctx, before) {
+      const memoryId = (before as { memoryId?: string } | null)?.memoryId;
+      if (memoryId) await prisma.projectMemory.updateMany({ where: { id: memoryId, userId: ctx.userId }, data: { deletedAt: null } });
+    },
+  },
+};
+
+export const TOOL_DEFINITIONS: ToolDefinition[] = Object.values(tools).map((tool) => ({ type: "function", function: tool.definition }));
+
+export function getTool(name: string) {
+  return Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : null;
+}
+
+// ---------------------------------------------------------------------------
+// Calendar helpers
+
+async function overlappingEvents(ctx: ToolContext, start: Date, end: Date) {
+  return prisma.calendarEvent.findMany({
+    where: { userId: ctx.userId, deletedAt: null, startsAt: { lt: end }, endsAt: { gt: start }, recurrence: "NONE" },
+    select: { id: true, title: true },
+    take: 5,
+  });
+}
+
+/**
+ * Free slots inside working hours (CalendarAvailability, evaluated in the user's zone)
+ * that overlap no event. Recurring events are expanded for the search window.
+ */
+export async function findFreeSlots(ctx: ToolContext, options: { from: Date; to: Date; durationMinutes: number; count: number }) {
+  const [availabilityRecord, events] = await Promise.all([
+    prisma.calendarAvailability.findUnique({ where: { userId: ctx.userId } }),
+    prisma.calendarEvent.findMany({
+      where: { userId: ctx.userId, deletedAt: null, startsAt: { lte: options.to } },
+      select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
+    }),
+  ]);
+  const availability = availabilityRecord ? sanitizeAvailability(availabilityRecord) : DEFAULT_AVAILABILITY;
+  const busy = expandBusy(events, options.from, options.to);
+  const slots: Array<{ start: Date; end: Date }> = [];
+  const stepMs = 30 * 60_000;
+  const durationMs = options.durationMinutes * 60_000;
+
+  for (let dayCursor = new Date(options.from); dayCursor <= options.to && slots.length < options.count; dayCursor = new Date(dayCursor.getTime() + 86_400_000)) {
+    const day = localDay(dayCursor, ctx.timeZone);
+    if (!availability.workdays.includes(day.weekday)) continue;
+    const dayStart = zonedTimeToUtc(day.year, day.month, day.day, Math.floor(availability.startMinutes / 60), availability.startMinutes % 60, ctx.timeZone);
+    const dayEnd = zonedTimeToUtc(day.year, day.month, day.day, Math.floor(availability.endMinutes / 60), availability.endMinutes % 60, ctx.timeZone);
+    let candidate = new Date(Math.max(dayStart.getTime(), Math.ceil(options.from.getTime() / stepMs) * stepMs));
+    while (candidate.getTime() + durationMs <= Math.min(dayEnd.getTime(), options.to.getTime()) && slots.length < options.count) {
+      const candidateEnd = new Date(candidate.getTime() + durationMs);
+      const clash = busy.find((block) => candidate < block.end && candidateEnd > block.start);
+      if (clash) {
+        candidate = new Date(Math.ceil(clash.end.getTime() / stepMs) * stepMs);
+        continue;
+      }
+      slots.push({ start: candidate, end: candidateEnd });
+      candidate = candidateEnd;
+    }
+  }
+  return slots;
+}
+
+function expandBusy(events: Array<{ startsAt: Date; endsAt: Date; recurrence: string; recurrenceUntil: Date | null }>, from: Date, to: Date) {
+  const blocks: Array<{ start: Date; end: Date }> = [];
+  for (const event of events) {
+    const duration = event.endsAt.getTime() - event.startsAt.getTime();
+    if (event.recurrence === "NONE") {
+      if (event.endsAt > from && event.startsAt < to) blocks.push({ start: event.startsAt, end: event.endsAt });
+      continue;
+    }
+    for (let start = new Date(event.startsAt), guard = 0; start < to && guard < 800; guard++) {
+      if (event.recurrenceUntil && start > event.recurrenceUntil) break;
+      const end = new Date(start.getTime() + duration);
+      if (end > from) blocks.push({ start: new Date(start), end });
+      if (event.recurrence === "DAILY") start.setUTCDate(start.getUTCDate() + 1);
+      else if (event.recurrence === "WEEKLY") start.setUTCDate(start.getUTCDate() + 7);
+      else start.setUTCMonth(start.getUTCMonth() + 1);
+    }
+  }
+  return blocks.sort((a, b) => a.start.getTime() - b.start.getTime());
+}
