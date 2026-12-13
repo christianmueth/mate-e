@@ -201,7 +201,7 @@ function buildCommandPresets(context: WorkspaceContext, pathname: string): Comma
     return [
       {
         label: "Clean layout",
-        prompt: `Clean up the current whiteboard${whiteboardGoal ? ` for ${whiteboardGoal}` : ""} and suggest a more readable layout.`,
+        prompt: `Group related items${whiteboardGoal ? ` about ${whiteboardGoal}` : ""} and lay the board out so it's easy to read.`,
         action: { kind: "whiteboard", command: "assist", intent: "clean-sketch" },
       },
       {
@@ -225,8 +225,8 @@ function buildCommandPresets(context: WorkspaceContext, pathname: string): Comma
         action: { kind: "whiteboard", command: "assist", intent: "relationships" },
       },
       {
-        label: "Generate board image",
-        prompt: `Generate a helpful visual for the current whiteboard${whiteboardGoal ? ` about ${whiteboardGoal}` : ""}.`,
+        label: "Draw a visual",
+        prompt: `A clear labeled drawing that explains ${whiteboardGoal || boardName || "the main idea on this board"}.`,
         action: { kind: "whiteboard", command: "image" },
       },
     ];
@@ -326,7 +326,7 @@ function classifyWhiteboardPrompt(prompt: string):
   | { kind: "operations"; builder: "execution-plan" | "task-extractor" } {
   const normalized = prompt.toLowerCase();
 
-  if (matchesPrompt(normalized, ["image", "illustration", "diagram image", "generate visual", "render", "mockup"])) {
+  if (matchesPrompt(normalized, ["draw", "sketch", "picture", "image", "illustration", "generate visual", "render", "mockup"])) {
     return { kind: "whiteboard", command: "image" };
   }
 

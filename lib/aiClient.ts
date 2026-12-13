@@ -116,6 +116,8 @@ export type CallLLMOptions = {
   disableOpenAICompat?: boolean;
   /** Labels the AiRun row this call writes. Every call is logged; unlabeled ones as "unlabeled". */
   run?: AiRunContext;
+  /** Overrides OPENAI_MODEL for this call (a chat-completions model that accepts max_tokens). */
+  model?: string;
 };
 
 export async function callLLMResult(
@@ -127,7 +129,7 @@ export async function callLLMResult(
   const result = await callOpenAI(messages, maxTokens, temperature, options);
   if (!(result.ok === false && result.reason === "NOT_CONFIGURED")) {
     await logAiRunInBackground(options?.run ?? { feature: "unlabeled" }, {
-      model: (result.ok && result.model) || process.env.OPENAI_MODEL || "gpt-4o-mini",
+      model: (result.ok && result.model) || options?.model || process.env.OPENAI_MODEL || "gpt-4o-mini",
       ok: result.ok,
       inputTokens: result.ok ? result.usage?.inputTokens : null,
       outputTokens: result.ok ? result.usage?.outputTokens : null,
@@ -143,7 +145,7 @@ async function callOpenAI(
   options?: CallLLMOptions
 ): Promise<CallLLMResult> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = options?.model || process.env.OPENAI_MODEL || "gpt-4o-mini";
   const baseUrl = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
   const endpoint = `${baseUrl}/chat/completions`;
   const timeoutMs =
