@@ -5,6 +5,7 @@ import { markAiRunAccepted, recordAiRun, type AiRunTrigger } from "@/lib/aiRuns"
 import { runAfterResponse, track } from "@/lib/analytics";
 import { buildAssistantContext } from "@/lib/assistant/context";
 import { extractMemoriesInBackground } from "@/lib/projectMemory";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 import { cleanSuggestions, getTool, TOOL_DEFINITIONS, ToolInputError, type TaskSuggestion, type ToolContext } from "@/lib/assistant/tools";
 
 /**
@@ -144,6 +145,7 @@ export async function runAssistant(input: {
   }
 
   const appliedCount = actions.filter((action) => action.status === "APPLIED").length;
+  if (actions.some((action) => action.status === "APPLIED" && /event|plan|delete_task/i.test(action.tool))) syncGoogleSoon(input.userId);
   if (appliedCount && runIds[0]) void markAiRunAccepted(runIds[0], true);
   if (appliedCount) {
     runAfterResponse(() => track(input.userId, "ai_output_accepted", { projectId: input.projectId, properties: { via: "applied", count: appliedCount } }));

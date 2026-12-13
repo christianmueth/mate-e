@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ActionError, approveAction, rejectAction, undoAction } from "@/lib/assistant/actions";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           ? await undoAction(userId, id)
           : null;
     if (!action) return NextResponse.json({ ok: false, error: "op must be approve, reject or undo." }, { status: 400 });
+    // Approving or undoing can add, move or remove calendar events.
+    if (op !== "reject") syncGoogleSoon(userId);
     return NextResponse.json({ ok: true, action });
   } catch (error) {
     if (error instanceof ActionError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });

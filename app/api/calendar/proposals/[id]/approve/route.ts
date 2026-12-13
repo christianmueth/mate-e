@@ -4,6 +4,7 @@ import { track } from "@/lib/analytics";
 import { prisma } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { safeTimeZone } from "@/lib/assistant/time";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,6 +61,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (created.kind === "created") {
       after(() => track(user.id, "scheduling_proposal_accepted", { projectId: project.id, properties: { proposalId: id, events: created.count } }));
     }
+    syncGoogleSoon(user.id);
     return NextResponse.json({ ok: true, created: created.kind === "created" ? created.count : 0, alreadyApproved: created.kind === "approved" });
   } catch (error) {
     console.error("[CalendarProposalApprove] POST failed:", error);

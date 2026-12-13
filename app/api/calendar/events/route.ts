@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { parseCalendarEvent } from "@/lib/calendarEventInput";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,9 @@ const eventSelect = {
   reminderMinutes: true,
   taskId: true,
   projectId: true,
+  allDay: true,
+  externalSource: true,
+  externalUrl: true,
   task: { select: { id: true, title: true, status: true, dueAt: true } },
 } as const;
 
@@ -74,6 +78,7 @@ export async function POST(request: Request) {
       data: { ...input.data, userId: user.id, projectId: project.id, reminderEmail: input.data.reminderMinutes === null ? null : user.email },
       select: eventSelect,
     });
+    syncGoogleSoon(user.id);
     return NextResponse.json({ ok: true, event }, { status: 201 });
   } catch (error) {
     console.error("[CalendarEvents] POST failed:", error);

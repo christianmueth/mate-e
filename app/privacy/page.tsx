@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         <ul>
           <li><strong>Account information:</strong> your name, email address and profile picture, and sign-in identifiers from our authentication provider (including Google, if you sign in with Google).</li>
           <li><strong>Content you create:</strong> projects, tasks, plans, notes, calendar events, scheduled instructions, follow-ups, documents, whiteboards, uploads and your conversations with the assistant.</li>
-          <li><strong>Google Calendar data, if you connect it:</strong> the events on your calendars (titles, times, and whether you are busy). See &ldquo;Google user data&rdquo; below.</li>
+          <li><strong>Google Calendar data, if you connect it:</strong> your calendars and the events on them (titles, times, descriptions and links). See &ldquo;Google user data&rdquo; below.</li>
           <li><strong>Payment information:</strong> if you subscribe, our payment processor (Stripe) collects your card details. We receive only your subscription status and billing identifiers, never your full card number.</li>
           <li><strong>Usage and device information:</strong> pages and features used, emails opened or clicked, browser type, time zone, and logs and diagnostics used to keep the service working and secure.</li>
         </ul>
@@ -45,14 +45,21 @@ export default function PrivacyPage() {
       <section>
         <h2>Google user data</h2>
         <p>
-          If you choose to connect your Google account, Mate-E asks for read-only access to your Google Calendar
-          (<code>calendar.readonly</code>). We use this data only to provide features you can see in Mate-E:
+          If you choose to connect Google Calendar, Mate-E asks Google for permission to see your calendars
+          (<code>calendar.readonly</code>) and to view and edit events on them (<code>calendar.events</code>). We use this access only
+          to provide features you can see in Mate-E and control in its calendar settings:
         </p>
         <ul>
-          <li>showing your Google Calendar events alongside your Mate-E plans;</li>
+          <li>showing the events from your primary Google calendar in Mate-E&rsquo;s calendar, and keeping them up to date;</li>
+          <li>adding the events you create in Mate-E, including work blocks from your plans, to your Google Calendar;</li>
+          <li>updating or deleting an event in Google Calendar when you change or delete it in Mate-E, and the other way round;</li>
           <li>finding free time and avoiding conflicts when Mate-E schedules work blocks;</li>
           <li>including your day&rsquo;s events in your briefing.</li>
         </ul>
+        <p>
+          Mate-E only writes to your Google Calendar to reflect what you do in Mate-E. It does not change or delete events you have not
+          changed or deleted in Mate-E. You can turn off either direction of syncing at any time.
+        </p>
         <p>
           To create plans, event titles and times may be sent to our AI provider to process your request. They are not used to train
           AI models. We do not sell Google user data, use it for advertising, or use it to build profiles of you for any other purpose.
@@ -68,7 +75,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           You can disconnect Google Calendar in Mate-E at any time. When you do, we stop syncing and delete the copies of your Google
-          events stored by Mate-E. You can also revoke Mate-E&rsquo;s access in your Google Account&rsquo;s{" "}
+          events stored by Mate-E. Events Mate-E already added to your Google Calendar stay there, and you can delete them in Google.
+          You can also revoke Mate-E&rsquo;s access in your Google Account&rsquo;s{" "}
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">third-party access settings</a>;
           syncing then stops.
         </p>

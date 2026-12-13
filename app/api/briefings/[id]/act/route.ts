@@ -5,6 +5,7 @@ import { findFreeSlots } from "@/lib/assistant/tools";
 import { localDay, safeTimeZone, zonedTimeToUtc } from "@/lib/assistant/time";
 import type { BriefingData } from "@/lib/briefing";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 import { completeTask, getTask, TaskError } from "@/lib/tasks";
 
 export const runtime = "nodejs";
@@ -79,6 +80,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       select: { id: true },
     });
     const label = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(start);
+    syncGoogleSoon(userId);
     return NextResponse.json({ ok: true, message: `Added to your calendar: ${label}`, undo: { kind: "event", eventId: event.id } });
   } catch (error) {
     if (error instanceof TaskError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
@@ -99,5 +101,6 @@ async function undo(userId: string, raw: unknown) {
   } else {
     return NextResponse.json({ ok: false, error: "Nothing to undo." }, { status: 400 });
   }
+  syncGoogleSoon(userId);
   return NextResponse.json({ ok: true, message: "Undone." });
 }

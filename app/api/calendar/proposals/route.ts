@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     const [availabilityRecord, events] = await Promise.all([
       prisma.calendarAvailability.findUnique({ where: { userId: user.id } }),
       prisma.calendarEvent.findMany({
-        where: { userId: user.id, startsAt: { lte: deadline }, deletedAt: null },
+        where: { userId: user.id, startsAt: { lte: deadline }, deletedAt: null, allDay: false },
         select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
       }),
     ]);

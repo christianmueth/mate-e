@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { parseCalendarEvent } from "@/lib/calendarEventInput";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       data: { ...input.data, reminderSentAt: null },
     });
     if (!result.count) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });
+    syncGoogleSoon(user);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[CalendarEvent] PATCH failed:", error);
@@ -44,6 +46,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     // Soft delete: keeps history so AI-made changes can be undone.
     const result = await prisma.calendarEvent.updateMany({ where: { id, userId: user, deletedAt: null }, data: { deletedAt: new Date() } });
     if (!result.count) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });
+    syncGoogleSoon(user);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[CalendarEvent] DELETE failed:", error);

@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { toast } from "sonner";
 import CalendarPlanningAssistant, { type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import TimeGrid from "@/components/calendar/TimeGrid";
+import GoogleCalendarPanel from "@/components/calendar/GoogleCalendarPanel";
 import {
   addDays,
   colorFor,
@@ -289,6 +290,8 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
           </div>
         </div>
 
+        <GoogleCalendarPanel onChanged={loadCalendar} />
+
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <div className="flex rounded-full border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="Which events">
             <button type="button" onClick={() => { setScope("all"); setTaskFilter(null); }} aria-pressed={scope === "all" && !taskFilter} className={scope === "all" && !taskFilter ? segmentActive : segment}>All projects</button>
@@ -337,13 +340,13 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
                         <button
                           key={occurrence.key}
                           type="button"
-                          draggable
+                          draggable={!occurrence.event.allDay}
                           onDragStart={() => setDraggedEvent(occurrence.event)}
                           onDragEnd={() => setDraggedEvent(null)}
                           onClick={() => openEvent(occurrence.event, occurrence)}
                           className={`block w-full truncate rounded-md border px-1.5 py-0.5 text-left text-[11px] ${colorFor(occurrence.event.projectId, projects).block}`}
                         >
-                          <span className="font-medium">{formatTime(occurrence.start)}</span> {occurrence.event.title}
+                          {occurrence.event.allDay ? null : <span className="font-medium">{formatTime(occurrence.start)} </span>}{occurrence.event.title}
                         </button>
                       ))}
                       {dayItems.length > 3 ? (
@@ -417,6 +420,29 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
               </div>
               <button type="button" onClick={() => setDialog(null)} aria-label="Close" className={iconButton}>×</button>
             </div>
+            {editingEvent?.externalSource ? (
+              <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                <span>{editingEvent.externalSource === "google" ? "From your Google Calendar. Changes here update Google too." : "Also on your Google Calendar. Changes here update Google too."}</span>
+                {editingEvent.externalUrl ? <a href={editingEvent.externalUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-cyan-800 underline-offset-2 hover:underline">Open in Google Calendar</a> : null}
+              </p>
+            ) : null}
+            {editingEvent?.allDay ? (
+              <div className="mt-4 grid gap-3">
+                <p className="text-lg font-semibold text-slate-950">{editingEvent.title}</p>
+                <p className="text-sm text-slate-600">
+                  All day · {new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date(editingEvent.startsAt))}
+                  {addDays(startOfDay(new Date(editingEvent.startsAt)), 1) < new Date(editingEvent.endsAt)
+                    ? ` – ${new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(addDays(new Date(editingEvent.endsAt), -1))}`
+                    : ""}
+                </p>
+                {editingEvent.description ? <p className="whitespace-pre-wrap text-sm text-slate-700">{editingEvent.description}</p> : null}
+                <p className="text-xs text-slate-500">All-day events are changed in Google Calendar. They don&rsquo;t count as busy time when Mate-E plans.</p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button type="button" onClick={() => setDialog(null)} className={secondaryButtonClass}>Close</button>
+                  <button type="button" onClick={() => void deleteEvent()} disabled={saving} className="ml-auto rounded-full border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-60">Delete</button>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={submitEvent} className="mt-4 grid gap-3">
               <label className="text-sm font-medium text-slate-800">Title<input required autoFocus value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className={inputClass} /></label>
               <div className="grid grid-cols-3 gap-3">
@@ -439,8 +465,8 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
                 <summary className="cursor-pointer text-sm font-medium text-slate-800">Repeat, reminder and notes</summary>
                 <div className="mt-3 grid gap-3">
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <label className="text-sm font-medium text-slate-800">Repeats<select value={form.recurrence} onChange={(event) => setForm({ ...form, recurrence: event.target.value as Recurrence })} className={inputClass}><option value="NONE">Does not repeat</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select></label>
-                    <label className="text-sm font-medium text-slate-800">Until<input disabled={form.recurrence === "NONE"} type="date" value={form.recurrenceUntil} onChange={(event) => setForm({ ...form, recurrenceUntil: event.target.value })} className={inputClass} /></label>
+                    <label className={`text-sm font-medium text-slate-800 ${editingEvent?.externalSource === "google" ? "hidden" : ""}`}>Repeats<select value={form.recurrence} onChange={(event) => setForm({ ...form, recurrence: event.target.value as Recurrence })} className={inputClass}><option value="NONE">Does not repeat</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select></label>
+                    <label className={`text-sm font-medium text-slate-800 ${editingEvent?.externalSource === "google" ? "hidden" : ""}`}>Until<input disabled={form.recurrence === "NONE"} type="date" value={form.recurrenceUntil} onChange={(event) => setForm({ ...form, recurrenceUntil: event.target.value })} className={inputClass} /></label>
                     <label className="text-sm font-medium text-slate-800">Email reminder<select value={form.reminderMinutes} onChange={(event) => setForm({ ...form, reminderMinutes: event.target.value })} className={inputClass}><option value="">None</option><option value="5">5 min before</option><option value="15">15 min before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label>
                   </div>
                   <label className="text-sm font-medium text-slate-800">Notes<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${inputClass} min-h-20`} /></label>
@@ -452,6 +478,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
                 {editingEvent ? <button type="button" onClick={() => void deleteEvent()} disabled={saving} className="ml-auto rounded-full border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-60">Delete</button> : null}
               </div>
             </form>
+            )}
           </div>
         </div>
       ) : null}
@@ -472,7 +499,7 @@ function DayAgenda({
   onSelect: (occurrence: Occurrence) => void;
   onAdd: () => void;
 }) {
-  const total = occurrences.reduce((sum, occurrence) => sum + minutesBetween(occurrence.start, occurrence.end), 0);
+  const total = occurrences.filter((occurrence) => !occurrence.event.allDay).reduce((sum, occurrence) => sum + minutesBetween(occurrence.start, occurrence.end), 0);
   return (
     <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex items-baseline justify-between gap-2">
@@ -486,7 +513,7 @@ function DayAgenda({
               <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${colorFor(occurrence.event.projectId, projects).dot}`} />
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-medium text-slate-500">
-                  {formatTime(occurrence.start)} – {formatTime(occurrence.end)} · {formatDuration(minutesBetween(occurrence.start, occurrence.end))}
+                  {occurrence.event.allDay ? "All day" : `${formatTime(occurrence.start)} – ${formatTime(occurrence.end)} · ${formatDuration(minutesBetween(occurrence.start, occurrence.end))}`}
                 </span>
                 <span className="block truncate text-sm font-semibold text-slate-950">{occurrence.event.title}</span>
                 <span className="block truncate text-xs text-slate-500">
