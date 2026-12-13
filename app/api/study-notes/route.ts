@@ -4,6 +4,7 @@ import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { callLLMResult } from "@/lib/aiClient";
 import { prisma, safeUpsertUser } from "@/lib/db";
+import { WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,6 @@ export const maxDuration = 60;
 
 const MODEL = "gpt-4o-mini";
 const MAX_SOURCE_CHARS = 30_000;
-const WORKSPACE_BRIEFING_CARD_QUESTION = "__WORKSPACE_BRIEFING__";
 
 function cleanText(s: string) { return s.replace(/\s+/g, " ").trim(); }
 function truncate(s: string, max = MAX_SOURCE_CHARS) { return s.length > max ? s.slice(0, max) : s; }

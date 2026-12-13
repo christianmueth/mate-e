@@ -565,8 +565,35 @@ const tools: Record<string, ToolSpec> = {
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = Object.values(tools).map((tool) => ({ type: "function", function: tool.definition }));
 
+/**
+ * Actions recorded by features outside the chat (not offered to the model) that still
+ * appear in the action log and can be undone.
+ */
+const internalTools: Record<string, ToolSpec> = {
+  apply_plan: {
+    kind: "write",
+    definition: { name: "apply_plan", description: "Internal: tasks and time blocks added from a generated plan.", parameters: { type: "object" } },
+    async run() {
+      throw new ToolInputError("apply_plan is not callable.");
+    },
+    async undo(ctx, _before, after) {
+      const record = (after ?? {}) as { taskIds?: unknown; eventIds?: unknown };
+      const taskIds = Array.isArray(record.taskIds) ? record.taskIds.filter((id): id is string => typeof id === "string") : [];
+      const eventIds = Array.isArray(record.eventIds) ? record.eventIds.filter((id): id is string => typeof id === "string") : [];
+      const now = new Date();
+      if (eventIds.length) {
+        await prisma.calendarEvent.updateMany({ where: { id: { in: eventIds }, userId: ctx.userId, deletedAt: null }, data: { deletedAt: now } });
+      }
+      if (taskIds.length) {
+        await prisma.planTask.updateMany({ where: { id: { in: taskIds }, userId: ctx.userId, deletedAt: null }, data: { deletedAt: now } });
+      }
+    },
+  },
+};
+
 export function getTool(name: string) {
-  return Object.prototype.hasOwnProperty.call(tools, name) ? tools[name] : null;
+  if (Object.prototype.hasOwnProperty.call(tools, name)) return tools[name];
+  return Object.prototype.hasOwnProperty.call(internalTools, name) ? internalTools[name] : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -584,7 +611,10 @@ async function overlappingEvents(ctx: ToolContext, start: Date, end: Date) {
  * Free slots inside working hours (CalendarAvailability, evaluated in the user's zone)
  * that overlap no event. Recurring events are expanded for the search window.
  */
-export async function findFreeSlots(ctx: ToolContext, options: { from: Date; to: Date; durationMinutes: number; count: number }) {
+export async function findFreeSlots(
+  ctx: ToolContext,
+  options: { from: Date; to: Date; durationMinutes: number; count: number; extraBusy?: Array<{ start: Date; end: Date }> }
+) {
   const [availabilityRecord, events] = await Promise.all([
     prisma.calendarAvailability.findUnique({ where: { userId: ctx.userId } }),
     prisma.calendarEvent.findMany({
@@ -593,7 +623,7 @@ export async function findFreeSlots(ctx: ToolContext, options: { from: Date; to:
     }),
   ]);
   const availability = availabilityRecord ? sanitizeAvailability(availabilityRecord) : DEFAULT_AVAILABILITY;
-  const busy = expandBusy(events, options.from, options.to);
+  const busy = [...expandBusy(events, options.from, options.to), ...(options.extraBusy ?? [])];
   const slots: Array<{ start: Date; end: Date }> = [];
   const stepMs = 30 * 60_000;
   const durationMs = options.durationMinutes * 60_000;

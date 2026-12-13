@@ -272,7 +272,13 @@ export type ToolCallResult =
 export async function callLLMWithTools(
   messages: ToolMessage[],
   tools: ToolDefinition[],
-  options: { maxTokens?: number; temperature?: number; toolChoice?: "auto" | "none"; timeoutMs?: number } = {}
+  options: {
+    maxTokens?: number;
+    temperature?: number;
+    /** "auto", "none", or the name of one tool the model must call. */
+    toolChoice?: "auto" | "none" | { function: string };
+    timeoutMs?: number;
+  } = {}
 ): Promise<ToolCallResult> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) return { ok: false, reason: "NOT_CONFIGURED" };
@@ -288,7 +294,15 @@ export async function callLLMWithTools(
         body: JSON.stringify({
           model,
           messages,
-          ...(tools.length ? { tools, tool_choice: options.toolChoice ?? "auto", parallel_tool_calls: true } : {}),
+          ...(tools.length
+            ? {
+                tools,
+                tool_choice: typeof options.toolChoice === "object"
+                  ? { type: "function", function: { name: options.toolChoice.function } }
+                  : options.toolChoice ?? "auto",
+                parallel_tool_calls: typeof options.toolChoice !== "object",
+              }
+            : {}),
           max_tokens: options.maxTokens ?? 900,
           temperature: options.temperature ?? 0.2,
         }),
