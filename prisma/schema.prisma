@@ -49,6 +49,7 @@ model User {
   goals         Goal[]
   aiRuns        AiRun[]
   followUps     FollowUp[]
+  scheduledRuns ScheduledRun[]
 }
 
 // One row per meaningful product action (build guide, Phase 0 instrumentation).
@@ -95,6 +96,7 @@ model WorkspaceProject {
   proposals CalendarProposal[]
   memories  ProjectMemory[]
   scheduledInstructions ScheduledInstruction[]
+  scheduledRuns ScheduledRun[]
   aiRuns    AiRun[]
 
   @@index([userId, deletedAt, updatedAt])
@@ -290,14 +292,44 @@ model ScheduledInstruction {
   lastRunAt   DateTime?
   enabled     Boolean   @default(true)
   kind        String    @default("custom") // custom, briefing, weekly_review
+  // Short label shown in the app and email subject, e.g. "Friday progress summary".
+  title       String?
+  emailEnabled Boolean  @default(true)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   project     WorkspaceProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  runs        ScheduledRun[]
 
   @@index([enabled, nextRunAt])
   @@index([userId])
+}
+
+// One result of a scheduled instruction: a morning briefing or a custom run's report
+// (build guide, Feature 3). Shown as a card on the Do page and optionally emailed.
+model ScheduledRun {
+  id            String    @id @default(cuid())
+  userId        String
+  instructionId String?
+  projectId     String?
+  kind          String    // briefing, custom, weekly_review
+  title         String
+  body          String
+  // Briefing: { items: [...], followUps: [...], events: [...] }; custom: { actions: [...] }
+  data          Json?
+  status        String    @default("READY") // READY, SKIPPED, FAILED
+  emailedAt     DateTime?
+  openedAt      DateTime?
+  clickedAt     DateTime?
+  dismissedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instruction   ScheduledInstruction? @relation(fields: [instructionId], references: [id], onDelete: SetNull)
+  project       WorkspaceProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([instructionId, createdAt])
 }
 
 model Goal {

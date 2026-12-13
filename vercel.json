@@ -13,6 +13,10 @@
     {
       "path": "/api/cron/project-summaries",
       "schedule": "30 8 * * *"
+    },
+    {
+      "path": "/api/cron/scheduled-instructions",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

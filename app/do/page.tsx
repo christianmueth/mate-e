@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import AssistantPanel from "@/components/AssistantPanel";
+import BriefingCard from "@/components/BriefingCard";
+import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import ProjectMemoryCard from "@/components/ProjectMemoryCard";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
 import TaskListCard from "@/components/TaskListCard";
@@ -106,12 +108,17 @@ export default async function WorkspacePage() {
 
       {welcomeBack ? <WelcomeBackCard projectId={welcomeBack.projectId} since={welcomeBack.since} /> : null}
 
+      <BriefingCard />
+
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <AssistantPanel quickActions={doAssistantActions} />
         <TaskListCard />
       </div>
 
-      <ProjectMemoryCard />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <ProjectMemoryCard />
+        <ScheduledInstructionsCard />
+      </div>
 
       {secondaryActions.length ? (
         <section>

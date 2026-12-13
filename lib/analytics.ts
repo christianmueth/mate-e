@@ -19,6 +19,12 @@ export const ANALYTICS_EVENTS = [
   // Project memory
   "memory_edited",
   "welcome_back_shown",
+  // Scheduled instructions and briefing
+  "scheduled_run",
+  "briefing_opened",
+  "briefing_clicked",
+  "briefing_action",
+  "scheduled_instruction_created",
   // Progress
   "task_completed",
   "scheduling_proposal_created",
