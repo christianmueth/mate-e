@@ -21,10 +21,10 @@ export default function LegalPage({ title, children }: { title: string; children
   );
 }
 
-export function LegalLinks({ className = "" }: { className?: string }) {
+export function LegalLinks({ className = "", showHome = true }: { className?: string; showHome?: boolean }) {
   return (
     <nav aria-label="Legal" className={`flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-slate-500 ${className}`}>
-      <Link href="/" className="hover:text-slate-900">Home</Link>
+      {showHome ? <Link href="/" className="hover:text-slate-900">Home</Link> : null}
       <Link href="/about" className="hover:text-slate-900">About</Link>
       <Link href="/privacy" className="hover:text-slate-900">Privacy Policy</Link>
       <Link href="/terms" className="hover:text-slate-900">Terms of Service</Link>
