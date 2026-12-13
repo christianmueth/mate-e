@@ -14,7 +14,7 @@ import { captureHref } from "@/lib/routes";
  * applies or discards it. Applied edits can be undone.
  */
 
-type Saved = { title: string; notes: string };
+type Saved = { title: string; notes: string; slug?: string };
 type Proposal = { captureId: string; title: string; notes: string; summary: string };
 export type CapturePreview = { title: string; notes: string; summary: string; apply: () => void; discard: () => void; applying: boolean };
 type Entry =
@@ -130,11 +130,11 @@ export default function CaptureAssistant({
     const response = await fetch(`/api/captures/${encodeURIComponent(captureId)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(saved),
+      body: JSON.stringify({ title: saved.title, notes: saved.notes }),
     });
-    const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string; error?: string } | null;
+    const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string; slug?: string; error?: string } | null;
     if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save that change.");
-    return { title: data.title ?? saved.title, notes: data.notes ?? saved.notes };
+    return { title: data.title ?? saved.title, notes: data.notes ?? saved.notes, slug: data.slug };
   }
 
   async function apply(entryId: string) {

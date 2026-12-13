@@ -378,12 +378,15 @@ model Deck {
   source        String?
   /// WorkspaceProject the deck (capture) belongs to. Plain id, no FK, so deleting a project never deletes captures.
   projectId     String?
+  /// Readable address for a capture (briefing): /briefings/<slug>, unique per user. Set from the title.
+  slug          String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cards         Card[]
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   reasoningRuns ReasoningRun[]
 
+  @@unique([userId, slug])
   @@index([userId, projectId, createdAt])
 }
 

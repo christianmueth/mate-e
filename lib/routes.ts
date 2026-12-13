@@ -10,8 +10,9 @@ export const ROUTES = {
   reasoning: "/reasoning",
 } as const;
 
-export function captureHref(id: string) {
-  return `/capture/${encodeURIComponent(id)}`;
+/** A saved briefing's page: /briefings/<slug>, or its id when the slug isn't known (that redirects). */
+export function captureHref(id: string, slug?: string | null) {
+  return `/briefings/${encodeURIComponent(slug || id)}`;
 }
 
 export function deckHref(id: string) {
@@ -19,7 +20,7 @@ export function deckHref(id: string) {
 }
 
 // Signed-in app sections (everything that sits behind the workspace chrome).
-const APP_PREFIXES = ["/do", "/plan", "/capture", "/billing", "/deck", "/reasoning"];
+const APP_PREFIXES = ["/do", "/plan", "/capture", "/briefings", "/billing", "/deck", "/reasoning"];
 
 export function isAppPath(pathname: string | null | undefined) {
   const path = String(pathname || "");
@@ -28,5 +29,5 @@ export function isAppPath(pathname: string | null | undefined) {
 
 export function isCapturePath(pathname: string | null | undefined) {
   const path = String(pathname || "");
-  return path === "/capture" || path.startsWith("/capture/");
+  return path === "/capture" || path.startsWith("/capture/") || path === "/briefings" || path.startsWith("/briefings/");
 }

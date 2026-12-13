@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { CaptureSummary } from "@/lib/captures";
+import { captureHref } from "@/lib/routes";
 
 /** Browsable list of the user's past captures, with search and delete. */
 
@@ -99,7 +100,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
                   : "group relative rounded-2xl border border-slate-200 bg-white px-3 py-2.5 hover:border-slate-300 hover:bg-slate-50"
                 }
               >
-                <Link href={`/capture/${encodeURIComponent(capture.id)}`} className="block pr-14" aria-current={active ? "page" : undefined}>
+                <Link href={captureHref(capture.id, capture.slug)} className="block pr-14" aria-current={active ? "page" : undefined}>
                   <p className="truncate text-sm font-medium text-slate-950">{capture.title}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {formatDate(capture.createdAt)}

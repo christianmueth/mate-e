@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { captureHref } from "@/lib/routes";
 
 export default async function DeckCarousel({ userId }: { userId: string }) {
   if (!userId) return null;
@@ -9,7 +10,7 @@ export default async function DeckCarousel({ userId }: { userId: string }) {
       where: { user: { clerkUserId: userId } },
       orderBy: { updatedAt: "desc" },
       take: 12,
-      select: { id: true, title: true, cards: { orderBy: { createdAt: "asc" }, take: 1, select: { question: true } }, _count: { select: { cards: true } } },
+      select: { id: true, slug: true, title: true, cards: { orderBy: { createdAt: "asc" }, take: 1, select: { question: true } }, _count: { select: { cards: true } } },
     });
     if (decks.length === 0) return null;
 
@@ -24,7 +25,7 @@ export default async function DeckCarousel({ userId }: { userId: string }) {
             {decks.map((d) => (
               (() => {
                 const briefingDeck = d.cards[0]?.question === "__WORKSPACE_BRIEFING__";
-                const href = briefingDeck ? `/capture/${encodeURIComponent(d.id)}` : `/deck/${d.id}`;
+                const href = briefingDeck ? captureHref(d.id, d.slug) : `/deck/${d.id}`;
                 return (
               <Link
                 key={d.id}

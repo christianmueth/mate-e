@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma, safeUpsertUser } from "@/lib/db";
-import { listCaptures, MAX_CAPTURE_NOTES, MAX_CAPTURE_TITLE, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
+import { assignCaptureSlug, listCaptures, MAX_CAPTURE_NOTES, MAX_CAPTURE_TITLE, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
 export const runtime = "nodejs";
@@ -55,7 +55,8 @@ export async function POST(request: Request) {
       },
       select: { id: true },
     });
-    return NextResponse.json({ ok: true, id: deck.id }, { status: 201 });
+    const slug = await assignCaptureSlug(user.id, deck.id, title).catch(() => null);
+    return NextResponse.json({ ok: true, id: deck.id, slug }, { status: 201 });
   } catch (error) {
     console.error("[Captures] create failed:", error);
     return NextResponse.json({ ok: false, error: "Unable to save the capture." }, { status: 500 });
