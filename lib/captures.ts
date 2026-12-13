@@ -18,11 +18,12 @@ function preview(markdown: string) {
     .slice(0, 180);
 }
 
-export async function listCaptures(userId: string, options: { query?: string; take?: number } = {}): Promise<CaptureSummary[]> {
+export async function listCaptures(userId: string, options: { projectId?: string | null; query?: string; take?: number } = {}): Promise<CaptureSummary[]> {
   const query = options.query?.trim().slice(0, 100);
   const decks = await prisma.deck.findMany({
     where: {
       userId,
+      ...(options.projectId ? { projectId: options.projectId } : {}),
       cards: { some: { question: WORKSPACE_BRIEFING_CARD_QUESTION } },
       ...(query
         ? {

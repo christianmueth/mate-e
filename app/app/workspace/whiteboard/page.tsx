@@ -8,7 +8,7 @@ import { getCurrentProjectFrame } from "@/lib/currentProject";
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceWhiteboardPage() {
-  const { projectName } = await getCurrentProjectFrame();
+  const { projectId, isFirstProject, projectName } = await getCurrentProjectFrame();
 
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-5 p-4 md:p-6">
@@ -44,7 +44,7 @@ export default async function WorkspaceWhiteboardPage() {
         <h2 className="text-sm font-semibold text-slate-950">Board</h2>
         <p className="text-sm text-slate-600">Sketch, arrange notes and images, or ask the assistant to organize it.</p>
       </div>
-      <WorkspaceWhiteboard />
+      <WorkspaceWhiteboard key={projectId ?? "none"} projectId={projectId} ownsLegacyBoard={isFirstProject} />
     </div>
   );
 }

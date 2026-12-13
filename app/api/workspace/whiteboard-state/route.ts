@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { Prisma } from "@prisma/client";
 import { prisma, safeUpsertUser } from "@/lib/db";
+import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,8 +77,9 @@ export async function GET(req: Request) {
 
     const requestUrl = new URL(req.url);
     const requestedBoardId = cleanString(requestUrl.searchParams.get("boardId"));
+    const project = await getActiveWorkspaceProject(user.id);
     const runs = await prisma.reasoningRun.findMany({
-      where: { userId: user.id, mode: "workspace_whiteboard_state", origin: "workspace_whiteboard" },
+      where: { userId: user.id, projectId: project.id, mode: "workspace_whiteboard_state", origin: "workspace_whiteboard" },
       orderBy: { createdAt: "desc" },
       select: { id: true, createdAt: true, metadata: true },
       take: 200,
@@ -111,6 +113,7 @@ export async function GET(req: Request) {
       savedAt: selected?.savedAt ?? null,
       boardId: selected?.boardId ?? null,
       boardName: selected?.boardName ?? null,
+      projectId: project.id,
     });
   } catch (error) {
     console.error("[WorkspaceWhiteboard] GET failed:", error);
@@ -148,9 +151,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, boardId, boardName, savedAt: null, degraded: true });
     }
 
+    const project = await getActiveWorkspaceProject(user.id);
     const saved = await prisma.reasoningRun.create({
       data: {
         userId: user.id,
+        projectId: project.id,
         mode: "workspace_whiteboard_state",
         origin: "workspace_whiteboard",
         title: boardName,
@@ -190,8 +195,9 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ ok: true, deletedCount: 0 });
     }
 
+    const project = await getActiveWorkspaceProject(user.id);
     const runs = await prisma.reasoningRun.findMany({
-      where: { userId: user.id, mode: "workspace_whiteboard_state", origin: "workspace_whiteboard" },
+      where: { userId: user.id, projectId: project.id, mode: "workspace_whiteboard_state", origin: "workspace_whiteboard" },
       select: { id: true, metadata: true },
       take: 500,
     });
@@ -241,8 +247,9 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ ok: false, error: "Board not found." }, { status: 404 });
     }
 
+    const project = await getActiveWorkspaceProject(user.id);
     const runs = await prisma.reasoningRun.findMany({
-      where: { userId: user.id, mode: "workspace_whiteboard_state", origin: "workspace_whiteboard" },
+      where: { userId: user.id, projectId: project.id, mode: "workspace_whiteboard_state", origin: "workspace_whiteboard" },
       select: { id: true, metadata: true },
       take: 500,
     });

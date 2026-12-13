@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   WORKSPACE_CONTEXT_EVENT,
   createEmptyWorkspaceContext,
+  readStoredWorkspaceProjectId,
   readWorkspaceContext,
   sanitizeWorkspaceContext,
+  writeStoredWorkspaceProjectId,
   writeWorkspaceContext,
   type WorkspaceContext,
 } from "@/lib/workspaceContext";
@@ -16,6 +18,7 @@ export default function WorkspaceContextSync() {
   const [context, setContext] = useState<WorkspaceContext>(createEmptyWorkspaceContext());
   const isHydratingRef = useRef(true);
   const lastSyncedRef = useRef<string | null>(null);
+  const projectIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     setContext(readWorkspaceContext());
@@ -32,41 +35,50 @@ export default function WorkspaceContextSync() {
     return () => window.removeEventListener(WORKSPACE_CONTEXT_EVENT, onWorkspaceContext);
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  // Load the active project's context from the server. The local copy only wins when it
+  // belongs to the same project and is newer.
+  async function hydrateFromServer(isCancelled: () => boolean = () => false) {
+    try {
+      const response = await fetch("/api/workspace/context", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = await safeJson(response);
+      const remoteContext = sanitizeWorkspaceContext(data?.context);
+      const serverProjectId = typeof data?.projectId === "string" ? data.projectId : null;
+      const localContext = readWorkspaceContext();
+      const sameProject = !serverProjectId || readStoredWorkspaceProjectId() === serverProjectId;
 
-    async function hydrateFromServer() {
-      try {
-        const response = await fetch("/api/workspace/context", { cache: "no-store" });
-        if (!response.ok) return;
-        const data = await safeJson(response);
-        const remoteContext = sanitizeWorkspaceContext(data?.context);
-        const localContext = readWorkspaceContext();
-
-        if (!remoteContext) {
-          lastSyncedRef.current = serializeComparableContext(localContext);
-          return;
-        }
-
+      let nextContext: WorkspaceContext;
+      if (!sameProject) {
+        nextContext = remoteContext ?? createEmptyWorkspaceContext();
+      } else if (!remoteContext) {
+        nextContext = localContext;
+      } else {
         const localTime = new Date(localContext.updatedAt).getTime();
         const remoteTime = new Date(remoteContext.updatedAt).getTime();
-        const nextContext = remoteTime > localTime ? remoteContext : localContext;
-
-        if (!cancelled && serializeComparableContext(nextContext) !== serializeComparableContext(localContext)) {
-          writeWorkspaceContext(nextContext);
-        }
-
-        lastSyncedRef.current = serializeComparableContext(nextContext);
-      } finally {
-        isHydratingRef.current = false;
+        nextContext = remoteTime > localTime ? remoteContext : localContext;
       }
+
+      if (isCancelled()) return;
+      if (serverProjectId) {
+        projectIdRef.current = serverProjectId;
+        writeStoredWorkspaceProjectId(serverProjectId);
+      }
+      lastSyncedRef.current = serializeComparableContext(nextContext);
+      if (!sameProject || serializeComparableContext(nextContext) !== serializeComparableContext(localContext)) {
+        writeWorkspaceContext(nextContext);
+      }
+    } finally {
+      isHydratingRef.current = false;
     }
+  }
 
-    void hydrateFromServer();
-
+  useEffect(() => {
+    let cancelled = false;
+    void hydrateFromServer(() => cancelled);
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate once on mount
   }, []);
 
   useEffect(() => {
@@ -83,8 +95,15 @@ export default function WorkspaceContextSync() {
           body: JSON.stringify({
             context,
             deckId: context.activeStudySet?.deckId || null,
+            projectId: projectIdRef.current,
           }),
         });
+        if (response.status === 409) {
+          // Another tab switched projects: load the new project's context instead of saving.
+          isHydratingRef.current = true;
+          await hydrateFromServer();
+          return;
+        }
         if (!response.ok) return;
         lastSyncedRef.current = comparable;
       } catch {
@@ -98,7 +117,7 @@ export default function WorkspaceContextSync() {
   return null;
 }
 
-async function safeJson(response: Response): Promise<any | null> {
+async function safeJson(response: Response): Promise<{ context?: unknown; projectId?: unknown } | null> {
   try {
     const text = await response.text();
     return text ? JSON.parse(text) : null;

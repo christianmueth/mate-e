@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { clearLocalProjectState } from "@/lib/workspaceContext";
 
 type ProjectSummary = {
   id: string;
@@ -68,8 +69,7 @@ export default function ProjectSwitcher({ projectName }: { projectName: string }
     if (project.active) return setOpen(false);
     if (await send(`/api/projects/${project.id}`, "PATCH", { active: true }, "Couldn't switch projects.")) {
       setOpen(false);
-      setProjects(null);
-      router.refresh();
+      reloadIntoActiveProject();
     }
   }
 
@@ -81,9 +81,17 @@ export default function ProjectSwitcher({ projectName }: { projectName: string }
       setNewTitle("");
       setOpen(false);
       setProjects(null);
-      toast.success(`Created ${title}`);
-      router.refresh();
+      reloadIntoActiveProject();
     }
+  }
+
+  /**
+   * Full reload after a switch: panels that loaded data on mount (assistant, tasks,
+   * calendar, board, captures) would otherwise keep showing the previous project.
+   */
+  function reloadIntoActiveProject() {
+    clearLocalProjectState();
+    window.location.assign(window.location.pathname);
   }
 
   async function rename(event: React.FormEvent) {

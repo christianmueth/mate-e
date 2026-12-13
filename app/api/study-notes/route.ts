@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import { callLLMResult } from "@/lib/aiClient";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
+import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -290,10 +291,12 @@ export async function POST(req: Request) {
       const userRow = await safeUpsertUser(authResult.userId, { id: true });
       if (userRow) after(() => track(userRow.id, "ai_request", { properties: { feature: "study_notes" } }));
       if (userRow) {
+        const project = await getActiveWorkspaceProject(userRow.id).catch(() => null);
         const deck = await prisma.deck.create({
           data: {
             title,
             userId: userRow.id,
+            projectId: project?.id ?? null,
             source,
             cards: {
               create: {

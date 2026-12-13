@@ -10,6 +10,7 @@ import { sanitizeTutorChatSessionContext, type TutorChatSessionContext } from "@
 import { sanitizeWorkspaceContext, summarizeWorkspaceContext, type WorkspaceContext } from "@/lib/workspaceContext";
 import { buildWorkspaceConstitutionPrompt } from "@/lib/workspaceConstitution";
 import { buildProjectContext } from "@/lib/projectContext";
+import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,9 +61,11 @@ export async function GET(req: Request) {
 
     const deck = requestedDeckId ? await loadOwnedDeck(user.id, requestedDeckId) : null;
     const studentState = formatStudentState(user.studentState);
+    const activeProject = await getActiveWorkspaceProject(user.id).catch(() => null);
     const recentRuns = await prisma.reasoningRun.findMany({
       where: {
         userId: user.id,
+        ...(activeProject ? { projectId: activeProject.id } : {}),
         mode: { in: ["tutor_chat", "tutor_guidance", "study_recovery", "verify_answer", "compare_explanations"] },
         // Central assistant turns share the tutor_chat mode (and its daily limit) but are a separate conversation.
         AND: [{ OR: [{ origin: null }, { origin: { not: "central_assistant" } }] }],
@@ -131,10 +134,12 @@ export async function POST(req: Request) {
 
     const deck = user && body.deckId ? await loadOwnedDeck(user.id, body.deckId) : null;
     const studentState = user ? formatStudentState(user.studentState) : formatStudentState(null);
+    const activeProject = user ? await getActiveWorkspaceProject(user.id).catch(() => null) : null;
     const recentRuns = user
       ? await prisma.reasoningRun.findMany({
           where: {
             userId: user.id,
+            ...(activeProject ? { projectId: activeProject.id } : {}),
             mode: { in: ["tutor_chat", "tutor_guidance", "study_recovery", "verify_answer", "compare_explanations"] },
             // Central assistant turns share the tutor_chat mode (and its daily limit) but are a separate conversation.
             AND: [{ OR: [{ origin: null }, { origin: { not: "central_assistant" } }] }],
@@ -195,6 +200,7 @@ export async function POST(req: Request) {
       ? await prisma.reasoningRun.create({
           data: {
             userId: user.id,
+            projectId: activeProject?.id ?? null,
             deckId: deck?.id ?? null,
             mode: "tutor_chat",
             origin: "persistent_tutor_panel",

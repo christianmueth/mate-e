@@ -49,7 +49,7 @@ export async function getActiveWorkspaceProject(userId: string, context?: Worksp
 
   if (!isPlaceholderProjectTitle(active.title)) return active;
 
-  const contextTitle = deriveWorkspaceProjectTitle(await resolveContext(userId, context));
+  const contextTitle = deriveWorkspaceProjectTitle(await resolveContext(userId, context, active.id));
   const nextTitle = contextTitle || (active.title !== DEFAULT_PROJECT_TITLE ? DEFAULT_PROJECT_TITLE : null);
   if (!nextTitle || nextTitle === active.title) return active;
 
@@ -93,9 +93,9 @@ async function createFirstProject(userId: string, title: string) {
   return project;
 }
 
-async function resolveContext(userId: string, context: WorkspaceContext | null | undefined) {
+async function resolveContext(userId: string, context: WorkspaceContext | null | undefined, projectId?: string) {
   if (context !== undefined) return context;
-  return (await getLatestPersistedWorkspaceContext(userId).catch(() => ({ context: null }))).context;
+  return (await getLatestPersistedWorkspaceContext(userId, projectId).catch(() => ({ context: null }))).context;
 }
 
 export async function listProjects(userId: string) {
@@ -157,4 +157,17 @@ export async function setActiveProject(userId: string, projectId: string) {
   if (!project) return null;
   await prisma.user.update({ where: { id: userId }, data: { activeProjectId: project.id } });
   return project;
+}
+
+/**
+ * The user's first project. Data saved before multiple projects existed (old captures,
+ * boards, chat) was assigned to it, and browser copies from that time belong to it too.
+ */
+export async function getFirstProjectId(userId: string) {
+  const first = await prisma.workspaceProject.findFirst({
+    where: { userId, deletedAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  return first?.id ?? null;
 }

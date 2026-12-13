@@ -291,7 +291,13 @@ const BOARD_PRESETS: Array<{
   },
 ];
 
-export default function WorkspaceWhiteboard() {
+/**
+ * projectId keys the browser's copy of the board, so each project has its own board.
+ * ownsLegacyBoard: this is the user's first project, which inherits the board saved
+ * before projects existed.
+ */
+export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard = false }: { projectId?: string | null; ownsLegacyBoard?: boolean } = {}) {
+  const storageKey = projectId ? `${WHITEBOARD_STORAGE_KEY}:${projectId}` : WHITEBOARD_STORAGE_KEY;
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -604,8 +610,10 @@ export default function WorkspaceWhiteboard() {
 
   useEffect(() => {
     const raw =
-      window.localStorage.getItem(WHITEBOARD_STORAGE_KEY) ??
-      window.localStorage.getItem(LEGACY_WHITEBOARD_STORAGE_KEY);
+      window.localStorage.getItem(storageKey) ??
+      (ownsLegacyBoard || !projectId
+        ? window.localStorage.getItem(WHITEBOARD_STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_WHITEBOARD_STORAGE_KEY)
+        : null);
     if (!raw) {
       setHistoryBaseline(createEmptySnapshot());
       setHasHydratedLocalState(true);
@@ -619,19 +627,23 @@ export default function WorkspaceWhiteboard() {
       setHistoryBaseline(snapshot);
       setHasLocalSnapshot(hasMeaningfulBoardContent(snapshot));
     } catch {
-      window.localStorage.removeItem(WHITEBOARD_STORAGE_KEY);
-      window.localStorage.removeItem(LEGACY_WHITEBOARD_STORAGE_KEY);
+      window.localStorage.removeItem(storageKey);
       setHistoryBaseline(createEmptySnapshot());
     } finally {
       setHasHydratedLocalState(true);
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per project
+  }, [storageKey]);
 
   useEffect(() => {
     if (!hasHydratedLocalState) return;
     const snapshot = currentSnapshot();
-    window.localStorage.setItem(WHITEBOARD_STORAGE_KEY, JSON.stringify(snapshot));
-    window.localStorage.setItem(LEGACY_WHITEBOARD_STORAGE_KEY, JSON.stringify(snapshot));
+    window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
+    if (projectId && ownsLegacyBoard) {
+      // Migrated into this project's key; the shared copy would leak into new projects.
+      window.localStorage.removeItem(WHITEBOARD_STORAGE_KEY);
+      window.localStorage.removeItem(LEGACY_WHITEBOARD_STORAGE_KEY);
+    }
     setHasLocalSnapshot(hasMeaningfulBoardContent(snapshot));
   }, [annotations, boardImages, hasHydratedLocalState, notes, shapes, strokes, toolMode, viewportOffset, viewportScale, workspaceGoal]);
 
@@ -1342,8 +1354,7 @@ export default function WorkspaceWhiteboard() {
     setViewportOffset({ x: 0, y: 0 });
     clearSelection();
     setRemoteSavedAt(null);
-    window.localStorage.removeItem(WHITEBOARD_STORAGE_KEY);
-    window.localStorage.removeItem(LEGACY_WHITEBOARD_STORAGE_KEY);
+    window.localStorage.removeItem(storageKey);
   }
 
   function addAnnotation() {
