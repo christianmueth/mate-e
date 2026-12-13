@@ -71,14 +71,17 @@ export function freeIntervals({
   from,
   to,
   timeZone,
+  extraBusy = [],
 }: {
   availability: Availability;
   events: PlannerEvent[];
   from: Date;
   to: Date;
   timeZone: string;
+  /** More times to keep free, e.g. slots of a suggestion the user asked to replace. */
+  extraBusy?: Array<{ start: Date; end: Date }>;
 }) {
-  const busy = expandBusy(events, from, to);
+  const busy = [...expandBusy(events, from, to), ...extraBusy].sort((a, b) => a.start.getTime() - b.start.getTime());
   const intervals: Array<{ start: Date; end: Date }> = [];
   for (let dayCursor = new Date(from); dayCursor <= to; dayCursor = new Date(dayCursor.getTime() + 86_400_000)) {
     const day = localDay(dayCursor, timeZone);
@@ -104,6 +107,61 @@ export function freeIntervals({
   });
 }
 
+/** What the user asked for when re-suggesting ("mornings only, not Friday, 2h max"). */
+export type SchedulingPreferences = {
+  timeOfDay?: "any" | "morning" | "afternoon" | "evening";
+  /** 0 = Sunday ... 6 = Saturday. */
+  avoidWeekdays?: number[];
+  maxBlockMinutes?: number | null;
+  /** Local date YYYY-MM-DD; nothing earlier. */
+  notBefore?: string | null;
+};
+
+export function sanitizePreferences(value: unknown): SchedulingPreferences {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const record = value as Record<string, unknown>;
+  const timeOfDay = ["morning", "afternoon", "evening"].includes(String(record.timeOfDay)) ? (record.timeOfDay as SchedulingPreferences["timeOfDay"]) : "any";
+  const avoidWeekdays = Array.isArray(record.avoidWeekdays)
+    ? [...new Set(record.avoidWeekdays.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))]
+    : [];
+  const max = Number(record.maxBlockMinutes);
+  const notBefore = typeof record.notBefore === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.notBefore) ? record.notBefore : null;
+  return {
+    timeOfDay,
+    avoidWeekdays,
+    maxBlockMinutes: Number.isFinite(max) && max >= MIN_BLOCK_MINUTES ? Math.min(Math.round(max / 15) * 15, 12 * 60) : null,
+    notBefore,
+  };
+}
+
+/** Narrow working hours and days to the user's preferences. */
+function applyPreferences(availability: Availability, preferences: SchedulingPreferences): Availability {
+  let { startMinutes, endMinutes } = availability;
+  if (preferences.timeOfDay === "morning") endMinutes = Math.min(endMinutes, 12 * 60);
+  if (preferences.timeOfDay === "afternoon") startMinutes = Math.max(startMinutes, 12 * 60);
+  if (preferences.timeOfDay === "evening") {
+    startMinutes = Math.max(startMinutes, 17 * 60);
+    endMinutes = Math.max(endMinutes, 21 * 60);
+  }
+  const avoid = new Set(preferences.avoidWeekdays ?? []);
+  return { workdays: availability.workdays.filter((day) => !avoid.has(day)), startMinutes, endMinutes };
+}
+
+/** Cut stretches longer than maxMinutes into sessions with a 30 minute break between. */
+function capIntervals(intervals: Array<{ start: Date; end: Date }>, maxMinutes: number | null | undefined) {
+  if (!maxMinutes) return intervals;
+  const pieces: Array<{ start: Date; end: Date }> = [];
+  for (const interval of intervals) {
+    let cursor = interval.start.getTime();
+    while (interval.end.getTime() - cursor >= MIN_BLOCK_MINUTES * 60_000) {
+      const end = Math.min(cursor + maxMinutes * 60_000, interval.end.getTime());
+      pieces.push({ start: new Date(cursor), end: new Date(end) });
+      cursor = end + 30 * 60_000;
+    }
+  }
+  return pieces;
+}
+
 /**
  * Book totalMinutes of focused time before the deadline. The whole amount goes in one
  * block when any free stretch is long enough (earliest first). Otherwise it uses the
@@ -117,6 +175,8 @@ export function buildConflictFreeProposal({
   events,
   timeZone = "UTC",
   now = new Date(),
+  preferences = {},
+  avoid = [],
 }: {
   title: string;
   deadline: Date;
@@ -125,9 +185,19 @@ export function buildConflictFreeProposal({
   events: PlannerEvent[];
   timeZone?: string;
   now?: Date;
+  preferences?: SchedulingPreferences;
+  /** Slots to steer away from (the suggestion being replaced). */
+  avoid?: Array<{ start: Date; end: Date }>;
 }): { blocks: ProposedBlock[] } | { blocks: ProposedBlock[]; error: string } {
-  if (availability.endMinutes <= availability.startMinutes) return { blocks: [], error: "Set an availability end time after the start time." };
-  const free = freeIntervals({ availability, events, from: now, to: deadline, timeZone });
+  const hours = applyPreferences(availability, preferences);
+  if (hours.endMinutes <= hours.startMinutes) return { blocks: [], error: "Those preferences leave no hours in the day to schedule. Try loosening them." };
+  if (!hours.workdays.length) return { blocks: [], error: "Those preferences leave no days to schedule on. Try loosening them." };
+  let from = now;
+  if (preferences.notBefore) {
+    const [year, month, day] = preferences.notBefore.split("-").map(Number);
+    from = new Date(Math.max(now.getTime(), zonedTimeToUtc(year, month, day, 0, 0, timeZone).getTime()));
+  }
+  const free = capIntervals(freeIntervals({ availability: hours, events, from, to: deadline, timeZone, extraBusy: avoid }), preferences.maxBlockMinutes);
   const minutesOf = (interval: { start: Date; end: Date }) => Math.floor((interval.end.getTime() - interval.start.getTime()) / 60_000);
   const block = (start: Date, minutes: number): ProposedBlock => ({
     title,

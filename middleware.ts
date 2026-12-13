@@ -18,7 +18,17 @@ const isPublicRoute = createRouteMatcher([
   "/api/youtube-transcript(.*)",
 ]);
 
+// Production sign-in (Clerk) only works on the custom domain. The default Vercel
+// domain serves the same app but sign-in silently fails there, so send people over.
+const CANONICAL_ORIGIN = "https://mate-e.com";
+const NON_CANONICAL_HOSTS = new Set(["mate-e.vercel.app", "www.mate-e.com"]);
+
 export default clerkMiddleware(async (auth, request) => {
+  const host = (request.headers.get("host") || "").toLowerCase();
+  if (NON_CANONICAL_HOSTS.has(host) && !request.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.redirect(new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, CANONICAL_ORIGIN), 308);
+  }
+
   const traceId = request.headers.get("x-quickstud-trace") || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 
   // Propagate trace id to downstream handlers and back to the client.

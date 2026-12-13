@@ -2,7 +2,6 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { parseCalendarEvent } from "@/lib/calendarEventInput";
-import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,15 +14,18 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const body = await request.json() as Record<string, unknown>;
     const input = parseCalendarEvent(body);
     if (!input.ok) return NextResponse.json({ ok: false, error: input.error }, { status: 400 });
-    const project = await getActiveWorkspaceProject(user);
+    // Events from any of the user's projects can be edited from the shared calendar; a
+    // linked task must belong to the event's own project.
+    const existing = await prisma.calendarEvent.findFirst({ where: { id, userId: user, deletedAt: null }, select: { projectId: true } });
+    if (!existing) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });
 
     if (input.data.taskId) {
-      const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user, projectId: project.id, deletedAt: null }, select: { id: true } });
-      if (!task) return NextResponse.json({ ok: false, error: "Choose a task from your active workspace project." }, { status: 400 });
+      const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user, projectId: existing.projectId, deletedAt: null }, select: { id: true } });
+      if (!task) return NextResponse.json({ ok: false, error: "Choose a task from this event's project." }, { status: 400 });
     }
 
     const result = await prisma.calendarEvent.updateMany({
-      where: { id, userId: user, projectId: project.id, deletedAt: null },
+      where: { id, userId: user, deletedAt: null },
       data: { ...input.data, reminderSentAt: null },
     });
     if (!result.count) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });

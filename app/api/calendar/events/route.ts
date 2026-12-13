@@ -18,6 +18,7 @@ const eventSelect = {
   recurrenceUntil: true,
   reminderMinutes: true,
   taskId: true,
+  projectId: true,
   task: { select: { id: true, title: true, status: true, dueAt: true } },
 } as const;
 
@@ -26,21 +27,29 @@ export async function GET() {
     const user = await getUser();
     if (!user) return unauthorized();
 
+    // One calendar for all projects: your time is shared, so every event is returned with
+    // its project, and the client filters to "This project" when asked.
     const project = await getActiveWorkspaceProject(user.id);
-    const [events, tasks] = await Promise.all([
+    const [events, tasks, projects] = await Promise.all([
       prisma.calendarEvent.findMany({
-        where: { userId: user.id, projectId: project.id, deletedAt: null },
+        where: { userId: user.id, deletedAt: null },
         orderBy: { startsAt: "asc" },
         select: eventSelect,
+        take: 2000,
       }),
       prisma.planTask.findMany({
         where: { userId: user.id, projectId: project.id, deletedAt: null },
-        orderBy: [{ dueAt: "asc" }, { createdAt: "desc" }],
-        select: { id: true, title: true, description: true, status: true, dueAt: true },
+        orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { position: "asc" }],
+        select: { id: true, title: true, description: true, status: true, dueAt: true, estimateMinutes: true, parentId: true },
+      }),
+      prisma.workspaceProject.findMany({
+        where: { userId: user.id, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, title: true },
       }),
     ]);
 
-    return NextResponse.json({ ok: true, project, events, tasks });
+    return NextResponse.json({ ok: true, project, projects, events, tasks });
   } catch (error) {
     console.error("[CalendarEvents] GET failed:", error);
     return NextResponse.json({ ok: false, error: "Unable to load your calendar." }, { status: 500 });
