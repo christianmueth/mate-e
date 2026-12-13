@@ -11,6 +11,12 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/webhooks/stripe(.*)",
+  // Vercel Cron sends no session; each cron route checks CRON_SECRET itself.
+  "/api/cron(.*)",
+  // Links in briefing emails; each checks a signed token.
+  "/api/briefings/unsubscribe(.*)",
+  "/api/briefings/:id/open(.*)",
+  "/api/briefings/:id/go(.*)",
   "/api/workspace/presentation-plan(.*)",
   "/api/workspace/whiteboard-assist(.*)",
   "/api/transcribe(.*)",

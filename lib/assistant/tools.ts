@@ -561,6 +561,117 @@ const tools: Record<string, ToolSpec> = {
     },
   },
 
+  schedule_instruction: {
+    kind: "write",
+    definition: {
+      name: "schedule_instruction",
+      description: "Set up a recurring instruction Mate-E runs on its own, e.g. \"Every Friday at 4pm, summarize my progress\". Each run's result appears on the Do page and by email. Not for one-off reminders (use a task) or calendar events.",
+      parameters: {
+        type: "object",
+        properties: {
+          instruction: { type: "string", description: "What to do on each run, written as a request to Mate-E." },
+          title: { type: "string", description: "Short label, under 6 words." },
+          time: { type: "string", description: "Local time of day, HH:MM (24-hour)." },
+          days: { type: "array", items: { type: "string", enum: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }, description: "Days it runs. All seven for daily." },
+          scope: { type: "string", enum: ["project", "all"], description: "project (default): about this project; all: across all projects." },
+          email: { type: "boolean", description: "Email each result (default true)." },
+        },
+        required: ["instruction", "time", "days"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { createCustomInstruction, InstructionError } = await import("@/lib/scheduledRuns");
+      const { describeSchedule, formatSchedule, parseTimeOfDay } = await import("@/lib/schedule");
+      const time = parseTimeOfDay(args.time);
+      if (!time) throw new ToolInputError("time must be HH:MM, 24-hour.");
+      const names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+      const days = Array.isArray(args.days) ? [...new Set(args.days.map((day) => names.indexOf(String(day).slice(0, 3).toLowerCase())).filter((day) => day >= 0))] : [];
+      if (!days.length) throw new ToolInputError("days must list at least one day.");
+      const schedule = { ...time, days };
+      try {
+        const created = await createCustomInstruction({
+          userId: ctx.userId,
+          projectId: args.scope === "all" ? null : ctx.projectId,
+          instruction: str(args.instruction, 1000),
+          title: str(args.title, 80) || null,
+          schedule: formatSchedule(schedule),
+          timeZone: ctx.timeZone,
+          emailEnabled: args.email !== false,
+        });
+        const when = describeSchedule(schedule);
+        return {
+          kind: "applied",
+          result: { scheduled: created.id, when, first_run: created.nextRunAt ? formatLocal(created.nextRunAt, ctx.timeZone) : null },
+          summary: `Scheduled "${created.title}": ${when}`,
+          before: null,
+          after: { instructionId: created.id },
+        };
+      } catch (error) {
+        if (error instanceof InstructionError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, _before, after) {
+      const instructionId = (after as { instructionId?: string } | null)?.instructionId;
+      if (instructionId) await prisma.scheduledInstruction.updateMany({ where: { id: instructionId, userId: ctx.userId }, data: { deletedAt: new Date(), enabled: false } });
+    },
+  },
+
+  list_scheduled_instructions: {
+    kind: "read",
+    definition: {
+      name: "list_scheduled_instructions",
+      description: "List the user's scheduled instructions, including the morning briefing.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+    async run(ctx) {
+      const { instructionForClient } = await import("@/lib/scheduledRuns");
+      const items = await prisma.scheduledInstruction.findMany({ where: { userId: ctx.userId, deletedAt: null }, orderBy: { createdAt: "asc" } });
+      return {
+        kind: "read",
+        result: items.map((item) => {
+          const view = instructionForClient(item);
+          return { id: view.id, kind: view.kind, title: view.title, instruction: view.instruction, when: view.description, enabled: view.enabled, email: view.emailEnabled };
+        }),
+      };
+    },
+  },
+
+  cancel_scheduled_instruction: {
+    kind: "write",
+    definition: {
+      name: "cancel_scheduled_instruction",
+      description: "Stop a scheduled instruction. For the morning briefing this turns it off.",
+      parameters: { type: "object", properties: { instruction_id: { type: "string" } }, required: ["instruction_id"], additionalProperties: false },
+    },
+    async run(ctx, args) {
+      const instructionId = requiredId(args, "instruction_id");
+      const item = await prisma.scheduledInstruction.findFirst({ where: { id: instructionId, userId: ctx.userId, deletedAt: null } });
+      if (!item) throw new ToolInputError(`Scheduled instruction ${instructionId} was not found.`);
+      const briefing = item.kind === "briefing";
+      await prisma.scheduledInstruction.update({ where: { id: item.id }, data: briefing ? { enabled: false } : { enabled: false, deletedAt: new Date() } });
+      return {
+        kind: "applied",
+        result: { stopped: item.id },
+        summary: briefing ? "Turned off the morning briefing" : `Stopped "${item.title || item.instruction.slice(0, 60)}"`,
+        before: { instructionId: item.id, enabled: item.enabled, briefing },
+        after: null,
+      };
+    },
+    async undo(ctx, before) {
+      const record = (before ?? {}) as { instructionId?: string; enabled?: boolean };
+      if (!record.instructionId) return;
+      const item = await prisma.scheduledInstruction.findFirst({ where: { id: record.instructionId, userId: ctx.userId } });
+      if (!item) return;
+      const { nextRunAt } = await import("@/lib/schedule");
+      await prisma.scheduledInstruction.update({
+        where: { id: item.id },
+        data: { deletedAt: null, enabled: record.enabled ?? true, nextRunAt: nextRunAt(item.schedule, item.timeZone, new Date()) },
+      });
+    },
+  },
+
   remember: {
     kind: "write",
     definition: {

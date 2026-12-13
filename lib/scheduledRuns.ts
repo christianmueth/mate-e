@@ -1,0 +1,357 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
+import { runAfterResponse, track } from "@/lib/analytics";
+import { buildBriefing, type BriefingData } from "@/lib/briefing";
+import { describeSchedule, formatSchedule, isDaytime, nextRunAt, parseSchedule } from "@/lib/schedule";
+import { getAppUrl } from "@/lib/stripe";
+
+/**
+ * Scheduled instructions (build guide, Feature 3): a general scheduler whose first
+ * built-in instruction is the morning briefing. A job claims due rows, runs them (the
+ * briefing builder, or the assistant loop with trigger "schedule"), stores the result as
+ * a ScheduledRun card, and emails it when the user wants that and it is daytime for them.
+ */
+
+export const DEFAULT_BRIEFING_SCHEDULE = "30 7 * * *";
+export const CUSTOM_INSTRUCTION_LIMITS = { free: 1, premium: 10 } as const;
+/** A run claimed this long after its time is too stale for a morning briefing. */
+const STALE_BRIEFING_MS = 3 * 3_600_000;
+
+// ---------------------------------------------------------------------------
+// Signed links in emails (open pixel, click tracking, unsubscribe)
+
+function linkSecret() {
+  return process.env.BRIEFING_LINK_SECRET || process.env.CRON_SECRET || process.env.CLERK_SECRET_KEY || "";
+}
+
+export function signLink(purpose: string, id: string) {
+  const secret = linkSecret();
+  if (!secret) return "";
+  return createHmac("sha256", secret).update(`${purpose}:${id}`).digest("base64url").slice(0, 32);
+}
+
+export function verifyLink(purpose: string, id: string, token: unknown) {
+  if (typeof token !== "string" || !token) return false;
+  const expected = signLink(purpose, id);
+  if (!expected || expected.length !== token.length) return false;
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(token));
+}
+
+// ---------------------------------------------------------------------------
+// Instructions
+
+export async function ensureBriefingInstruction(userId: string, timeZone?: string | null) {
+  const existing = await prisma.scheduledInstruction.findFirst({
+    where: { userId, kind: "briefing", deletedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+  const now = new Date();
+  if (!existing) {
+    const zone = timeZone || "UTC";
+    const created = await prisma.scheduledInstruction.create({
+      data: {
+        userId,
+        kind: "briefing",
+        title: "Morning briefing",
+        instruction: "Send my morning briefing: today's top three priorities placed on my schedule, follow-ups to chase and upcoming deadlines.",
+        schedule: DEFAULT_BRIEFING_SCHEDULE,
+        timeZone: zone,
+        nextRunAt: nextRunAt(DEFAULT_BRIEFING_SCHEDULE, zone, now),
+        enabled: true,
+        emailEnabled: true,
+      },
+    });
+    // Two first requests at once can both create one; keep the oldest.
+    const all = await prisma.scheduledInstruction.findMany({ where: { userId, kind: "briefing", deletedAt: null }, orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (all.length > 1) {
+      await prisma.scheduledInstruction.deleteMany({ where: { id: { in: all.slice(1).map((item) => item.id) } } });
+      return prisma.scheduledInstruction.findUniqueOrThrow({ where: { id: all[0].id } });
+    }
+    return created;
+  }
+  // Follow the user when they travel: the browser's zone wins.
+  if (timeZone && timeZone !== existing.timeZone) {
+    return prisma.scheduledInstruction.update({
+      where: { id: existing.id },
+      data: { timeZone, nextRunAt: existing.enabled ? nextRunAt(existing.schedule, timeZone, now) : existing.nextRunAt },
+    });
+  }
+  return existing;
+}
+
+export async function customInstructionLimit(userId: string) {
+  const { hasPremiumAccess } = await import("@/lib/billing");
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true, stripeSubscriptionStatus: true, stripeCurrentPeriodEnd: true } });
+  const premium = user?.plan === "PREMIUM" || hasPremiumAccess(user?.stripeSubscriptionStatus ?? null, user?.stripeCurrentPeriodEnd ?? null);
+  return premium ? CUSTOM_INSTRUCTION_LIMITS.premium : CUSTOM_INSTRUCTION_LIMITS.free;
+}
+
+export class InstructionError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+  }
+}
+
+export async function createCustomInstruction(input: {
+  userId: string;
+  projectId: string | null;
+  instruction: string;
+  title?: string | null;
+  schedule: string;
+  timeZone: string;
+  emailEnabled?: boolean;
+}) {
+  const instruction = input.instruction.replace(/\s+/g, " ").trim().slice(0, 1000);
+  if (instruction.length < 4) throw new InstructionError("Say what Mate-E should do.");
+  const parsed = parseSchedule(input.schedule);
+  if (!parsed || !parsed.days.length) throw new InstructionError("Pick at least one day and a time.");
+  const [limit, active] = await Promise.all([
+    customInstructionLimit(input.userId),
+    prisma.scheduledInstruction.count({ where: { userId: input.userId, kind: { not: "briefing" }, deletedAt: null } }),
+  ]);
+  if (active >= limit) {
+    throw new InstructionError(
+      limit === CUSTOM_INSTRUCTION_LIMITS.free
+        ? `The Free plan includes ${limit} scheduled instruction besides the briefing. Upgrade to Premium for up to ${CUSTOM_INSTRUCTION_LIMITS.premium}, or remove one first.`
+        : `You can have up to ${limit} scheduled instructions. Remove one first.`,
+      403
+    );
+  }
+  const schedule = formatSchedule(parsed);
+  return prisma.scheduledInstruction.create({
+    data: {
+      userId: input.userId,
+      projectId: input.projectId,
+      kind: "custom",
+      title: (input.title?.trim() || instruction).slice(0, 80),
+      instruction,
+      schedule,
+      timeZone: input.timeZone,
+      nextRunAt: nextRunAt(schedule, input.timeZone, new Date()),
+      enabled: true,
+      emailEnabled: input.emailEnabled ?? true,
+    },
+  });
+}
+
+export function instructionForClient(item: {
+  id: string; kind: string; title: string | null; instruction: string; schedule: string; timeZone: string;
+  nextRunAt: Date | null; lastRunAt: Date | null; enabled: boolean; emailEnabled: boolean; projectId: string | null;
+}) {
+  const parsed = parseSchedule(item.schedule);
+  return {
+    id: item.id,
+    kind: item.kind,
+    title: item.title || item.instruction.slice(0, 80),
+    instruction: item.instruction,
+    schedule: item.schedule,
+    time: parsed ? `${String(parsed.hour).padStart(2, "0")}:${String(parsed.minute).padStart(2, "0")}` : null,
+    days: parsed?.days ?? [],
+    description: parsed ? describeSchedule(parsed) : item.schedule,
+    timeZone: item.timeZone,
+    nextRunAt: item.enabled ? item.nextRunAt?.toISOString() ?? null : null,
+    lastRunAt: item.lastRunAt?.toISOString() ?? null,
+    enabled: item.enabled,
+    emailEnabled: item.emailEnabled,
+    projectId: item.projectId,
+  };
+}
+
+export function runForClient(run: { id: string; kind: string; title: string; body: string; data: unknown; status: string; createdAt: Date; instructionId: string | null; projectId: string | null; openedAt: Date | null }) {
+  return {
+    id: run.id,
+    kind: run.kind,
+    title: run.title,
+    body: run.body,
+    data: run.data,
+    status: run.status,
+    createdAt: run.createdAt.toISOString(),
+    instructionId: run.instructionId,
+    projectId: run.projectId,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Running
+
+type Instruction = Prisma.ScheduledInstructionGetPayload<{ include: { user: { select: { clerkUserId: true } } } }>;
+
+export type RunOutcome = { runId: string | null; status: "READY" | "SKIPPED" | "FAILED"; emailed: boolean };
+
+export async function runInstruction(instruction: Instruction, now = new Date(), options: { email?: boolean } = {}): Promise<RunOutcome> {
+  let title = instruction.title || "Scheduled instruction";
+  let body = "";
+  let data: Prisma.InputJsonValue | undefined;
+  let status: RunOutcome["status"] = "READY";
+  let projectId = instruction.projectId;
+
+  try {
+    if (instruction.kind === "briefing") {
+      const briefing = await buildBriefing(instruction.userId, instruction.timeZone, now);
+      title = briefing.title;
+      body = briefing.body;
+      data = briefing.data as unknown as Prisma.InputJsonValue;
+      status = briefing.status;
+    } else {
+      const { runAssistant } = await import("@/lib/assistant/run");
+      if (!projectId) projectId = (await getActiveWorkspaceProject(instruction.userId)).id;
+      const result = await runAssistant({
+        userId: instruction.userId,
+        projectId,
+        timeZone: instruction.timeZone,
+        message: `${instruction.instruction}\n\n(This is your scheduled instruction "${title}". Do it now and report the result to the user in under 150 words.)`,
+        trigger: "schedule",
+        feature: `scheduled_${instruction.kind}`,
+      });
+      body = result.reply;
+      data = { actions: result.actions, suggestions: result.suggestions } as unknown as Prisma.InputJsonValue;
+    }
+  } catch (error) {
+    console.error("[scheduled] run failed:", instruction.id, error instanceof Error ? error.message : error);
+    status = "FAILED";
+    body = "Mate-E couldn't complete this run. It will try again at the next scheduled time.";
+  }
+
+  const run = await prisma.scheduledRun.create({
+    data: { userId: instruction.userId, instructionId: instruction.id, projectId, kind: instruction.kind, title: title.slice(0, 160), body, data, status },
+    select: { id: true },
+  });
+
+  let emailed = false;
+  const wantsEmail = options.email ?? instruction.emailEnabled;
+  if (status === "READY" && wantsEmail && isDaytime(now, instruction.timeZone)) {
+    emailed = await emailRun(run.id, instruction).catch((error) => {
+      console.error("[scheduled] email failed:", error instanceof Error ? error.message : error);
+      return false;
+    });
+  }
+  runAfterResponse(() => track(instruction.userId, "scheduled_run", { projectId, properties: { kind: instruction.kind, status, emailed } }));
+  return { runId: run.id, status, emailed };
+}
+
+/** Claim and run every due instruction, oldest first, within a time budget. */
+export async function processDueInstructions(now = new Date(), budgetMs = 45_000) {
+  const started = Date.now();
+  const due = await prisma.scheduledInstruction.findMany({
+    where: { enabled: true, deletedAt: null, nextRunAt: { lte: now } },
+    orderBy: { nextRunAt: "asc" },
+    take: 25,
+    include: { user: { select: { clerkUserId: true } } },
+  });
+  const summary = { due: due.length, ran: 0, skipped: 0, failed: 0, emailed: 0, stale: 0 };
+
+  for (const instruction of due) {
+    if (Date.now() - started > budgetMs) break;
+    const scheduledFor = instruction.nextRunAt!;
+    // Claim it by moving nextRunAt forward; another worker that read the same row loses.
+    const claim = await prisma.scheduledInstruction.updateMany({
+      where: { id: instruction.id, nextRunAt: scheduledFor },
+      data: { nextRunAt: nextRunAt(instruction.schedule, instruction.timeZone, now), lastRunAt: now },
+    });
+    if (!claim.count) continue;
+    if (instruction.kind === "briefing" && now.getTime() - scheduledFor.getTime() > STALE_BRIEFING_MS) {
+      summary.stale++;
+      continue;
+    }
+    const outcome = await runInstruction(instruction, now);
+    if (outcome.status === "READY") summary.ran++;
+    else if (outcome.status === "SKIPPED") summary.skipped++;
+    else summary.failed++;
+    if (outcome.emailed) summary.emailed++;
+  }
+  return summary;
+}
+
+// ---------------------------------------------------------------------------
+// Email
+
+async function emailAddressFor(clerkUserId: string) {
+  try {
+    const { clerkClient } = await import("@clerk/nextjs/server");
+    const user = await (await clerkClient()).users.getUser(clerkUserId);
+    return user.emailAddresses.find((address) => address.id === user.primaryEmailAddressId)?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function trackedUrl(runId: string, path: string) {
+  const token = signLink("click", runId);
+  const base = getAppUrl().replace(/\/$/, "");
+  if (!token) return `${base}${path}`;
+  return `${base}/api/briefings/${runId}/go?t=${token}&to=${encodeURIComponent(path)}`;
+}
+
+export function unsubscribeUrl(instructionId: string) {
+  const token = signLink("unsubscribe", instructionId);
+  return token ? `${getAppUrl().replace(/\/$/, "")}/api/briefings/unsubscribe?i=${instructionId}&t=${token}` : null;
+}
+
+async function emailRun(runId: string, instruction: Instruction) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (!apiKey || !from) return false;
+  const to = await emailAddressFor(instruction.user.clerkUserId);
+  if (!to) return false;
+  const run = await prisma.scheduledRun.findUnique({ where: { id: runId } });
+  if (!run) return false;
+
+  const html = renderRunEmail(run, instruction.id);
+  const unsubscribe = unsubscribeUrl(instruction.id);
+  const { Resend } = await import("resend");
+  const response = await new Resend(apiKey).emails.send({
+    from,
+    to,
+    subject: run.title,
+    html,
+    headers: unsubscribe ? { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined,
+  });
+  if (response.error) {
+    console.error("[scheduled] Resend failed:", response.error);
+    return false;
+  }
+  await prisma.scheduledRun.update({ where: { id: runId }, data: { emailedAt: new Date() } });
+  return true;
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character] || character);
+}
+
+export function renderRunEmail(run: { id: string; kind: string; title: string; body: string; data: Prisma.JsonValue | null }, instructionId: string) {
+  const base = getAppUrl().replace(/\/$/, "");
+  const button = (label: string, path: string) =>
+    `<a href="${escapeHtml(trackedUrl(run.id, path))}" style="display:inline-block;margin:2px 6px 2px 0;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;color:#0f172a;text-decoration:none;font-size:13px">${escapeHtml(label)}</a>`;
+  const paragraphs = run.body.split(/\n+/).map((line) => `<p style="margin:0 0 10px;line-height:1.55">${escapeHtml(line)}</p>`).join("");
+
+  let itemsHtml = "";
+  if (run.kind === "briefing" && run.data && typeof run.data === "object") {
+    const data = run.data as unknown as BriefingData;
+    const tz = data.timeZone || "UTC";
+    const time = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+    itemsHtml = (data.items ?? []).map((item, index) => `
+      <div style="border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin:0 0 10px">
+        <div style="font-weight:600;color:#0f172a">${index + 1}. ${escapeHtml(item.title)}</div>
+        <div style="font-size:12px;color:#64748b;margin:2px 0 8px">${escapeHtml(item.projectTitle)} · ${escapeHtml(item.reasons.join(", "))}${item.slotStart && item.slotEnd ? ` · ${escapeHtml(time(item.slotStart))}–${escapeHtml(time(item.slotEnd))}` : ""}</div>
+        ${button("Done", `/do?briefing=${run.id}&task=${item.taskId}&act=done`)}${button("Snooze to tomorrow", `/do?briefing=${run.id}&task=${item.taskId}&act=snooze`)}${item.slotStart ? button("Add to calendar", `/do?briefing=${run.id}&task=${item.taskId}&act=calendar`) : ""}
+      </div>`).join("");
+  }
+
+  const pixelToken = signLink("open", run.id);
+  const pixel = pixelToken ? `<img src="${base}/api/briefings/${run.id}/open?t=${pixelToken}" width="1" height="1" alt="" style="display:block;border:0">` : "";
+  const unsubscribe = unsubscribeUrl(instructionId);
+  return `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a">
+  <div style="max-width:560px;margin:0 auto;padding:24px 16px">
+    <div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#0f766e;font-weight:700">Mate-E</div>
+    <h1 style="font-size:20px;margin:6px 0 14px">${escapeHtml(run.title)}</h1>
+    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:18px">
+      ${paragraphs}
+      ${itemsHtml}
+      ${button("Open in Mate-E", `/do?briefing=${run.id}`)}
+    </div>
+    <p style="font-size:12px;color:#64748b;margin-top:16px">You get this because it is scheduled in Mate-E.${unsubscribe ? ` <a href="${escapeHtml(unsubscribe)}" style="color:#64748b">Stop these emails</a>.` : ""}</p>
+    ${pixel}
+  </div></body></html>`;
+}

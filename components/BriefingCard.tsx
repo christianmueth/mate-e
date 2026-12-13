@@ -1,0 +1,281 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+
+export const SCHEDULES_CHANGED_EVENT = "mate-e:schedules-changed";
+
+export type InstructionView = {
+  id: string;
+  kind: string;
+  title: string;
+  instruction: string;
+  time: string | null;
+  days: number[];
+  description: string;
+  timeZone: string;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  enabled: boolean;
+  emailEnabled: boolean;
+  projectId: string | null;
+};
+
+type BriefingItem = { taskId: string; title: string; projectTitle: string; reasons: string[]; dueAt: string | null; slotStart: string | null; slotEnd: string | null };
+type RunView = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  status: string;
+  createdAt: string;
+  data: {
+    items?: BriefingItem[];
+    followUps?: Array<{ id: string; contactName: string; taskTitle: string }>;
+    events?: Array<{ title: string; startsAt: string }>;
+    timeZone?: string;
+    actions?: Array<{ id: string; summary: string; status: string }>;
+  } | null;
+};
+
+export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; runs: RunView[] };
+
+export function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+let inflight: Promise<BriefingsPayload | null> | null = null;
+
+/** Both cards load the same data; share one request when they ask at the same time. */
+export function fetchBriefings(): Promise<BriefingsPayload | null> {
+  if (inflight) return inflight;
+  inflight = (async () => {
+    try {
+      const response = await fetch(`/api/briefings?tz=${encodeURIComponent(browserTimeZone())}`, { cache: "no-store" });
+      const data = (await response.json().catch(() => null)) as ({ ok?: boolean } & BriefingsPayload) | null;
+      return data?.ok ? data : null;
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
+}
+
+type ActKind = "done" | "snooze" | "calendar";
+
+/**
+ * Today's briefing and recent scheduled-instruction results (build guide, Feature 3),
+ * shown first on the Do page. Every briefing item has one-click Done, Snooze to tomorrow
+ * and Add to calendar. Links in the briefing email land here and run the same actions.
+ */
+export default function BriefingCard() {
+  const [payload, setPayload] = useState<BriefingsPayload | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [handled, setHandled] = useState<Record<string, ActKind>>({});
+  const fromEmail = useRef(false);
+
+  const load = useCallback(async () => {
+    const data = await fetchBriefings().catch(() => null);
+    if (data) setPayload(data);
+    setLoaded(true);
+    return data;
+  }, []);
+
+  const act = useCallback(async (runId: string, taskId: string, action: ActKind) => {
+    setBusy(`${taskId}:${action}`);
+    try {
+      const response = await fetch(`/api/briefings/${runId}/act`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId, action }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string; undo?: unknown } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "That didn't work.");
+      setHandled((current) => ({ ...current, [taskId]: action }));
+      window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+      toast.success(data.message || "Done.", data.undo ? {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void fetch(`/api/briefings/${runId}/act`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "undo", undo: data.undo }),
+            }).then(() => {
+              setHandled((current) => {
+                const next = { ...current };
+                delete next[taskId];
+                return next;
+              });
+              window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+            });
+          },
+        },
+      } : undefined);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That didn't work.");
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      await load();
+      // Arrived from the briefing email: record the open and run the clicked action once.
+      if (fromEmail.current) return;
+      const params = new URLSearchParams(window.location.search);
+      const runId = params.get("briefing");
+      if (!runId) return;
+      fromEmail.current = true;
+      void fetch(`/api/briefings/${runId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen: true }) });
+      const taskId = params.get("task");
+      const action = params.get("act");
+      // Clear the link first so a reload can't repeat the action.
+      window.history.replaceState(null, "", window.location.pathname);
+      if (taskId && (action === "done" || action === "snooze" || action === "calendar")) await act(runId, taskId, action);
+    })();
+    const onChange = () => void load();
+    window.addEventListener(SCHEDULES_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(SCHEDULES_CHANGED_EVENT, onChange);
+  }, [load, act]);
+
+  async function dismiss(runId: string) {
+    setPayload((current) => (current ? { ...current, runs: current.runs.filter((run) => run.id !== runId) } : current));
+    await fetch(`/api/briefings/${runId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dismissed: true }) }).catch(() => undefined);
+  }
+
+  async function runBriefingNow() {
+    if (!payload) return;
+    setBusy("now");
+    try {
+      const response = await fetch(`/api/instructions/${payload.briefing.id}/run`, { method: "POST" });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; skipped?: boolean; message?: string; error?: string } | null;
+      if (data?.skipped) {
+        toast(data.message || "Nothing is due today.");
+        return;
+      }
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't build your briefing.");
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't build your briefing.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!loaded || !payload) return null;
+  const briefingRun = payload.runs.find((run) => run.kind === "briefing");
+  const otherRuns = payload.runs.filter((run) => run.kind !== "briefing");
+  const tz = briefingRun?.data?.timeZone || payload.briefing.timeZone;
+  const time = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+  return (
+    <div className="flex flex-col gap-4">
+      {briefingRun ? (
+        <section aria-labelledby="briefing-heading" className="rounded-[1.75rem] border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Morning briefing</p>
+              <h2 id="briefing-heading" className="mt-1 text-lg font-semibold text-slate-950">{briefingRun.title}</h2>
+            </div>
+            <button type="button" onClick={() => void dismiss(briefingRun.id)} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
+          </div>
+          <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-800">{briefingRun.body}</p>
+          {briefingRun.data?.items?.length ? (
+            <ol className="mt-4 space-y-2">
+              {briefingRun.data.items.map((item, index) => {
+                const state = handled[item.taskId];
+                return (
+                  <li key={item.taskId} className={`rounded-2xl border border-slate-200 bg-white p-3 ${state === "done" ? "opacity-60" : ""}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className={`text-sm font-medium text-slate-950 ${state === "done" ? "line-through" : ""}`}>{index + 1}. {item.title}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {item.projectTitle} · {item.reasons.join(", ")}
+                          {item.slotStart && item.slotEnd ? ` · suggested ${time(item.slotStart)}–${time(item.slotEnd)}` : ""}
+                        </p>
+                      </div>
+                      {state ? (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
+                          {state === "done" ? "Done" : state === "snooze" ? "Moved to tomorrow" : "On your calendar"}
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          <ActButton label="Done" busy={busy === `${item.taskId}:done`} onClick={() => void act(briefingRun.id, item.taskId, "done")} />
+                          <ActButton label="Snooze to tomorrow" busy={busy === `${item.taskId}:snooze`} onClick={() => void act(briefingRun.id, item.taskId, "snooze")} />
+                          <ActButton label="Add to calendar" busy={busy === `${item.taskId}:calendar`} onClick={() => void act(briefingRun.id, item.taskId, "calendar")} />
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : null}
+          {briefingRun.data?.followUps?.length ? (
+            <p className="mt-3 text-xs text-slate-600">
+              Follow up with {briefingRun.data.followUps.map((item) => `${item.contactName} (${item.taskTitle})`).join(", ")}.
+            </p>
+          ) : null}
+        </section>
+      ) : payload.briefing.enabled ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <p className="text-sm text-slate-700">
+            <span className="font-medium text-slate-950">Morning briefing</span> · {payload.briefing.description}
+            {payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.
+          </p>
+          <button
+            type="button"
+            onClick={() => void runBriefingNow()}
+            disabled={busy === "now"}
+            className="rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+          >
+            {busy === "now" ? "Planning your day…" : "Plan my day now"}
+          </button>
+        </section>
+      ) : null}
+
+      {otherRuns.map((run) => (
+        <section key={run.id} className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                Scheduled · {new Date(run.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}
+              </p>
+              <h3 className="mt-1 text-sm font-semibold text-slate-950">{run.title}</h3>
+            </div>
+            <button type="button" onClick={() => void dismiss(run.id)} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
+          </div>
+          <p className={`mt-2 whitespace-pre-line text-sm leading-6 ${run.status === "FAILED" ? "text-amber-800" : "text-slate-800"}`}>{run.body}</p>
+          {run.data?.actions?.length ? (
+            <ul className="mt-2 space-y-1">
+              {run.data.actions.map((action) => (
+                <li key={action.id} className="text-xs text-slate-600">• {action.summary}{action.status === "PROPOSED" ? " (waiting for your approval in the assistant)" : ""}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function ActButton({ label, busy, onClick }: { label: string; busy: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy}
+      className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+    >
+      {busy ? "…" : label}
+    </button>
+  );
+}
