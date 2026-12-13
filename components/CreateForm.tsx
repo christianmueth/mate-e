@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { upload } from "@vercel/blob/client";
+import { uploadCaptureImage } from "@/components/CaptureEditor";
 
 type IntakeMode = "upload" | "paste" | "write";
-type UploadKind = "pdf" | "subtitle" | "video";
+type UploadKind = "pdf" | "subtitle" | "video" | "image";
 
 export default function CreateForm({
   defaultGenerationMode = "flashcards",
@@ -87,9 +88,13 @@ export default function CreateForm({
       // Add card count to form data
       fd.append("cardCount", String(cardCount));
 
+      // The Capture tab has one box plus "Attach file": an attached file is the upload.
+      const usingUpload = intakeMode === "upload" || (isMinimalCapture && Boolean(uploadName));
+
       if (isMinimalCapture) {
         const normalizedCapture = captureContent.trim();
-        if (normalizedCapture) {
+        // Typed notes go with an image; a document, video or captions file replaces them.
+        if (normalizedCapture && (!usingUpload || uploadKind === "image")) {
           fd.append("source", normalizedCapture);
         }
       }
@@ -112,7 +117,16 @@ export default function CreateForm({
         }
       }
 
-      if (intakeMode === "upload" && uploadKind === "pdf") {
+      // Images: upload, then the briefing is written from the picture (plus any typed notes)
+      // and shows it at the top. The capture form uses the upload kind directly.
+      if (uploadKind === "image" && usingUpload) {
+        const image = original.get("upload") as File | null;
+        if (image && image.size > 0) {
+          toast.info("Uploading your image...");
+          fd.append("imageUrl", await uploadCaptureImage(image));
+          fd.append("imageName", image.name || "image");
+        }
+      } else if (usingUpload && uploadKind === "pdf") {
         const f = original.get("upload") as File | null;
         if (f && f.size > 0) {
           const sizeMB = f.size / (1024 * 1024);
@@ -131,13 +145,13 @@ export default function CreateForm({
             fd.append("upload", f);
           }
         }
-      } else if (intakeMode === "upload" && uploadKind === "subtitle") {
+      } else if (usingUpload && uploadKind === "subtitle") {
         const s = original.get("upload");
         if (s) fd.append("subtitle", s);
       }
 
       // Video/audio handling: upload large files to Blob and send URL instead of raw file
-      const videoFile = intakeMode === "upload" && uploadKind === "video"
+      const videoFile = usingUpload && uploadKind === "video"
         ? ((original.get("upload") as File | null) ?? null)
         : null;
       if (videoFile) {
@@ -194,7 +208,7 @@ export default function CreateForm({
         }
       }
 
-      if (!(intakeMode === "upload" && uploadKind === "video")) {
+      if (!(usingUpload && uploadKind === "video")) {
         toast.info("Preparing your project material...");
       }
 
@@ -369,7 +383,7 @@ export default function CreateForm({
               id="upload-input"
               type="file"
               name="upload"
-              accept=".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*"
+              accept=".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"
               className="hidden"
               onChange={(e) => {
                 const f = e.currentTarget.files?.[0];
@@ -500,7 +514,7 @@ export default function CreateForm({
             id="upload-input"
             type="file"
             name="upload"
-            accept=".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*"
+            accept=".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"
             className="hidden"
             onChange={(e) => {
               const f = e.currentTarget.files?.[0];
@@ -587,6 +601,10 @@ function classifyUploadKind(file: File | undefined) {
     return "video" as const;
   }
 
+  if (type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(name)) {
+    return "image" as const;
+  }
+
   if (/\.(srt|vtt)$/i.test(name) || type.includes("vtt")) {
     return "subtitle" as const;
   }
@@ -597,5 +615,6 @@ function classifyUploadKind(file: File | undefined) {
 function describeUploadKind(kind: UploadKind) {
   if (kind === "subtitle") return "subtitle file";
   if (kind === "video") return "audio or video";
+  if (kind === "image") return "image";
   return "document or slides";
 }

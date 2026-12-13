@@ -2,7 +2,8 @@ import { Fragment, type ReactNode } from "react";
 
 /**
  * Renders the small markdown subset AI replies use: paragraphs, headings, bullet and
- * numbered lists, **bold**, *italic*, `code` and [links](https://...). It builds React
+ * numbered lists, **bold**, *italic*, `code`, [links](https://...) and images on their own
+ * line (![alt](https://...), https only). It builds React
  * elements directly (no innerHTML), so model output cannot inject markup.
  */
 export default function MarkdownText({ text, className }: { text: string; className?: string }) {
@@ -18,7 +19,8 @@ type Block =
   | { kind: "paragraph"; text: string }
   | { kind: "heading"; level: number; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
-  | { kind: "code"; text: string };
+  | { kind: "code"; text: string }
+  | { kind: "image"; alt: string; src: string };
 
 function parseBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
@@ -62,6 +64,14 @@ function parseBlocks(source: string): Block[] {
     if (!line.trim()) {
       flushParagraph();
       flushList();
+      continue;
+    }
+
+    const image = /^\s*!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)\s*$/.exec(line);
+    if (image) {
+      flushParagraph();
+      flushList();
+      blocks.push({ kind: "image", alt: image[1], src: image[2] });
       continue;
     }
 
@@ -119,6 +129,11 @@ function renderBlock(block: Block, key: number) {
         </Tag>
       );
     }
+    case "image":
+      return (
+        // eslint-disable-next-line @next/next/no-img-element -- user images from Blob storage, any size
+        <img key={key} src={block.src} alt={block.alt} loading="lazy" className="max-h-[32rem] max-w-full rounded-xl border border-slate-200" />
+      );
     case "code":
       return (
         <pre key={key} className="overflow-x-auto rounded-lg bg-slate-100 px-3 py-2 text-xs leading-6 text-slate-800">

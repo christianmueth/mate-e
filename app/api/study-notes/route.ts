@@ -17,7 +17,7 @@ const MAX_SOURCE_CHARS = 30_000;
 function cleanText(s: string) { return s.replace(/\s+/g, " ").trim(); }
 function truncate(s: string, max = MAX_SOURCE_CHARS) { return s.length > max ? s.slice(0, max) : s; }
 
-async function generateStudyNotesWithOpenAI(source: string): Promise<string | null> {
+async function generateStudyNotesWithOpenAI(source: string, images: string[] = []): Promise<string | null> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     console.error("[StudyNotes] OPENAI_API_KEY missing");
@@ -53,14 +53,21 @@ Instructions:
 - Do not frame the output as study notes, tutoring, or exam prep.
 - If a section has limited evidence, say that clearly instead of inventing content.`;
 
-  const userPrompt = `Create a Workspace Briefing for the following material:\n\n${truncate(source)}`;
+  const userPrompt = images.length
+    ? `Create a Workspace Briefing from the attached image${images.length === 1 ? "" : "s"}${source ? " and the notes below" : ""}. Read any text in the images and describe what they show where it matters (diagrams, whiteboards, screenshots, documents).${source ? `\n\nNotes:\n${truncate(source)}` : ""}`
+    : `Create a Workspace Briefing for the following material:\n\n${truncate(source)}`;
 
   try {
     console.log("[StudyNotes] Calling OpenAI API...");
     
     const messages = [
       { role: "system" as const, content: systemPrompt },
-      { role: "user" as const, content: userPrompt }
+      {
+        role: "user" as const,
+        content: images.length
+          ? [{ type: "text" as const, text: userPrompt }, ...images.map((url) => ({ type: "image_url" as const, image_url: { url, detail: "high" as const } }))]
+          : userPrompt,
+      },
     ];
     
     const result = await callLLMResult(messages, 4000, 0.7, { run: { feature: "study_notes" } });
@@ -142,6 +149,22 @@ async function extractPptxTextFromBuffer(buf: Buffer): Promise<string> {
     console.error("[StudyNotes/PPTX] Error extracting text:", error);
     return "";
   }
+}
+
+const MAX_SOURCE_IMAGES = 4;
+
+/** Only images in our own public Blob store, so the model never fetches arbitrary URLs. */
+function isOwnBlobImageUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com") && url.pathname.startsWith("/uploads/images/");
+  } catch {
+    return false;
+  }
+}
+
+function imageAlt(name: string | undefined, index: number) {
+  return (name || `Source image ${index + 1}`).replace(/[\[\]\n\r]/g, " ").slice(0, 100);
 }
 
 async function extractTextFromSource(fd: FormData): Promise<{ text: string; title: string; source: string }> {
@@ -254,15 +277,27 @@ export async function POST(req: Request) {
     }
 
     const fd = await req.formData();
-    
+
+    // Images (uploaded to our Blob store first) are read by the model, and the briefing
+    // shows them at the top so the picture stays with what was said about it.
+    const images = fd.getAll("imageUrl").map(String).filter(isOwnBlobImageUrl).slice(0, MAX_SOURCE_IMAGES);
+    const imageNames = fd.getAll("imageName").map(String);
+
     // Extract content
-    const { text, title, source } = await extractTextFromSource(fd);
-    console.log(`[StudyNotes] Generating notes for: ${title} (source: ${source}, ${text.length} chars)`);
+    const { text, title, source } = images.length
+      ? {
+          text: truncate(cleanText(String(fd.get("source") || ""))),
+          title: String(fd.get("title") || "") || (imageNames[0] ? `Capture: ${imageNames[0]}` : "Image capture"),
+          source: "image",
+        }
+      : await extractTextFromSource(fd);
+    console.log(`[StudyNotes] Generating notes for: ${title} (source: ${source}, ${text.length} chars, ${images.length} images)`);
 
     // Generate study notes
     let notes: string | null = null;
     try {
-      notes = await generateStudyNotesWithOpenAI(text);
+      notes = await generateStudyNotesWithOpenAI(text, images);
+      if (notes && images.length) notes = `${images.map((url, index) => `![${imageAlt(imageNames[index], index)}](${url})`).join("\n\n")}\n\n${notes}`;
     } catch (e: any) {
       if (e?.code === "AI_IN_QUEUE") {
         return NextResponse.json(
