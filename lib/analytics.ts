@@ -16,6 +16,9 @@ export const ANALYTICS_EVENTS = [
   "ai_request",
   "ai_output_accepted",
   "assistant_action_undone",
+  // Project memory
+  "memory_edited",
+  "welcome_back_shown",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

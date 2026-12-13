@@ -80,6 +80,8 @@ model WorkspaceProject {
   // Rolling ~150-word summary fed to every AI call (build guide, Feature 2).
   summary   String?
   summaryUpdatedAt DateTime?
+  // Last time the user opened the project; a gap of a week or more earns a welcome-back recap.
+  lastOpenedAt DateTime?
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
   deletedAt DateTime?

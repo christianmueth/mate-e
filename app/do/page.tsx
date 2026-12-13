@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import AssistantPanel from "@/components/AssistantPanel";
+import ProjectMemoryCard from "@/components/ProjectMemoryCard";
+import WelcomeBackCard from "@/components/WelcomeBackCard";
 import TaskListCard from "@/components/TaskListCard";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { deriveProjectName } from "@/lib/currentProject";
 import { prisma, safeUpsertUser } from "@/lib/db";
+import { lastProjectActivity, WELCOME_BACK_AFTER_DAYS } from "@/lib/projectMemory";
 import { summarizeReasoningRuns } from "@/lib/reasoningEngine/analytics";
 import { getLatestPersistedWorkspaceContext } from "@/lib/workspaceContextPersistence";
 import type { WorkspaceContext } from "@/lib/workspaceContext";
@@ -80,7 +84,7 @@ export default async function WorkspacePage() {
     redirect(`/?next=${encodeURIComponent("/do")}`);
   }
 
-  const { persistedWorkspace, recentRuns, projectTitle } = await loadWorkspaceState(clerkUserId);
+  const { persistedWorkspace, recentRuns, projectTitle, welcomeBack } = await loadWorkspaceState(clerkUserId);
 
   const workspaceContext = persistedWorkspace.context;
   const analytics = summarizeReasoningRuns(recentRuns);
@@ -100,10 +104,14 @@ export default async function WorkspacePage() {
     <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
       <WorkspaceSectionNav currentPath="/do" projectName={memoryCard.workspaceName} />
 
+      {welcomeBack ? <WelcomeBackCard projectId={welcomeBack.projectId} since={welcomeBack.since} /> : null}
+
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <AssistantPanel quickActions={doAssistantActions} />
         <TaskListCard />
       </div>
+
+      <ProjectMemoryCard />
 
       {secondaryActions.length ? (
         <section>
@@ -127,6 +135,29 @@ export default async function WorkspacePage() {
   );
 }
 
+type WelcomeBack = { projectId: string; since: string } | null;
+
+/**
+ * A recap is due when the project was last opened or changed a week or more ago. Opening
+ * the page counts as a visit, so the recap shows once per return.
+ */
+async function checkWelcomeBack(userId: string, projectId: string): Promise<WelcomeBack> {
+  try {
+    const [project, activity] = await Promise.all([
+      prisma.workspaceProject.findUnique({ where: { id: projectId }, select: { lastOpenedAt: true } }),
+      lastProjectActivity(userId, projectId),
+    ]);
+    after(() => prisma.workspaceProject.update({ where: { id: projectId }, data: { lastOpenedAt: new Date() } }).catch(() => undefined));
+    const times = [project?.lastOpenedAt, activity].filter((value): value is Date => value instanceof Date).map((value) => value.getTime());
+    if (!times.length) return null;
+    const lastSeen = Math.max(...times);
+    if (Date.now() - lastSeen < WELCOME_BACK_AFTER_DAYS * 86_400_000) return null;
+    return { projectId, since: new Date(lastSeen).toISOString() };
+  } catch {
+    return null;
+  }
+}
+
 async function loadWorkspaceState(clerkUserId: string) {
   try {
     const userRecord = await safeUpsertUser(clerkUserId, {
@@ -143,6 +174,7 @@ async function loadWorkspaceState(clerkUserId: string) {
         persistedWorkspace: { context: null, savedAt: null, runId: null },
         recentRuns: [] as RecentRunSummary[],
         projectTitle: null as string | null,
+        welcomeBack: null as WelcomeBack,
       };
     }
 
@@ -199,13 +231,15 @@ async function loadWorkspaceState(clerkUserId: string) {
       }).catch(() => [] as RecentRunSummary[]),
     ]);
 
-    return { persistedWorkspace, recentRuns, projectTitle: project?.title ?? null };
+    const welcomeBack = project ? await checkWelcomeBack(userRecord.id, project.id) : null;
+    return { persistedWorkspace, recentRuns, projectTitle: project?.title ?? null, welcomeBack };
   } catch (error) {
     console.error("[WorkspacePage] Failed to load workspace state:", error);
     return {
       persistedWorkspace: { context: null, savedAt: null, runId: null },
       recentRuns: [] as RecentRunSummary[],
       projectTitle: null as string | null,
+      welcomeBack: null as WelcomeBack,
     };
   }
 }

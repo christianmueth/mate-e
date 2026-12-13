@@ -4,6 +4,7 @@ import { callLLMWithTools, type ToolMessage } from "@/lib/aiClient";
 import { markAiRunAccepted, recordAiRun, type AiRunTrigger } from "@/lib/aiRuns";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { buildAssistantContext } from "@/lib/assistant/context";
+import { extractMemoriesInBackground } from "@/lib/projectMemory";
 import { cleanSuggestions, getTool, TOOL_DEFINITIONS, ToolInputError, type TaskSuggestion, type ToolContext } from "@/lib/assistant/tools";
 
 /**
@@ -144,6 +145,20 @@ export async function runAssistant(input: {
   if (appliedCount && runIds[0]) void markAiRunAccepted(runIds[0], true);
   if (appliedCount) {
     runAfterResponse(() => track(input.userId, "ai_output_accepted", { projectId: input.projectId, properties: { via: "applied", count: appliedCount } }));
+  }
+  // Accepted changes (not the model's own remember/forget calls) may carry decisions worth keeping.
+  const memoryWorthy = actions.filter((action) => action.status === "APPLIED" && action.tool !== "remember" && action.tool !== "forget");
+  if (memoryWorthy.length && trigger === "chat") {
+    extractMemoriesInBackground({
+      userId: input.userId,
+      projectId: input.projectId,
+      sourceRef: `assistant:${memoryWorthy[0].id}`,
+      text: [
+        `The user asked the assistant: ${input.message.slice(0, 1200)}`,
+        `Changes applied: ${memoryWorthy.map((action) => action.summary).join("; ").slice(0, 1200)}`,
+        `Assistant reply: ${reply.slice(0, 600)}`,
+      ].join("\n"),
+    });
   }
   runAfterResponse(() => track(input.userId, "ai_request", {
     projectId: input.projectId,

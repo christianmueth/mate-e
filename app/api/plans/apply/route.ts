@@ -5,6 +5,7 @@ import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { PlanProjectError, resolvePlanProject } from "@/lib/planProject";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { applyPlan, PlanError } from "@/lib/plans";
+import { extractMemoriesInBackground } from "@/lib/projectMemory";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +44,20 @@ export async function POST(request: Request) {
             : null,
       }
     );
+    const keptTitles = tasks
+      .map((task) => (task && typeof task === "object" && typeof (task as { title?: unknown }).title === "string" ? (task as { title: string }).title.trim() : ""))
+      .filter(Boolean);
+    extractMemoriesInBackground({
+      userId: user.id,
+      projectId: project.id,
+      sourceRef: `plan:${typeof body.runId === "string" ? body.runId : project.id}`,
+      text: [
+        `The user accepted a generated plan${typeof body.title === "string" && body.title.trim() ? ` "${body.title.trim().slice(0, 160)}"` : ""}.`,
+        typeof body.goal === "string" && body.goal.trim() ? `Goal they gave: ${body.goal.trim().slice(0, 600)}` : "",
+        typeof body.deadline === "string" && body.deadline ? `Deadline: ${body.deadline}` : "",
+        `Tasks kept: ${keptTitles.slice(0, 12).join("; ").slice(0, 1200)}`,
+      ].filter(Boolean).join("\n"),
+    });
     return NextResponse.json({ ok: true, ...result, project: { id: project.id, title: project.title, created, active: project.id === active.id } });
   } catch (error) {
     if (error instanceof PlanProjectError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
