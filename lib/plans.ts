@@ -176,7 +176,7 @@ function endOfLocalDay(dateString: string, timeZone: string) {
 /** One line per day for the next two weeks: how much of the working day is already booked. */
 async function calendarLoad(userId: string, timeZone: string, from: Date, to: Date) {
   const events = await prisma.calendarEvent.findMany({
-    where: { userId, deletedAt: null, startsAt: { lt: to }, endsAt: { gt: from } },
+    where: { userId, deletedAt: null, allDay: false, startsAt: { lt: to }, endsAt: { gt: from } },
     select: { title: true, startsAt: true, endsAt: true },
     orderBy: { startsAt: "asc" },
     take: 200,
@@ -503,7 +503,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
     const windowEnd = new Date(Math.max(now.getTime() + MAX_HORIZON_DAYS * 86_400_000, ...blocks.map((block) => block.end.getTime())));
     const events = blocks.length
       ? await prisma.calendarEvent.findMany({
-          where: { userId: ctx.userId, deletedAt: null, startsAt: { lte: windowEnd } },
+          where: { userId: ctx.userId, deletedAt: null, allDay: false, startsAt: { lte: windowEnd } },
           select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
         })
       : [];

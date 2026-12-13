@@ -25,6 +25,11 @@ export type CalendarEvent = {
   taskId: string | null;
   projectId: string;
   task: { id: string; title: string; status: string; dueAt: string | null } | null;
+  /** All-day event (from Google Calendar): shown in the all-day row. */
+  allDay?: boolean;
+  /** "google" = came from Google Calendar; "mate-e" = made here and copied to Google. */
+  externalSource?: string | null;
+  externalUrl?: string | null;
 };
 
 export type CalendarProject = { id: string; title: string };
@@ -141,6 +146,17 @@ function matchesRecurrence(start: Date, current: Date, recurrence: Recurrence) {
 export function expandOccurrences(events: CalendarEvent[], dates: Date[]): Occurrence[] {
   const result: Occurrence[] = [];
   for (const event of events) {
+    if (event.allDay) {
+      // Every day it covers; Google's end date is exclusive.
+      const first = startOfDay(new Date(event.startsAt));
+      const end = new Date(event.endsAt);
+      for (const date of dates) {
+        if (date < first || date >= end) continue;
+        const dateKey = toDateInput(date);
+        result.push({ key: `${event.id}-${dateKey}`, event, dateKey, start: date, end: addDays(date, 1) });
+      }
+      continue;
+    }
     const eventStart = new Date(event.startsAt);
     const duration = new Date(event.endsAt).getTime() - eventStart.getTime();
     const firstDay = startOfDay(eventStart);

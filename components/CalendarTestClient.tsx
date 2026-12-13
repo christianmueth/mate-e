@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import type { CalendarEventSummary, CalendarOverview, CalendarSummary } from "@/lib/googleCalendar";
+import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
 
 /**
  * Google Calendar connection demo: connect (or reauthorize) Google with read-only calendar
@@ -12,10 +13,6 @@ import type { CalendarEventSummary, CalendarOverview, CalendarSummary } from "@/
 
 type Phase = "loading" | "redirecting" | "ready";
 
-function errorText(error: unknown) {
-  const clerkError = error as { errors?: Array<{ longMessage?: string; message?: string }> };
-  return clerkError?.errors?.[0]?.longMessage || clerkError?.errors?.[0]?.message || (error instanceof Error ? error.message : "Something went wrong.");
-}
 
 function dayKey(event: CalendarEventSummary) {
   if (event.allDay) return event.start.slice(0, 10);
@@ -48,7 +45,7 @@ function formatTimes(event: CalendarEventSummary) {
   };
 }
 
-export default function CalendarTestClient({ scope }: { scope: string }) {
+export default function CalendarTestClient({ scopes }: { scopes: string[] }) {
   const { isLoaded, user } = useUser();
   const [phase, setPhase] = useState<Phase>("loading");
   const [overview, setOverview] = useState<CalendarOverview | null>(null);
@@ -88,16 +85,9 @@ export default function CalendarTestClient({ scope }: { scope: string }) {
     setActionError(null);
     setPhase("redirecting");
     try {
-      const redirectUrl = `${window.location.origin}/calendar-test?connected=1`;
-      const existing = user.externalAccounts.find((account) => account.provider === "google");
-      const account = existing
-        ? await existing.reauthorize({ redirectUrl, additionalScopes: [scope], oidcPrompt: "consent" })
-        : await user.createExternalAccount({ strategy: "oauth_google", redirectUrl, additionalScopes: [scope], oidcPrompt: "consent" });
-      const target = account.verification?.externalVerificationRedirectURL;
-      if (!target) throw new Error("Google didn't return a consent page. Try again.");
-      window.location.assign(target.href);
+      await startGoogleConsent(user, scopes, "/calendar-test?connected=1");
     } catch (error) {
-      setActionError(errorText(error));
+      setActionError(clerkErrorText(error));
       setPhase("ready");
     }
   }
@@ -134,8 +124,9 @@ export default function CalendarTestClient({ scope }: { scope: string }) {
             <StatusBadge phase={phase} status={status} />
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-            Mate-E asks Google for <strong>read-only</strong> access to your calendars so it can show your events and plan around them.
-            It never creates, changes or deletes Google Calendar events, and nothing shown here is stored.
+            Mate-E asks Google to <strong>read your calendars</strong> and to <strong>manage your events</strong>, so your Google events
+            show in Mate-E and the events you make in Mate-E show in Google. This page only reads: it doesn&rsquo;t create, change or delete
+            anything, and nothing shown here is stored.
           </p>
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <div className="rounded-xl bg-slate-50 px-3 py-2">
@@ -143,8 +134,8 @@ export default function CalendarTestClient({ scope }: { scope: string }) {
               <dd className="mt-0.5 truncate text-slate-900">{account ?? (status === "not_connected" ? "Not connected" : "—")}</dd>
             </div>
             <div className="rounded-xl bg-slate-50 px-3 py-2">
-              <dt className="text-xs font-medium text-slate-500">Permission requested</dt>
-              <dd className="mt-0.5 truncate font-mono text-xs leading-5 text-slate-900" title={scope}>{scope.replace("https://www.googleapis.com/auth/", "")}</dd>
+              <dt className="text-xs font-medium text-slate-500">Permissions requested</dt>
+              <dd className="mt-0.5 truncate font-mono text-xs leading-5 text-slate-900" title={scopes.join(" ")}>{scopes.map((scope) => scope.replace("https://www.googleapis.com/auth/", "")).join(", ")}</dd>
             </div>
           </dl>
 

@@ -49,6 +49,7 @@ model User {
   goals         Goal[]
   aiRuns        AiRun[]
   followUps     FollowUp[]
+  googleCalendarSync GoogleCalendarSync?
   scheduledRuns ScheduledRun[]
 }
 
@@ -133,9 +134,17 @@ model CalendarEvent {
   taskId          String?
   proposalId      String?
   // Calendar sync (build guide, Feature 4): source system, its id and version tag.
+  // externalSource "google" = came from Google Calendar; "mate-e" = made in Mate-E and
+  // copied to Google. externalId is the Google event id either way.
   externalId      String?
   externalSource  String?
   etag            String?
+  /// When this row last matched Google. updatedAt later than this means a Mate-E change to push.
+  externalSyncedAt DateTime?
+  /// Link to the event in Google Calendar.
+  externalUrl     String?
+  /// All-day event (from Google). Shown in the all-day row; never counted as busy time.
+  allDay          Boolean  @default(false)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   deletedAt       DateTime?
@@ -475,4 +484,28 @@ model StudentState {
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
   user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Two-way sync between a user's Mate-E calendar and their Google primary calendar.
+/// OAuth tokens are held by Clerk, never here.
+model GoogleCalendarSync {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  calendarId    String    @default("primary")
+  /// Project that events coming from Google are filed under.
+  projectId     String?
+  /// Copy Mate-E events to Google / show Google events in Mate-E.
+  pushEnabled   Boolean   @default(true)
+  pullEnabled   Boolean   @default(true)
+  /// active | needs_auth | error
+  status        String    @default("active")
+  lastError     String?
+  lastSyncedAt  DateTime?
+  /// Lock so two syncs for one user never run at once.
+  syncingUntil  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, lastSyncedAt])
 }

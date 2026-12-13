@@ -882,7 +882,8 @@ export async function findFreeSlots(
   const [availabilityRecord, events] = await Promise.all([
     prisma.calendarAvailability.findUnique({ where: { userId: ctx.userId } }),
     prisma.calendarEvent.findMany({
-      where: { userId: ctx.userId, deletedAt: null, startsAt: { lte: options.to } },
+      // All-day events (holidays, out-of-office from Google) don't block working time.
+      where: { userId: ctx.userId, deletedAt: null, allDay: false, startsAt: { lte: options.to } },
       select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
     }),
   ]);

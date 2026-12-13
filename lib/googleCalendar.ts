@@ -10,7 +10,9 @@ import { clerkClient } from "@clerk/nextjs/server";
  * written to Google, and nothing read from Google is stored.
  */
 
-export const CALENDAR_READONLY_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+import { CALENDAR_EVENTS_SCOPE, CALENDAR_READONLY_SCOPE, CALENDAR_SCOPES } from "@/lib/googleScopes";
+
+export { CALENDAR_EVENTS_SCOPE, CALENDAR_READONLY_SCOPE, CALENDAR_SCOPES };
 const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 const MAX_CALENDARS = 10;
 const EVENTS_PER_CALENDAR = 25;
@@ -45,6 +47,21 @@ export type CalendarOverview =
  * (comma-separated). With neither set, no one can.
  */
 export async function canUseCalendarTest(clerkUserId: string | null | undefined) {
+  return isAllowlisted(clerkUserId);
+}
+
+/**
+ * Who can connect Google Calendar in the app. Until Google verifies the app only test users
+ * can grant access, so it follows the same allowlist; set GOOGLE_CALENDAR_SYNC_FOR_EVERYONE=true
+ * to open it to all users.
+ */
+export async function canUseGoogleCalendar(clerkUserId: string | null | undefined) {
+  if (!clerkUserId) return false;
+  if (process.env.GOOGLE_CALENDAR_SYNC_FOR_EVERYONE === "true") return true;
+  return isAllowlisted(clerkUserId);
+}
+
+async function isAllowlisted(clerkUserId: string | null | undefined) {
   if (!clerkUserId) return false;
   const list = (value: string | undefined) => (value ?? "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
   const allowedIds = list(process.env.CALENDAR_TEST_ALLOWED_USER_IDS);
@@ -61,11 +78,12 @@ export async function canUseCalendarTest(clerkUserId: string | null | undefined)
   }
 }
 
-type TokenResult =
+export type TokenResult =
   | { status: "ok"; token: string; account: string | null }
   | { status: "not_connected" | "missing_scope" | "expired"; account: string | null };
 
-async function googleAccessToken(clerkUserId: string): Promise<TokenResult> {
+/** A fresh Google access token from Clerk, if the user granted `requiredScope`. */
+export async function googleAccessToken(clerkUserId: string, requiredScope = CALENDAR_READONLY_SCOPE): Promise<TokenResult> {
   const clerk = await clerkClient();
   const user = await clerk.users.getUser(clerkUserId);
   const google = user.externalAccounts.find((account) => account.provider === "oauth_google" || account.provider === "google");
@@ -82,21 +100,33 @@ async function googleAccessToken(clerkUserId: string): Promise<TokenResult> {
   const token = tokens.data[0];
   if (!token?.token) return { status: "expired", account };
   // Scopes may be missing from the response on some Clerk versions; then let Google decide.
-  if (token.scopes?.length && !token.scopes.includes(CALENDAR_READONLY_SCOPE)) return { status: "missing_scope", account };
+  if (token.scopes?.length && !token.scopes.includes(requiredScope)) return { status: "missing_scope", account };
   return { status: "ok", token: token.token, account };
 }
 
-class GoogleApiError extends Error {
+export class GoogleApiError extends Error {
   constructor(readonly status: number, readonly reason: string, message: string) {
     super(message);
   }
 }
 
 async function googleGet<T>(token: string, path: string, params: Record<string, string> = {}): Promise<T> {
+  return googleRequest<T>(token, "GET", path, { params });
+}
+
+/** One Calendar API call. Throws GoogleApiError with Google's status and reason. */
+export async function googleRequest<T>(
+  token: string,
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  options: { params?: Record<string, string>; body?: unknown } = {}
+): Promise<T> {
   const url = new URL(`${CALENDAR_API}${path}`);
-  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  for (const [key, value] of Object.entries(options.params ?? {})) url.searchParams.set(key, value);
   const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    method,
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}) },
+    body: options.body ? JSON.stringify(options.body) : undefined,
     cache: "no-store",
     signal: AbortSignal.timeout(15_000),
   });
@@ -105,7 +135,8 @@ async function googleGet<T>(token: string, path: string, params: Record<string, 
     const reason = body?.error?.errors?.[0]?.reason || body?.error?.details?.[0]?.reason || "";
     throw new GoogleApiError(response.status, reason, body?.error?.message || `Google Calendar returned ${response.status}.`);
   }
-  return (await response.json()) as T;
+  if (response.status === 204) return undefined as T;
+  return (await response.json().catch(() => undefined)) as T;
 }
 
 type GoogleCalendarListEntry = { id: string; summary?: string; summaryOverride?: string; primary?: boolean; backgroundColor?: string; accessRole?: string; timeZone?: string; selected?: boolean; hidden?: boolean };

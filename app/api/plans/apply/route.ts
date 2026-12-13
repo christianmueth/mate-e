@@ -5,6 +5,7 @@ import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { PlanProjectError, resolvePlanProject } from "@/lib/planProject";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { applyPlan, normalizeDue, PlanError } from "@/lib/plans";
+import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 import { extractMemoriesInBackground } from "@/lib/projectMemory";
 
 export const runtime = "nodejs";
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
         `Tasks kept: ${keptTitles.slice(0, 12).join("; ").slice(0, 1200)}`,
       ].filter(Boolean).join("\n"),
     });
+    if (result.blockCount) syncGoogleSoon(user.id);
     return NextResponse.json({ ok: true, ...result, project: { id: project.id, title: project.title, created, active: project.id === active.id } });
   } catch (error) {
     if (error instanceof PlanProjectError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });

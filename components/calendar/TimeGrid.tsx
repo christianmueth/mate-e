@@ -19,7 +19,7 @@ const HOUR_PX = 52;
  */
 export default function TimeGrid({
   dates,
-  occurrences,
+  occurrences: allOccurrences,
   projects,
   highlightTaskId,
   onSelect,
@@ -35,6 +35,13 @@ export default function TimeGrid({
   onOpenDay?: (dateKey: string) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // All-day events sit in their own row above the hours.
+  const occurrences = useMemo(() => allOccurrences.filter((occurrence) => !occurrence.event.allDay), [allOccurrences]);
+  const allDayByDay = useMemo(() => {
+    const map = new Map<string, Occurrence[]>();
+    for (const occurrence of allOccurrences) if (occurrence.event.allDay) map.set(occurrence.dateKey, [...(map.get(occurrence.dateKey) ?? []), occurrence]);
+    return map;
+  }, [allOccurrences]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -90,6 +97,30 @@ export default function TimeGrid({
                 <span className="block uppercase tracking-wide">{new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date)}</span>
                 <span className={`mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm ${isToday ? "bg-cyan-600 text-white" : ""}`}>{date.getDate()}</span>
               </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {allDayByDay.size ? (
+        <div className="grid border-b border-slate-200 bg-white" style={{ gridTemplateColumns: `3.5rem repeat(${dates.length}, minmax(0, 1fr))` }}>
+          <div className="flex items-center justify-end pr-2 text-[10px] font-medium uppercase tracking-wide text-slate-400">All day</div>
+          {dates.map((date) => {
+            const key = toDateInput(date);
+            return (
+              <div key={key} className="min-w-0 space-y-0.5 border-l border-slate-200 p-1">
+                {(allDayByDay.get(key) ?? []).map((occurrence) => (
+                  <button
+                    key={occurrence.key}
+                    type="button"
+                    onClick={() => onSelect(occurrence)}
+                    title={`${occurrence.event.title} · all day`}
+                    className={`block w-full truncate rounded-md border px-1.5 py-0.5 text-left text-[11px] font-medium ${colorFor(occurrence.event.projectId, projects).block}`}
+                  >
+                    {occurrence.event.title}
+                  </button>
+                ))}
+              </div>
             );
           })}
         </div>

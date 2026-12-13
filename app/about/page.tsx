@@ -38,7 +38,9 @@ const FEATURES = [
 ];
 
 const CALENDAR_USES = [
-  "Show your Google Calendar events next to your Mate-E plans.",
+  "Show your Google Calendar events in Mate-E's calendar, and keep them up to date.",
+  "Add the events you create in Mate-E, including work blocks from your plans, to Google Calendar.",
+  "Carry changes and deletions both ways, so both calendars stay the same.",
   "Find free time and avoid conflicts when scheduling work blocks.",
   "Include today's events in your daily briefing.",
 ];
@@ -84,15 +86,17 @@ export default function AboutPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Optional integration</p>
           <h2 id="google-calendar" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Google Calendar</h2>
           <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
-            You can connect your Google Calendar so Mate-E knows when you&rsquo;re busy. Connecting is optional: Mate-E works without it.
-            If you connect, Mate-E asks for <strong>read-only</strong> access to your calendar events and uses them only to:
+            You can connect your Google Calendar so Mate-E and Google show the same schedule. Connecting is optional: Mate-E works
+            without it. If you connect, Mate-E asks to <strong>see your calendars and view and edit their events</strong>, and uses
+            that access only to:
           </p>
           <ul className="mt-3 list-disc space-y-1.5 pl-6 text-sm leading-7 text-slate-700 sm:text-base">
             {CALENDAR_USES.map((use) => <li key={use}>{use}</li>)}
           </ul>
           <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
-            Mate-E never sells your calendar data, never uses it for advertising, and does not use it to train AI models. You can
-            disconnect at any time, and Mate-E then deletes the copies of your Google events it stored. Mate-E&rsquo;s use of information
+            Mate-E only writes to Google Calendar to reflect what you do in Mate-E, and you can turn off either direction. It never sells
+            your calendar data, never uses it for advertising, and does not use it to train AI models. You can disconnect at any time,
+            and Mate-E then deletes the copies of your Google events it stored. Mate-E&rsquo;s use of information
             received from Google APIs adheres to the{" "}
             <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-4">
               Google API Services User Data Policy
