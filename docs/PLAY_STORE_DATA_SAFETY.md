@@ -82,7 +82,7 @@ Rationale: the Android shell points to the hosted HTTPS site and current Capacit
 
 Yes.
 
-Rationale: the privacy policy exposes a deletion/contact path at `https://mate-e.com/privacy` via `christianmueth@outlook.com`.
+Rationale: the privacy policy exposes a deletion/contact path at `https://mate-e.com/privacy` via `christianmueth@muonmechatronics.com`.
 
 ## Per-category suggested treatment
 

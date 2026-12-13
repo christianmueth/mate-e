@@ -96,7 +96,7 @@ This app is primarily account-based. Sign in is required for the main workspace,
 ### Do you provide a way for users to request deletion of their data?
 
 - Recommended answer: Yes
-- Notes: privacy requests route to `christianmueth@outlook.com` via the privacy policy page.
+- Notes: privacy requests route to `christianmueth@muonmechatronics.com` via the privacy policy page.
 
 ## 6. Data-type answers
 
