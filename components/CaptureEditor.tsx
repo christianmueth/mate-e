@@ -100,31 +100,14 @@ export default function CaptureEditor({ initialHtml, onChange, onSave }: { initi
   const editorRef = useRef<Editor | null>(null);
   editorRef.current = editor;
 
-  const state = useEditorState({
+  const selected = useEditorState({
     editor,
-    selector: ({ editor: current }) => {
-      if (!current) return null;
-      const style = current.getAttributes("textStyle") as { fontFamily?: string; fontSize?: string; color?: string };
-      return {
-        block: current.isActive("heading", { level: 1 }) ? "h1" : current.isActive("heading", { level: 2 }) ? "h2" : current.isActive("heading", { level: 3 }) ? "h3" : "p",
-        font: style.fontFamily ?? "",
-        size: style.fontSize ?? "",
-        color: style.color ?? "#0f172a",
-        bold: current.isActive("bold"),
-        italic: current.isActive("italic"),
-        underline: current.isActive("underline"),
-        strike: current.isActive("strike"),
-        highlight: current.isActive("highlight"),
-        bullet: current.isActive("bulletList"),
-        ordered: current.isActive("orderedList"),
-        quote: current.isActive("blockquote"),
-        link: current.isActive("link"),
-        align: (["center", "right", "justify"] as const).find((value) => current.isActive({ textAlign: value })) ?? "left",
-        canUndo: current.can().undo(),
-        canRedo: current.can().redo(),
-      };
-    },
+    selector: ({ editor: current }) => (current ? readState(current) : null),
   });
+
+  // The selector can stay null until the first transaction after the editor is created,
+  // so read the formatting directly in that case instead of waiting on it.
+  const state = selected ?? (editor ? readState(editor) : null);
 
   if (!editor || !state) {
     return <div className="min-h-[60vh] animate-pulse rounded-xl border border-slate-200 bg-slate-50" />;
@@ -223,6 +206,28 @@ export default function CaptureEditor({ initialHtml, onChange, onSave }: { initi
       <EditorContent editor={editor} className="bg-white" />
     </div>
   );
+}
+
+function readState(current: Editor) {
+  const style = current.getAttributes("textStyle") as { fontFamily?: string; fontSize?: string; color?: string };
+  return {
+    block: current.isActive("heading", { level: 1 }) ? "h1" : current.isActive("heading", { level: 2 }) ? "h2" : current.isActive("heading", { level: 3 }) ? "h3" : "p",
+    font: style.fontFamily ?? "",
+    size: style.fontSize ?? "",
+    color: style.color ?? "#0f172a",
+    bold: current.isActive("bold"),
+    italic: current.isActive("italic"),
+    underline: current.isActive("underline"),
+    strike: current.isActive("strike"),
+    highlight: current.isActive("highlight"),
+    bullet: current.isActive("bulletList"),
+    ordered: current.isActive("orderedList"),
+    quote: current.isActive("blockquote"),
+    link: current.isActive("link"),
+    align: (["center", "right", "justify"] as const).find((value) => current.isActive({ textAlign: value })) ?? "left",
+    canUndo: current.can().undo(),
+    canRedo: current.can().redo(),
+  };
 }
 
 function ToolButton({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {

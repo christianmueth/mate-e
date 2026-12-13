@@ -6,8 +6,9 @@ import type { Handoff, HandoffType } from "@/lib/handoff";
 
 /**
  * Preview between the Do conversation and another tab. Mate-E drafts a structured summary
- * of the conversation; the user checks the project, title, summary and items, then opens
+ * of the conversation; the user checks the title, summary and items, then opens
  * it in Plan (the plan builder starts from it) or Capture (it is saved as a briefing).
+ * Both go to the current project (switch projects with the project switcher).
  * Nothing switches tabs until the user confirms.
  */
 
@@ -42,13 +43,10 @@ function toMarkdown(draft: Handoff) {
 
 const lines = (value: string) => value.split("\n").map((line) => line.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
 
-type ProjectOption = { id: string; title: string; active: boolean };
-
 export default function HandoffSheet({ type, timeZone, onClose }: { type: HandoffType; timeZone: string; onClose: () => void }) {
   const [draft, setDraft] = useState<Handoff | null>(null);
   const [itemsText, setItemsText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [opening, setOpening] = useState(false);
   const label = type === "plan" ? "plan" : "capture";
 
@@ -67,10 +65,6 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
         setItemsText(data.handoff.items.join("\n"));
       })
       .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Couldn't draft that right now."));
-    fetch("/api/projects", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((data: { ok?: boolean; projects?: ProjectOption[] }) => !cancelled && data.ok && setProjects(data.projects ?? []))
-      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -128,17 +122,6 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
             </div>
           ) : (
             <div className="grid gap-4">
-              <label className="text-sm font-medium text-slate-800">
-                Project
-                <select
-                  value={draft.projectId}
-                  onChange={(event) => setDraft({ ...draft, projectId: event.target.value })}
-                  className={inputClass}
-                >
-                  {projects.length ? null : <option value={draft.projectId}>Current project</option>}
-                  {projects.map((project) => <option key={project.id} value={project.id}>{project.title}{project.active ? " (current)" : ""}</option>)}
-                </select>
-              </label>
               <label className="text-sm font-medium text-slate-800">
                 Title
                 <input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} maxLength={160} className={inputClass} />
