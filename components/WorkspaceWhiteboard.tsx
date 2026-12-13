@@ -366,6 +366,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
   const [showControlsPanel, setShowControlsPanel] = useState(false);
+  const [showBoardsPanel, setShowBoardsPanel] = useState(false);
   const [showCopilot, setShowCopilot] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
   const [isCompactViewport, setIsCompactViewport] = useState(false);
@@ -596,6 +597,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
       setIsCompactViewport(compact);
       if (compact && !autoCollapsedForCompactRef.current) {
         setShowControlsPanel(false);
+        setShowBoardsPanel(false);
         setShowCopilot(false);
         autoCollapsedForCompactRef.current = true;
       }
@@ -810,6 +812,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     processedCommandRef.current = commandKey;
     setShowCopilot(true);
     setShowControlsPanel(false);
+    setShowBoardsPanel(false);
     if (commandGoal.trim()) {
       setWorkspaceGoal(commandGoal.trim());
     }
@@ -1875,6 +1878,11 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     const preset = BOARD_PRESETS.find((item) => item.id === presetId);
     if (!preset) return;
     const snapshot = preset.create();
+    // A template starts a new board, so saving never overwrites the board that was open.
+    setActiveBoardId(null);
+    setBoardName(preset.label);
+    setRemoteSavedAt(null);
+    setBoardImages([]);
     setStrokes([]);
     setShapes(snapshot.shapes);
     setNotes(snapshot.notes);
@@ -1885,7 +1893,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     clearSelection();
     setToolMode("select");
     resetViewport();
-    toast.success(`${preset.label} preset loaded onto the board.`);
+    toast.success(`New board from the ${preset.label} template. Save it to keep it.`);
   }
 
   async function refreshRemoteBoards(preferredBoardId?: string | null): Promise<WhiteboardStateResponse> {
@@ -2016,6 +2024,12 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     ? "rounded-full border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-medium text-white"
     : "rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
   const sectionTitleClass = "text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500";
+  // One side panel at a time.
+  function togglePanel(panel: "boards" | "settings" | "assistant") {
+    setShowBoardsPanel((current) => (panel === "boards" ? !current : false));
+    setShowControlsPanel((current) => (panel === "settings" ? !current : false));
+    setShowCopilot((current) => (panel === "assistant" ? !current : false));
+  }
 
   return (
     <div className="space-y-3">
@@ -2041,16 +2055,24 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
           <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
           <button
             type="button"
+            aria-expanded={showBoardsPanel}
+            onClick={() => togglePanel("boards")}
+            className={panelButtonClass(showBoardsPanel)}
+          >
+            Boards{remoteBoards.length ? ` (${remoteBoards.length})` : ""}
+          </button>
+          <button
+            type="button"
             aria-expanded={showControlsPanel}
-            onClick={() => { setShowControlsPanel((current) => !current); setShowCopilot(false); }}
+            onClick={() => togglePanel("settings")}
             className={panelButtonClass(showControlsPanel)}
           >
-            Boards &amp; settings
+            Settings
           </button>
           <button
             type="button"
             aria-expanded={showCopilot}
-            onClick={() => { setShowCopilot((current) => !current); setShowControlsPanel(false); }}
+            onClick={() => togglePanel("assistant")}
             className={panelButtonClass(showCopilot)}
           >
             Assistant
@@ -2320,29 +2342,30 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
 
           </div>
 
-          {showControlsPanel ? (
+          {showBoardsPanel ? (
             <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
               <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-slate-950">Boards &amp; settings</p>
-                  <button type="button" onClick={() => setShowControlsPanel(false)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                  <p className="text-sm font-semibold text-slate-950">Boards</p>
+                  <button type="button" onClick={() => setShowBoardsPanel(false)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     Close
                   </button>
                 </div>
 
-                <details className="rounded-2xl border border-slate-200 bg-white p-3" open>
-                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Saved boards</summary>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => loadBoardFromCloud()} disabled={remoteSyncLoading} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60">
-                      {remoteSyncLoading ? "Loading..." : "Load latest"}
-                    </button>
-                    <button type="button" onClick={createNewBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                      New
-                    </button>
-                    <button type="button" onClick={clearBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
-                      Clear
-                    </button>
-                  </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={createNewBoard} className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">
+                    New board
+                  </button>
+                  <button type="button" onClick={clearBoard} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50">
+                    Clear this board
+                  </button>
+                  <button type="button" onClick={() => loadBoardFromCloud()} disabled={remoteSyncLoading} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60">
+                    {remoteSyncLoading ? "Loading..." : "Refresh list"}
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <p className={sectionTitleClass}>Saved boards in this project</p>
                   <div className="mt-3 space-y-2">
                     {remoteBoards.length ? remoteBoards.map((board) => (
                       <div key={board.boardId} className={board.boardId === activeBoardId ? "rounded-2xl border border-cyan-300 bg-cyan-50 px-3 py-3" : "rounded-2xl border border-slate-200 bg-white px-3 py-3"}>
@@ -2386,8 +2409,37 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                       </div>
                     )) : <p className="text-sm text-slate-500">No saved boards yet.</p>}
                   </div>
-                </details>
+                </div>
 
+                <details className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">New board from a template</summary>
+                  <div className="mt-3">
+                  <div>
+                    <div className="mt-2 grid gap-2">
+                      {BOARD_PRESETS.map((preset) => (
+                        <button key={preset.id} type="button" onClick={() => applyBoardPreset(preset.id)} className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-slate-50">
+                          <span className="block">{preset.label}</span>
+                          <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">{preset.description}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  </div>
+                </details>
+              </div>
+            </aside>
+          ) : null}
+
+          {showControlsPanel ? (
+            <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
+              <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-slate-950">Settings</p>
+                  <button type="button" onClick={() => setShowControlsPanel(false)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                    Close
+                  </button>
+                </div>
 
                 <details className="rounded-2xl border border-slate-200 bg-white p-3" open>
                   <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Pen &amp; notes</summary>
@@ -2464,22 +2516,6 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </div>
                 </details>
 
-                <details className="rounded-2xl border border-slate-200 bg-white p-3">
-                  <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Start from a template</summary>
-                  <div className="mt-3">
-                  <div>
-                    <div className="mt-2 grid gap-2">
-                      {BOARD_PRESETS.map((preset) => (
-                        <button key={preset.id} type="button" onClick={() => applyBoardPreset(preset.id)} className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-left text-sm font-medium text-slate-900 hover:bg-slate-50">
-                          <span className="block">{preset.label}</span>
-                          <span className="mt-1 block text-xs font-normal leading-5 text-slate-500">{preset.description}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  </div>
-                </details>
               </div>
             </aside>
           ) : null}
