@@ -6,6 +6,7 @@ export const ROUTES = {
   capture: "/capture",
   latestCapture: "/capture/latest",
   billing: "/billing",
+  account: "/account",
   reasoning: "/reasoning",
 } as const;
 
