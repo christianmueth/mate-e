@@ -31,7 +31,17 @@ export async function POST(request: Request) {
     const active = await getActiveWorkspaceProject(user.id);
     const result = await applyPlan(
       { userId: user.id, projectId: project.id, projectTitle: project.title, timeZone: safeTimeZone(body.timeZone), email: null },
-      { title: body.title, runId: body.runId, tasks, createdProjectId: created ? project.id : null }
+      {
+        title: body.title,
+        runId: body.runId,
+        tasks,
+        createdProjectId: created ? project.id : null,
+        parent: typeof body.taskId === "string" && body.taskId && !created
+          ? { id: body.taskId }
+          : typeof body.newTaskTitle === "string" && body.newTaskTitle.trim()
+            ? { title: body.newTaskTitle, notes: typeof body.newTaskNotes === "string" ? body.newTaskNotes : undefined, due: typeof body.deadline === "string" ? body.deadline : null }
+            : null,
+      }
     );
     return NextResponse.json({ ok: true, ...result, project: { id: project.id, title: project.title, created, active: project.id === active.id } });
   } catch (error) {

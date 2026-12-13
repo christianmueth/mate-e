@@ -105,6 +105,16 @@ const PLAN_RULES = [
   "- No owners, teams or sprints unless the person asks. Write for one person.",
 ].join("\n");
 
+/** Planning one task: its steps become the plan, saved as subtasks under it. */
+const TASK_RULES = [
+  "You are planning ONE task, not a whole project. Break it into 2 to 8 ordered steps the person can do one at a time.",
+  "- Return each step as a top-level task in the tool call, with an empty subtasks list.",
+  "- Each step is concrete, verb-first and finishable in one sitting.",
+  "- Don't repeat steps the task already has.",
+].join("\n");
+
+export type PlanTarget = { title: string; notes?: string | null; due?: string | null; existingSteps?: string[] };
+
 const str = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
 function clampEstimate(value: unknown) {
@@ -163,6 +173,8 @@ export async function generatePlan(input: {
   now?: Date;
   /** Planning for a project that doesn't exist yet: use this name and no existing tasks. */
   newProjectTitle?: string | null;
+  /** The task being planned (existing or new). Its steps become the plan. */
+  task?: PlanTarget | null;
 }): Promise<PlanProposal> {
   const objective = str(input.objective, 600);
   if (!objective) throw new PlanError("Describe what you want to get done first.");
@@ -198,6 +210,13 @@ export async function generatePlan(input: {
     `Now: ${describeNow(now, timeZone)} (${timeZone})`,
     newProjectTitle ? `Project: ${newProjectTitle} (new project)` : `Project: ${project.title}${project.goal ? ` (goal: ${project.goal})` : ""}`,
     deadline ? `Deadline: ${deadline}` : "Deadline: none given. Plan roughly the next two weeks.",
+    input.task
+      ? [
+          `Task to plan: ${str(input.task.title, 160)}${input.task.due ? ` (due ${input.task.due})` : ""}`,
+          input.task.notes ? `Task details: ${str(input.task.notes, 1000)}` : "",
+          input.task.existingSteps?.length ? `Steps it already has:\n${input.task.existingSteps.map((step) => `- ${step}`).join("\n")}` : "",
+        ].filter(Boolean).join("\n")
+      : "",
     openTasks.length
       ? `Open tasks already in the project:\n${openTasks.map((task) => `- ${task.title}${task.dueAt ? ` (due ${localDateString(task.dueAt, timeZone)})` : ""}`).join("\n")}`
       : "Open tasks already in the project: none.",
@@ -206,9 +225,9 @@ export async function generatePlan(input: {
 
   const response = await callLLMWithTools(
     [
-      { role: "system", content: PLAN_RULES },
+      { role: "system", content: input.task ? `${PLAN_RULES}\n\n${TASK_RULES}` : PLAN_RULES },
       { role: "system", content: context },
-      { role: "user", content: `Goal: ${objective}${notes ? `\n\nNotes:\n${notes}` : ""}` },
+      { role: "user", content: `${input.task ? "Plan this task" : "Goal"}: ${objective}${notes ? `\n\nNotes:\n${notes}` : ""}` },
     ],
     [PLAN_TOOL],
     { toolChoice: { function: "propose_plan" }, maxTokens: 1800, temperature: 0.3, timeoutMs: 45_000 }
@@ -251,7 +270,8 @@ export async function generatePlan(input: {
       priority,
       estimateMinutes: clampEstimate(task.estimate_minutes),
       due: normalizeDate(task.due, today, deadline),
-      subtasks,
+      // A task's steps are one level: no sub-steps.
+      subtasks: input.task ? [] : subtasks,
       block: null,
     });
   });
@@ -260,7 +280,7 @@ export async function generatePlan(input: {
   await scheduleBlocks(tasks, { userId: input.userId, projectId: project.id, projectTitle: project.title, timeZone, email: null }, now, horizonEnd);
 
   return {
-    title: str(raw.title, 80) || str(objective, 80),
+    title: input.task ? str(input.task.title, 80) : str(raw.title, 80) || str(objective, 80),
     summary: str(raw.summary, 400),
     tasks,
     runId,
@@ -357,6 +377,8 @@ export type PlanApplyInput = {
   tasks?: unknown;
   /** Set when this save created the project; undo then removes it if it is still empty. */
   createdProjectId?: string | null;
+  /** Task-oriented plan: the steps are saved as subtasks of this task (existing, or new). */
+  parent?: { id: string } | { title: string; notes?: string; due?: string | null } | null;
 };
 
 export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
@@ -394,7 +416,29 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
 
   const taskIds: string[] = [];
   const eventIds: string[] = [];
+  let parentId: string | null = null;
+  let parentTitle: string | null = null;
   try {
+    if (input.parent && "id" in input.parent) {
+      const existing = await prisma.planTask.findFirst({
+        where: { id: input.parent.id, userId: ctx.userId, projectId: ctx.projectId, deletedAt: null },
+        select: { id: true, title: true },
+      });
+      if (!existing) throw new PlanError("That task is no longer in this project.", 404);
+      parentId = existing.id;
+      parentTitle = existing.title;
+    } else if (input.parent && "title" in input.parent) {
+      const title = str(input.parent.title, 160);
+      if (!title) throw new PlanError("Name the task first.");
+      const created = await createTask(ctx.userId, ctx.projectId, {
+        title,
+        description: input.parent.notes ? input.parent.notes.slice(0, 2000) : undefined,
+        dueAt: input.parent.due ? parseLocalDateTime(input.parent.due, ctx.timeZone, 17) : null,
+      }, "user");
+      taskIds.push(created.id);
+      parentId = created.id;
+      parentTitle = created.title;
+    }
     for (const task of cleaned) {
       const parent = await createTask(ctx.userId, ctx.projectId, {
         title: task.title,
@@ -402,9 +446,11 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
         priority: task.priority,
         dueAt: task.dueAt,
         estimateMinutes: task.estimateMinutes,
+        ...(parentId ? { parentId } : {}),
       }, "ai");
       taskIds.push(parent.id);
-      for (const sub of task.subtasks) {
+      // Steps of a task plan have no sub-steps.
+      for (const sub of parentId ? [] : task.subtasks) {
         const child = await createTask(ctx.userId, ctx.projectId, { title: sub.title, estimateMinutes: sub.estimateMinutes, parentId: parent.id }, "ai");
         taskIds.push(child.id);
       }
@@ -435,9 +481,12 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   }
 
   const topLevel = cleaned.length;
-  const subCount = taskIds.length - topLevel;
+  const subCount = parentId ? 0 : taskIds.length - topLevel;
   const title = str(input.title, 80) || "your plan";
-  const summary = `Added "${title}": ${topLevel} task${topLevel === 1 ? "" : "s"}${subCount ? `, ${subCount} subtask${subCount === 1 ? "" : "s"}` : ""}${eventIds.length ? `, ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : ""}`;
+  const blocksText = eventIds.length ? ` and ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : "";
+  const summary = parentId
+    ? `Planned "${parentTitle}": ${topLevel} step${topLevel === 1 ? "" : "s"}${blocksText}`
+    : `Added "${title}": ${topLevel} task${topLevel === 1 ? "" : "s"}${subCount ? `, ${subCount} subtask${subCount === 1 ? "" : "s"}` : ""}${eventIds.length ? `, ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : ""}`;
 
   const runId = typeof input.runId === "string" && input.runId
     ? (await prisma.aiRun.findFirst({ where: { id: input.runId, userId: ctx.userId }, select: { id: true } }))?.id ?? null
@@ -449,7 +498,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
       runId,
       tool: "apply_plan",
       summary: summary.slice(0, 300),
-      args: { title, taskCount: topLevel } as Prisma.InputJsonValue,
+      args: { title, taskCount: topLevel, parentTaskId: parentId } as Prisma.InputJsonValue,
       before: Prisma.JsonNull,
       after: { taskIds, eventIds, createdProjectId: input.createdProjectId ?? null } as Prisma.InputJsonValue,
       status: "APPLIED",
@@ -459,6 +508,6 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   if (runId) void markAiRunAccepted(runId, true);
   runAfterResponse(() => track(ctx.userId, "ai_output_accepted", { projectId: ctx.projectId, properties: { tool: "apply_plan", tasks: taskIds.length, blocks: eventIds.length } }));
 
-  return { actionId: action.id, summary, taskCount: taskIds.length, blockCount: eventIds.length };
+  return { actionId: action.id, summary, taskCount: taskIds.length, blockCount: eventIds.length, parentTaskId: parentId };
 }
 
