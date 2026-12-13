@@ -58,7 +58,7 @@ function plusOneHour(time: string) {
   return `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(h + 1 > 23 ? 59 : m).padStart(2, "0")}`;
 }
 
-export default function WorkspaceCalendarFoundation() {
+export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focusTaskId?: string } = {}) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tasks, setTasks] = useState<CalendarTask[]>([]);
   const [projects, setProjects] = useState<CalendarProject[]>([]);
@@ -247,6 +247,19 @@ export default function WorkspaceCalendarFoundation() {
     });
     window.setTimeout(() => assistantRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
+
+  // Arriving from a task's Plan link: open that task ready to schedule, once.
+  const focusHandled = useRef(false);
+  useEffect(() => {
+    if (loading || !focusTaskId || focusHandled.current) return;
+    focusHandled.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("task");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    const task = tasks.find((item) => item.id === focusTaskId);
+    if (task) scheduleTask(task);
+    else toast.error("That task isn't in this project anymore.");
+  }, [loading, focusTaskId, tasks]);
 
   const todayKey = toDateInput(new Date());
   const openTasks = tasks.filter((task) => task.status !== "DONE" && !task.parentId);

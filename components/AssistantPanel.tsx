@@ -16,11 +16,14 @@ type ActionCard = {
   summary: string;
 };
 
+type Suggestion = { title: string; due: string | null; taskId: string | null };
+
 type Turn = {
   id: string;
   message: string;
   reply: string;
   actions: ActionCard[];
+  suggestions?: Suggestion[];
   createdAt: string;
   pending?: boolean;
 };
@@ -43,6 +46,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   const [draft, setDraft] = useState("");
   const [entitlement, setEntitlement] = useState<TutorChatEntitlement | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [addingKey, setAddingKey] = useState<string | null>(null);
   const timeZone = useMemo(() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -126,14 +130,39 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
     }
   }
 
+  async function addSuggestions(turn: Turn, indexes: number[]) {
+    setAddingKey(`${turn.id}:${indexes.join(",")}`);
+    try {
+      const response = await fetch("/api/assistant/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turnId: turn.id, indexes, timeZone }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; added?: Array<{ index: number; taskId: string }>; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add that task.");
+      const added = new Map((data.added ?? []).map((item) => [item.index, item.taskId]));
+      setTurns((current) => current.map((item) => (item.id === turn.id
+        ? { ...item, suggestions: item.suggestions?.map((sug, index) => (added.has(index) ? { ...sug, taskId: added.get(index)! } : sug)) }
+        : item)));
+      if (added.size) {
+        window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+        toast.success(added.size === 1 ? "Task added." : `${added.size} tasks added.`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't add that task.");
+    } finally {
+      setAddingKey(null);
+    }
+  }
+
   const locked = Boolean(entitlement?.locked);
 
   return (
     <section className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
-      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Ask Mate-E to plan, schedule or change anything</h2>
+      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Think it through with Mate-E, then act on it</h2>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-        It can add, move and finish tasks, put time on your calendar and remember decisions. Every change shows below with Undo.
+        Brainstorm ideas and get next steps you can add as tasks in one tap. It can also add, move and finish tasks and book time on your calendar. Every change shows below with Undo.
       </p>
 
       {entitlement ? (
@@ -159,7 +188,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           <p className="text-sm text-slate-500">Loading conversation…</p>
         ) : turns.length === 0 ? (
           <p className="text-sm text-slate-600">
-            Try “Plan the next two weeks”, “Move everything due Friday to next week and remind me Monday”, or one of the quick actions below.
+            Try “Give me ideas to get my first 10 customers”, “I’m stuck on the pricing page, help me think”, or one of the quick actions below.
           </p>
         ) : (
           turns.map((turn) => (
@@ -177,6 +206,14 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
                     </ul>
                   ) : null}
                   {turn.reply ? <MarkdownText text={turn.reply} className="space-y-2 text-sm leading-6 text-slate-800" /> : null}
+                  {turn.suggestions?.length ? (
+                    <SuggestionList
+                      turn={turn}
+                      busyKey={addingKey}
+                      disabled={locked}
+                      onAdd={(indexes) => void addSuggestions(turn, indexes)}
+                    />
+                  ) : null}
                 </div>
               )}
             </div>
@@ -269,5 +306,46 @@ function ActionCardRow({ action, busy, onChange }: { action: ActionCard; busy: b
         )}
       </span>
     </li>
+  );
+}
+
+function SuggestionList({ turn, busyKey, disabled, onAdd }: { turn: Turn; busyKey: string | null; disabled: boolean; onAdd: (indexes: number[]) => void }) {
+  const suggestions = turn.suggestions ?? [];
+  const open = suggestions.map((item, index) => (item.taskId ? -1 : index)).filter((index) => index >= 0);
+  const busy = Boolean(busyKey?.startsWith(`${turn.id}:`));
+  return (
+    <div className="rounded-xl border border-violet-200 bg-white p-2.5">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <p className="text-xs font-semibold text-violet-900">Suggested tasks</p>
+        {open.length > 1 ? (
+          <button type="button" disabled={busy || disabled} onClick={() => onAdd(open)} className="rounded-full px-2 py-0.5 text-xs font-medium text-violet-800 hover:bg-violet-50 disabled:opacity-50">
+            Add all
+          </button>
+        ) : null}
+      </div>
+      <ul className="mt-1.5 space-y-1">
+        {suggestions.map((item, index) => (
+          <li key={`${item.title}-${index}`} className="flex items-center justify-between gap-2 rounded-lg px-1 py-1 text-sm">
+            <span className={item.taskId ? "text-slate-500" : "text-slate-900"}>
+              {item.title}
+              {item.due ? <span className="ml-1.5 text-xs text-slate-500">· due {new Date(`${item.due}T12:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span> : null}
+            </span>
+            {item.taskId ? (
+              <span className="shrink-0 text-xs font-medium text-emerald-700">Added ✓</span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy || disabled}
+                onClick={() => onAdd([index])}
+                aria-label={`Add task ${item.title}`}
+                className="shrink-0 rounded-full bg-violet-700 px-3 py-1 text-xs font-medium text-white hover:bg-violet-800 disabled:opacity-50"
+              >
+                {busyKey === `${turn.id}:${index}` ? "Adding…" : "+ Add"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
