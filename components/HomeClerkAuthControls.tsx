@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { SignInButton, SignUpButton, SignedIn, SignedOut } from "@clerk/nextjs";
 
-export default function HomeClerkAuthControls({ nextTarget }: { nextTarget: string }) {
+export default function HomeClerkAuthControls({ nextTarget, startLabel = "Start with Mate-E" }: { nextTarget: string; startLabel?: string }) {
   return (
     <>
       <SignedOut>
@@ -13,7 +13,7 @@ export default function HomeClerkAuthControls({ nextTarget }: { nextTarget: stri
           signInForceRedirectUrl={nextTarget}
         >
           <button className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700">
-            Start with Mate-E
+            {startLabel}
           </button>
         </SignUpButton>
         <SignInButton

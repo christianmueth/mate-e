@@ -6,6 +6,8 @@ import { NextResponse } from "next/server";
 const isPublicRoute = createRouteMatcher([
   "/",
   "/how-adaptive-guidance-works(.*)",
+  // Public product page for visitors and Google OAuth verification.
+  "/about(.*)",
   "/privacy(.*)",
   "/privacy-policy(.*)",
   "/terms(.*)",

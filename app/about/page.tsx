@@ -1,0 +1,136 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
+import { LegalLinks } from "@/components/LegalPage";
+
+export const metadata: Metadata = {
+  title: "About Mate-E - AI productivity assistant",
+  description:
+    "Mate-E is an AI-powered productivity assistant that turns goals into plans, schedules work around your calendar, and helps you follow through.",
+};
+
+const FEATURES = [
+  {
+    title: "Tasks",
+    body: "Add tasks in plain words. Mate-E breaks big ones into steps, sets priorities and due dates, tracks what you're waiting on, and reminds you when it's time to follow up.",
+  },
+  {
+    title: "Projects",
+    body: "Keep each piece of work in its own project with its goal, tasks, notes and files. Mate-E remembers decisions and context per project, so you never have to re-explain.",
+  },
+  {
+    title: "Documents and briefings",
+    body: "Turn notes, PDFs, slides, links and videos into clear written briefings you can edit, export and come back to. Mate-E can also draft slide presentations.",
+  },
+  {
+    title: "Flashcards",
+    body: "Generate flashcard decks from your material and review them to keep what you learn.",
+  },
+  {
+    title: "Scheduling",
+    body: "Mate-E books focused work blocks in the free gaps of your calendar, around your meetings and before your deadlines, and sends a short daily briefing of what matters today.",
+  },
+  {
+    title: "An assistant you control",
+    body: "Ask in your own words and Mate-E plans, schedules and updates your work. Every change can be reviewed and undone, and you can export or delete your data at any time.",
+  },
+];
+
+const CALENDAR_USES = [
+  "Show your Google Calendar events next to your Mate-E plans.",
+  "Find free time and avoid conflicts when scheduling work blocks.",
+  "Include today's events in your daily briefing.",
+];
+
+export default function AboutPage() {
+  const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+
+  return (
+    <main className="bg-[radial-gradient(circle_at_top,rgba(45,212,191,0.12),transparent_42%),linear-gradient(180deg,#f7fffd_0%,#ffffff_100%)] px-4 py-10 sm:px-6 sm:py-14">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 sm:gap-14">
+        <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/90 p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
+          <Image src="/logo.png" alt="Mate-E logo" width={160} height={160} className="h-28 w-28 sm:h-40 sm:w-40" priority />
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Your AI-powered productivity assistant</h1>
+          <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
+            Mate-E turns what you need to get done into a clear plan, finds time for it on your calendar, and helps you follow
+            through, from the first step to the finished work.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {hasClerk ? (
+              <HomeClerkAuthControls nextTarget="/do" startLabel="Get started" />
+            ) : (
+              <Link href="/do" className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700">
+                Get started
+              </Link>
+            )}
+          </div>
+        </section>
+
+        <section aria-labelledby="features">
+          <h2 id="features" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you can do with Mate-E</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((feature) => (
+              <div key={feature.title} className="rounded-2xl border border-teal-100 bg-white/90 p-5 shadow-sm">
+                <h3 className="font-semibold text-slate-950">{feature.title}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-slate-600">{feature.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="google-calendar" className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Optional integration</p>
+          <h2 id="google-calendar" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Google Calendar</h2>
+          <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
+            You can connect your Google Calendar so Mate-E knows when you&rsquo;re busy. Connecting is optional: Mate-E works without it.
+            If you connect, Mate-E asks for <strong>read-only</strong> access to your calendar events and uses them only to:
+          </p>
+          <ul className="mt-3 list-disc space-y-1.5 pl-6 text-sm leading-7 text-slate-700 sm:text-base">
+            {CALENDAR_USES.map((use) => <li key={use}>{use}</li>)}
+          </ul>
+          <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
+            Mate-E never sells your calendar data, never uses it for advertising, and does not use it to train AI models. You can
+            disconnect at any time, and Mate-E then deletes the copies of your Google events it stored. Mate-E&rsquo;s use of information
+            received from Google APIs adheres to the{" "}
+            <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-4">
+              Google API Services User Data Policy
+            </a>
+            , including the Limited Use requirements. Details are in our{" "}
+            <Link href="/privacy" className="font-medium text-teal-700 underline underline-offset-4">Privacy Policy</Link>.
+          </p>
+        </section>
+
+        <section className="grid gap-4 sm:grid-cols-2">
+          <Link href="/privacy" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:bg-teal-50/40">
+            <h2 className="font-semibold text-slate-950">Privacy Policy</h2>
+            <p className="mt-1.5 text-sm leading-6 text-slate-600">What we collect, how we use it, and how to export or delete your data.</p>
+          </Link>
+          <Link href="/terms" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:bg-teal-50/40">
+            <h2 className="font-semibold text-slate-950">Terms of Service</h2>
+            <p className="mt-1.5 text-sm leading-6 text-slate-600">The terms for using Mate-E, including plans and billing.</p>
+          </Link>
+        </section>
+
+        <section className="flex flex-col items-center gap-4 rounded-[2rem] border border-teal-100 bg-white/90 p-7 text-center shadow-sm">
+          <h2 className="text-xl font-semibold text-teal-950 sm:text-2xl">Ready to move things forward?</h2>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {hasClerk ? (
+              <HomeClerkAuthControls nextTarget="/do" startLabel="Get started" />
+            ) : (
+              <Link href="/do" className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700">
+                Get started
+              </Link>
+            )}
+          </div>
+        </section>
+
+        <footer className="pb-2">
+          <LegalLinks />
+          <p className="mt-2 text-center text-xs text-slate-400">© {new Date().getFullYear()} Mate-E</p>
+        </footer>
+      </div>
+    </main>
+  );
+}
