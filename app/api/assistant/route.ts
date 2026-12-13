@@ -79,14 +79,26 @@ export async function POST(request: Request) {
         title: project.title,
         prompt: message,
         finalAnswer: result.reply,
-        metadata: { projectId: project.id, actionIds: result.actions.map((action) => action.id), toolCalls: result.toolCallsUsed } as Prisma.InputJsonValue,
+        metadata: {
+          projectId: project.id,
+          actionIds: result.actions.map((action) => action.id),
+          toolCalls: result.toolCallsUsed,
+          suggestions: result.suggestions.map((item) => ({ ...item, taskId: null })),
+        } as Prisma.InputJsonValue,
       },
       select: { id: true, createdAt: true },
     });
 
     return NextResponse.json({
       ok: true,
-      turn: { id: saved.id, message, reply: result.reply, actions: result.actions, createdAt: saved.createdAt.toISOString() },
+      turn: {
+        id: saved.id,
+        message,
+        reply: result.reply,
+        actions: result.actions,
+        suggestions: result.suggestions.map((item) => ({ ...item, taskId: null })),
+        createdAt: saved.createdAt.toISOString(),
+      },
       entitlement: await getTutorChatEntitlement(clerkUserId),
     });
   } catch (error) {
@@ -118,7 +130,21 @@ async function serializeTurns(userId: string, turns: StoredTurn[]) {
     reply: turn.finalAnswer ?? "",
     createdAt: turn.createdAt.toISOString(),
     actions: readActionIds(turn.metadata).map((id) => cards.get(id)).filter((action): action is ActionCard => Boolean(action)),
+    suggestions: readSuggestions(turn.metadata),
   }));
+}
+
+export type StoredSuggestion = { title: string; due: string | null; taskId: string | null };
+
+function readSuggestions(metadata: Prisma.JsonValue): StoredSuggestion[] {
+  const list = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? (metadata as { suggestions?: unknown }).suggestions : null;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item) => {
+    const record = (item ?? {}) as { title?: unknown; due?: unknown; taskId?: unknown };
+    return typeof record.title === "string"
+      ? [{ title: record.title, due: typeof record.due === "string" ? record.due : null, taskId: typeof record.taskId === "string" ? record.taskId : null }]
+      : [];
+  });
 }
 
 function readActionIds(metadata: Prisma.JsonValue): string[] {

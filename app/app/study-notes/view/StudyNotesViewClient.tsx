@@ -21,6 +21,53 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
   const router = useRouter();
   const [briefing, setBriefing] = useState<InitialBriefing | null>(initialBriefing ?? null);
   const [loading, setLoading] = useState(!initialBriefing);
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftNotes, setDraftNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const dirty = Boolean(briefing && editing && (draftTitle !== briefing.title || draftNotes !== briefing.notes));
+
+  // Warn before leaving with unsaved edits.
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  function startEditing() {
+    if (!briefing) return;
+    setDraftTitle(briefing.title);
+    setDraftNotes(briefing.notes);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    if (dirty && !window.confirm("Discard your changes?")) return;
+    setEditing(false);
+  }
+
+  async function save() {
+    if (!briefing?.deckId || saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/captures/${briefing.deckId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: draftTitle, notes: draftNotes }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save your changes.");
+      setBriefing({ ...briefing, title: data.title ?? draftTitle, notes: data.notes ?? draftNotes });
+      setEditing(false);
+      toast.success("Capture saved.");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save your changes.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     if (initialBriefing) {
@@ -65,8 +112,22 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
           <Link href="/app/workspace/whiteboard" className="text-sm font-medium text-slate-600 hover:text-slate-950">
             ← Back to Capture
           </Link>
-          {briefing ? (
+          {briefing && editing ? (
             <div className="flex gap-2 print:hidden">
+              <button type="button" onClick={cancelEditing} disabled={saving} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button type="button" onClick={() => void save()} disabled={saving || !dirty} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600">
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </div>
+          ) : briefing ? (
+            <div className="flex gap-2 print:hidden">
+              {briefing.deckId ? (
+                <button type="button" onClick={startEditing} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+                  Edit
+                </button>
+              ) : null}
               <button type="button" onClick={() => void copy()} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                 Copy
               </button>
@@ -87,14 +148,43 @@ export default function StudyNotesViewClient({ initialBriefing }: { initialBrief
         ) : (
           <article className="rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">{briefing.title}</h1>
+            {editing ? (
+              <input
+                value={draftTitle}
+                onChange={(event) => setDraftTitle(event.target.value)}
+                maxLength={160}
+                aria-label="Capture title"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-1 text-3xl font-semibold tracking-tight text-slate-950 outline-none focus:border-slate-900"
+              />
+            ) : (
+              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">{briefing.title}</h1>
+            )}
             <p className="mt-1 text-sm text-slate-500">
               {briefing.createdAt ? new Date(briefing.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "Just now"}
               {briefing.source && SOURCE_LABEL[briefing.source] ? ` · from ${SOURCE_LABEL[briefing.source]}` : ""}
               {briefing.deckId ? "" : " · not saved"}
             </p>
             <div className="mt-6 border-t border-slate-100 pt-6">
-              <MarkdownText text={briefing.notes} className="space-y-3 text-[15px] leading-7 text-slate-800" />
+              {editing ? (
+                <>
+                  <textarea
+                    value={draftNotes}
+                    onChange={(event) => setDraftNotes(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "s" && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        void save();
+                      }
+                    }}
+                    autoFocus
+                    aria-label="Capture text"
+                    className="min-h-[60vh] w-full resize-y rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm leading-6 text-slate-800 outline-none focus:border-slate-900"
+                  />
+                  <p className="mt-2 text-xs text-slate-500">Formatting: # Heading, **bold**, - bullet. Ctrl+S saves.</p>
+                </>
+              ) : (
+                <MarkdownText text={briefing.notes} className="space-y-3 text-[15px] leading-7 text-slate-800" />
+              )}
             </div>
           </article>
         )}

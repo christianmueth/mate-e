@@ -91,7 +91,9 @@ function today() {
 
 const PRIORITY_LABEL: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
 
-export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false }: {
+export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "" }: {
+  /** A task to open ready to schedule (the Plan link on a task). */
+  focusTaskId?: string;
   initialObjective?: string;
   initialNotes?: string;
   initialDeadline?: string;
@@ -700,7 +702,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         ) : null}
       </section>
 
-      <WorkspaceCalendarFoundation key={calendarKey} />
+      <WorkspaceCalendarFoundation key={calendarKey} focusTaskId={focusTaskId} />
     </div>
   );
 }

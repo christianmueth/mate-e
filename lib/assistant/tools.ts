@@ -127,6 +127,24 @@ function snapshotToData(snapshot: Record<string, unknown>) {
   return data as Prisma.PlanTaskUncheckedUpdateInput;
 }
 
+export type TaskSuggestion = { title: string; due: string | null };
+
+/** Up to 5 suggestions with a title, a due date only when it is YYYY-MM-DD, no duplicates. */
+export function cleanSuggestions(value: unknown): TaskSuggestion[] {
+  const seen = new Set<string>();
+  const out: TaskSuggestion[] = [];
+  for (const item of Array.isArray(value) ? value : []) {
+    const record = (item ?? {}) as { title?: unknown; due?: unknown };
+    const title = str(record.title, 160).replace(/\s+/g, " ");
+    if (!title || seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    const due = str(record.due, 10);
+    out.push({ title, due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null });
+    if (out.length === 5) break;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Tools
 
@@ -507,6 +525,39 @@ const tools: Record<string, ToolSpec> = {
     async undo(ctx, before) {
       const eventId = (before as { eventId?: string } | null)?.eventId;
       if (eventId) await prisma.calendarEvent.updateMany({ where: { id: eventId, userId: ctx.userId }, data: { deletedAt: null } });
+    },
+  },
+
+  suggest_tasks: {
+    kind: "read",
+    definition: {
+      name: "suggest_tasks",
+      description: "Offer next-step tasks the user can add with one tap. Creates nothing. Use after brainstorming or giving advice, instead of create_task, unless the user asked you to add tasks.",
+      parameters: {
+        type: "object",
+        properties: {
+          tasks: {
+            type: "array",
+            maxItems: 5,
+            items: {
+              type: "object",
+              properties: {
+                title: { type: "string", description: "Verb-first, concrete, finishable in one sitting." },
+                due: { type: "string", description: "Optional local due date YYYY-MM-DD." },
+              },
+              required: ["title"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["tasks"],
+        additionalProperties: false,
+      },
+    },
+    async run(_ctx, args) {
+      const suggestions = cleanSuggestions(args.tasks);
+      if (!suggestions.length) throw new ToolInputError("Give at least one task with a title.");
+      return { kind: "read", result: { status: "shown", suggestions, note: "Shown to the user as one-tap suggestions. Do not create them yourself or list them again in your reply." } };
     },
   },
 

@@ -4,7 +4,7 @@ import { callLLMWithTools, type ToolMessage } from "@/lib/aiClient";
 import { markAiRunAccepted, recordAiRun, type AiRunTrigger } from "@/lib/aiRuns";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { buildAssistantContext } from "@/lib/assistant/context";
-import { getTool, TOOL_DEFINITIONS, ToolInputError, type ToolContext } from "@/lib/assistant/tools";
+import { cleanSuggestions, getTool, TOOL_DEFINITIONS, ToolInputError, type TaskSuggestion, type ToolContext } from "@/lib/assistant/tools";
 
 /**
  * The central assistant loop (build guide, "Foundation"): build the context pack, call
@@ -28,12 +28,21 @@ export type ActionCard = {
 export type AssistantResult = {
   reply: string;
   actions: ActionCard[];
+  /** Tasks offered for one-tap adding (suggest_tasks). Nothing is created until the user adds one. */
+  suggestions: TaskSuggestion[];
   toolCallsUsed: number;
 };
 
 export class AssistantUnavailableError extends Error {}
 
-const SYSTEM_RULES = `You are Mate-E, the user's planning assistant. You manage their project's tasks, calendar and memory by calling tools.
+const SYSTEM_RULES = `You are Mate-E, the user's planning assistant and thinking partner. You help them come up with ideas and turn them into action, and you manage their project's tasks, calendar and memory by calling tools.
+
+Ideas into action:
+- When the user is thinking out loud, stuck, or asks for ideas or options: give 3 to 5 specific ideas that fit their project, not generic advice. Each idea gets one line and its first concrete step.
+- Say which idea you would start with and why, in one sentence.
+- Call suggest_tasks with 2 to 5 next steps before you write your reply, so the user can add them with one tap. Never say you will suggest tasks without calling it. Don't also create those tasks.
+- Use create_task instead only when the user asks you to add, create or schedule something.
+- End replies with a clear next move when there is one.
 
 How to work:
 - When the user asks for a change, make it with tools and then confirm briefly what you did. Do not ask permission for ordinary changes; every change can be undone.
@@ -80,6 +89,7 @@ export async function runAssistant(input: {
   let budget = input.toolBudget ?? DEFAULT_TOOL_BUDGET;
   let toolCallsUsed = 0;
   const actions: ActionCard[] = [];
+  let suggestions: TaskSuggestion[] = [];
   const runIds: string[] = [];
   let reply: string | null = null;
 
@@ -110,13 +120,24 @@ export async function runAssistant(input: {
         budget--;
         toolCallsUsed++;
         result = await executeToolCall(toolContext, call.function.name, call.function.arguments, runId, actions);
+        if (call.function.name === "suggest_tasks" && result && typeof result === "object" && "suggestions" in result) {
+          // Keep the latest set, merged with earlier ones in this turn.
+          const titles = new Set(suggestions.map((item) => item.title.toLowerCase()));
+          for (const item of (result as { suggestions: TaskSuggestion[] }).suggestions) {
+            if (!titles.has(item.title.toLowerCase()) && suggestions.length < 5) suggestions = [...suggestions, item];
+          }
+        }
       }
       messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result).slice(0, 12_000) });
     }
   }
 
+  if (reply && trigger === "chat" && !suggestions.length && !actions.length && looksLikeIdeas(reply)) {
+    suggestions = await suggestFromReply(messages, reply, input.userId, input.projectId, feature);
+  }
+
   if (!reply) {
-    reply = actions.length ? "Done." : "I couldn't finish that. Could you rephrase or break it into smaller steps?";
+    reply = actions.length ? "Done." : suggestions.length ? "Here are some next steps you can add." : "I couldn't finish that. Could you rephrase or break it into smaller steps?";
   }
 
   const appliedCount = actions.filter((action) => action.status === "APPLIED").length;
@@ -129,7 +150,39 @@ export async function runAssistant(input: {
     properties: { feature, trigger, toolCalls: toolCallsUsed, actions: actions.length },
   }));
 
-  return { reply, actions, toolCallsUsed };
+  return { reply, actions, suggestions, toolCallsUsed };
+}
+
+/** A reply listing several ideas or steps (3+ list items), where one-tap tasks help. */
+function looksLikeIdeas(reply: string) {
+  return (reply.match(/^\s*(?:\d+[.)]|[-*•])\s+\S/gm) ?? []).length >= 3;
+}
+
+/** One forced suggest_tasks call over a finished reply. Best effort: [] on any failure. */
+async function suggestFromReply(messages: ToolMessage[], reply: string, userId: string, projectId: string, feature: string): Promise<TaskSuggestion[]> {
+  const tool = getTool("suggest_tasks");
+  const definition = TOOL_DEFINITIONS.find((item) => item.function.name === "suggest_tasks");
+  if (!tool || !definition) return [];
+  try {
+    const response = await callLLMWithTools(
+      [...messages, { role: "assistant", content: reply }, { role: "user", content: "Turn the first steps from your reply into 2 to 5 tasks with suggest_tasks." }],
+      [definition],
+      { toolChoice: { function: "suggest_tasks" }, maxTokens: 400 }
+    );
+    await recordAiRun(
+      { feature, trigger: "chat", userId, projectId },
+      response.ok
+        ? { model: response.model, ok: true, inputTokens: response.usage.inputTokens, outputTokens: response.usage.outputTokens }
+        : { model: process.env.OPENAI_ASSISTANT_MODEL || process.env.OPENAI_MODEL || "gpt-4o-mini", ok: false },
+      null
+    );
+    if (!response.ok) return [];
+    const call = response.toolCalls.find((item) => item.function.name === "suggest_tasks");
+    const args = call ? (JSON.parse(call.function.arguments || "{}") as Record<string, unknown>) : {};
+    return cleanSuggestions(args.tasks);
+  } catch {
+    return [];
+  }
 }
 
 async function executeToolCall(ctx: ToolContext, name: string, rawArgs: string, runId: string | null, actions: ActionCard[]) {

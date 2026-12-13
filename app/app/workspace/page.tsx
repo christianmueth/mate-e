@@ -564,20 +564,20 @@ function buildDoAssistantActions(
   // Preset prompts to the central assistant, so they share its tools, memory and limits.
   return [
     {
+      label: "Brainstorm ideas",
+      prompt: `Brainstorm ways to move ${activeFocus} forward. Give me 3 to 5 specific ideas, each with its first step, tell me which to start with, and suggest tasks I can add.`,
+    },
+    {
       label: "What should I do next?",
-      prompt: `Look at my open tasks for ${workspaceName} and tell me the one thing to do next and why. If that step is missing from my tasks, add it.`,
+      prompt: `Look at my open tasks for ${workspaceName} and tell me the one thing to do next and why. If that step is missing from my tasks, suggest it as a task.`,
     },
     {
       label: "Find the blocker",
-      prompt: `What is most likely blocking progress on ${activeFocus}? Suggest how to clear it, add a task for the first step, and remember the blocker.`,
+      prompt: `What is most likely blocking progress on ${activeFocus}? Suggest a few ways to clear it, suggest a task for the first step, and remember the blocker.`,
     },
     {
       label: "Plan this week",
       prompt: "Plan my week: pick the most important open tasks, find free time on my calendar, and add time blocks for them.",
-    },
-    {
-      label: "Catch me up",
-      prompt: `Where am I on ${workspaceName}? Summarize what's done, what's overdue and what's next in a few lines.`,
     },
   ];
 }
