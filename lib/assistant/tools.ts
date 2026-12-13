@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ToolDefinition } from "@/lib/aiClient";
-import { DEFAULT_AVAILABILITY, sanitizeAvailability } from "@/lib/calendarPlanner";
+import { DEFAULT_AVAILABILITY, expandBusy, sanitizeAvailability } from "@/lib/calendarPlanner";
 import { completeTask, createTask, deleteTask, getTask, TaskError, taskSelect, updateTask, type TaskRecord } from "@/lib/tasks";
 import { formatLocal, localDay, parseLocalDateTime, zonedTimeToUtc } from "@/lib/assistant/time";
 
@@ -646,24 +646,4 @@ export async function findFreeSlots(
     }
   }
   return slots;
-}
-
-function expandBusy(events: Array<{ startsAt: Date; endsAt: Date; recurrence: string; recurrenceUntil: Date | null }>, from: Date, to: Date) {
-  const blocks: Array<{ start: Date; end: Date }> = [];
-  for (const event of events) {
-    const duration = event.endsAt.getTime() - event.startsAt.getTime();
-    if (event.recurrence === "NONE") {
-      if (event.endsAt > from && event.startsAt < to) blocks.push({ start: event.startsAt, end: event.endsAt });
-      continue;
-    }
-    for (let start = new Date(event.startsAt), guard = 0; start < to && guard < 800; guard++) {
-      if (event.recurrenceUntil && start > event.recurrenceUntil) break;
-      const end = new Date(start.getTime() + duration);
-      if (end > from) blocks.push({ start: new Date(start), end });
-      if (event.recurrence === "DAILY") start.setUTCDate(start.getUTCDate() + 1);
-      else if (event.recurrence === "WEEKLY") start.setUTCDate(start.getUTCDate() + 7);
-      else start.setUTCMonth(start.getUTCMonth() + 1);
-    }
-  }
-  return blocks.sort((a, b) => a.start.getTime() - b.start.getTime());
 }
