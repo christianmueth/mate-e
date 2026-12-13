@@ -46,7 +46,7 @@ export default function CalendarPlanningAssistant({ tasks, onApplied }: { tasks:
       const response = await fetch("/api/calendar/proposals", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, hours: Number(hours), deadline: new Date(`${deadline}T17:00:00`).toISOString(), taskId: taskId || null }),
+        body: JSON.stringify({ title, hours: Number(hours), deadline: new Date(`${deadline}T17:00:00`).toISOString(), taskId: taskId || null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
       const data = await response.json() as { ok?: boolean; proposal?: Proposal; error?: string };
       if (!response.ok || !data.ok || !data.proposal) throw new Error(data.error || "Unable to create a scheduling proposal.");
@@ -88,7 +88,7 @@ export default function CalendarPlanningAssistant({ tasks, onApplied }: { tasks:
       <form onSubmit={requestProposal} className="mt-5 grid gap-3">
         <label className="text-sm font-medium text-slate-800">What needs to be scheduled?<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Draft final project report" className={inputClass} /></label>
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm font-medium text-slate-800">Hours<input required min="1" max="80" type="number" value={hours} onChange={(event) => setHours(event.target.value)} className={inputClass} /></label>
+          <label className="text-sm font-medium text-slate-800">Hours<input required min="0.5" max="80" step="0.5" type="number" value={hours} onChange={(event) => setHours(event.target.value)} className={inputClass} /></label>
           <label className="text-sm font-medium text-slate-800">Deadline<input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} className={inputClass} /></label>
           <label className="text-sm font-medium text-slate-800">Link active-project task<select value={taskId} onChange={(event) => setTaskId(event.target.value)} className={inputClass}><option value="">No task</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
         </div>

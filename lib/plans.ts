@@ -263,20 +263,22 @@ export async function generatePlan(input: {
   };
 }
 
-const MAX_PLANNED_MINUTES_PER_DAY = 180;
+const MAX_PLANNED_MINUTES_PER_DAY = 240;
+const MAX_BLOCK_MINUTES = 240;
 const BREAK_MINUTES = 30;
 
 /**
  * Give each task one work block in free time, in plan order, before its due date when
- * possible. Blocks are capped at 2 hours (longer tasks get their first session booked),
- * keep a short break between them, and at most 3 hours of plan work go on one day.
+ * possible. A task gets one block for its whole estimate, up to 4 hours (longer tasks get
+ * their first session booked), with a short break between blocks and at most 4 hours of
+ * plan work on one day.
  */
 async function scheduleBlocks(tasks: PlanTask[], ctx: ToolContext, now: Date, horizonEnd: Date) {
   const reserved: Array<{ start: Date; end: Date }> = [];
   const minutesByDay = new Map<string, number>();
   let cursor = now;
   for (const task of tasks) {
-    const minutes = Math.min(Math.max(Math.ceil((task.estimateMinutes ?? 60) / 30) * 30, 30), 120);
+    const minutes = Math.min(Math.max(Math.ceil((task.estimateMinutes ?? 60) / 30) * 30, 30), MAX_BLOCK_MINUTES);
     const dueEnd = task.due ? endOfLocalDay(task.due, ctx.timeZone) : horizonEnd;
     const searchEnd = new Date(Math.max(Math.min(dueEnd.getTime(), horizonEnd.getTime()), cursor.getTime() + 86_400_000));
     const find = async (to: Date) => {
