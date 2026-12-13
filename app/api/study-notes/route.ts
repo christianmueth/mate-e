@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { callLLMResult } from "@/lib/aiClient";
 import { prisma, safeUpsertUser } from "@/lib/db";
@@ -287,6 +288,7 @@ export async function POST(req: Request) {
     let persisted = false;
     try {
       const userRow = await safeUpsertUser(authResult.userId, { id: true });
+      if (userRow) after(() => track(userRow.id, "ai_request", { properties: { feature: "study_notes" } }));
       if (userRow) {
         const deck = await prisma.deck.create({
           data: {

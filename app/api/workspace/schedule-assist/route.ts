@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { Prisma } from "@prisma/client";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { chatV1 } from "@/lib/aiGateway";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { getScheduleAssistEntitlement } from "@/lib/subscriptionAccess";
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
     }
 
     const user = await safeUpsertUser(clerkUserId, { id: true });
+    if (user) after(() => track(user.id, "ai_request", { properties: { feature: "schedule_assist" } }));
     const intent = body.intent === "conflicts" || body.intent === "compress" ? body.intent : "optimize";
 
     let suggestion = null as null | { summary: string; insights: string[]; items: WorkspacePlanScheduleItem[] };

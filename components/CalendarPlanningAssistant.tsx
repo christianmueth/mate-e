@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { trackClientEvent } from "@/lib/clientAnalytics";
 
 type Task = { id: string; title: string };
 type Availability = { workdays: number[]; startMinutes: number; endMinutes: number };
@@ -93,7 +94,7 @@ export default function CalendarPlanningAssistant({ tasks, onApplied }: { tasks:
         </div>
         <button disabled={saving} type="submit" className="w-fit rounded-full bg-slate-950 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60">Ask Mate-E to propose time</button>
       </form>
-      {proposal ? <div className="mt-5 rounded-2xl border border-violet-200 bg-white p-4"><p className="font-semibold text-slate-950">Review proposal: {proposal.title}</p><p className="mt-1 text-sm text-slate-600">{proposal.totalMinutes / 60} hours before {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(proposal.deadline))}</p><div className="mt-3 space-y-2">{proposal.items.map((item) => <p key={item.startsAt} className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(item.startsAt))} — {item.title}</p>)}</div><div className="mt-4 flex gap-2"><button disabled={saving} type="button" onClick={() => void approveProposal()} className="rounded-full bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-60">Approve changes</button><button type="button" onClick={() => setProposal(null)} className={buttonClass}>Discard</button></div></div> : null}
+      {proposal ? <div className="mt-5 rounded-2xl border border-violet-200 bg-white p-4"><p className="font-semibold text-slate-950">Review proposal: {proposal.title}</p><p className="mt-1 text-sm text-slate-600">{proposal.totalMinutes / 60} hours before {new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(proposal.deadline))}</p><div className="mt-3 space-y-2">{proposal.items.map((item) => <p key={item.startsAt} className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(item.startsAt))} — {item.title}</p>)}</div><div className="mt-4 flex gap-2"><button disabled={saving} type="button" onClick={() => void approveProposal()} className="rounded-full bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-60">Approve changes</button><button type="button" onClick={() => { trackClientEvent("scheduling_proposal_rejected", { proposalId: proposal.id }); setProposal(null); }} className={buttonClass}>Discard</button></div></div> : null}
     </section>
   );
 }

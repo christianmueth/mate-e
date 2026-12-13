@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { Prisma } from "@prisma/client";
 import { prisma, safeUpsertUser } from "@/lib/db";
@@ -8,6 +9,7 @@ import { getTutorChatEntitlement } from "@/lib/subscriptionAccess";
 import { sanitizeTutorChatSessionContext, type TutorChatSessionContext } from "@/lib/tutorChatSessionContext";
 import { sanitizeWorkspaceContext, summarizeWorkspaceContext, type WorkspaceContext } from "@/lib/workspaceContext";
 import { buildWorkspaceConstitutionPrompt } from "@/lib/workspaceConstitution";
+import { buildProjectContext } from "@/lib/projectContext";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -147,15 +149,26 @@ export async function POST(req: Request) {
         })
       : [];
 
+    const path = cleanQueryValue(body.path);
+    const isDoPage = Boolean(path?.startsWith("/app/workspace"));
+    const projectContext = user && isDoPage
+      ? await buildProjectContext(user.id, workspaceContext).catch((error) => {
+          console.warn("[TutorChat] project context unavailable:", error);
+          return null;
+        })
+      : null;
+
     const messages: ChatV1Message[] = [
       {
         role: "system",
         content: buildSystemPrompt({
-          path: cleanQueryValue(body.path),
+          path,
           focusConcept: cleanQueryValue(body.focusConcept),
           focusReason: cleanQueryValue(body.focusReason),
           liveContext,
           workspaceContext,
+          projectContext: projectContext?.text ?? null,
+          isDoPage,
           deck,
           studentState,
           recentRuns,
@@ -202,6 +215,13 @@ export async function POST(req: Request) {
           id: `msg_${Date.now()}`,
           createdAt: new Date(),
         };
+
+    if (user) {
+      after(() => track(user.id, "ai_request", {
+        projectId: projectContext?.projectId ?? null,
+        properties: { feature: isDoPage ? "do_page_guidance" : "tutor_chat", runId: savedRun.id },
+      }));
+    }
 
     return NextResponse.json({
       ok: true,
@@ -334,6 +354,8 @@ function buildSystemPrompt({
   focusReason,
   liveContext,
   workspaceContext,
+  projectContext,
+  isDoPage,
   deck,
   studentState,
   recentRuns,
@@ -343,6 +365,8 @@ function buildSystemPrompt({
   focusReason: string | null;
   liveContext: TutorChatSessionContext | null;
   workspaceContext: WorkspaceContext | null;
+  projectContext: string | null;
+  isDoPage: boolean;
   deck: { id: string; title: string; _count: { cards: number } } | null;
   studentState: ReturnType<typeof formatStudentState>;
   recentRuns: Array<{ mode: string; title: string | null; createdAt: Date }>;
@@ -363,7 +387,18 @@ function buildSystemPrompt({
       "Avoid the terms AI assistant, agent, planner, system state, or policy unless the student directly asks about internals.",
       "When relevant, mention continuity naturally, such as prior hesitation, recent recovery, or a stabilized concept.",
       "If context is thin, say what you can see and ask one targeted follow-up question.",
+      "Write plain text or simple markdown (short paragraphs, - bullet lists, **bold** for key terms). No headings or tables.",
     ]),
+    ...(isDoPage
+      ? [
+          "",
+          "You are answering on the project's Do page. Ground every answer in the project below: refer to its real tasks, due dates and events by name.",
+          "If the request is unrelated to this project or to getting work done, reply in one or two sentences that it is outside this project, and suggest one project-related question instead. Do not answer the off-topic request.",
+          "",
+          "Project context:",
+          projectContext || "No project data is available yet. Suggest capturing a goal or a first task.",
+        ]
+      : []),
     "",
     `Current route: ${path || "/app"}`,
     `Current deck: ${deck ? `${deck.title} (${deck._count.cards} cards)` : "workspace-wide view"}`,

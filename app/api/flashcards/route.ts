@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
@@ -2768,6 +2769,7 @@ export async function POST(req: Request) {
 
     // Ensure user
     const userRow = await timeIt("db_user_upsert_ms", async () => safeUpsertUser(clerkUserId!, { id: true }));
+    if (userRow) after(() => track(userRow.id, "ai_request", { properties: { feature: "flashcards" } }));
 
     if (!userRow) {
       return respondJson(

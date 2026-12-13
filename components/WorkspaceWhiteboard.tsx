@@ -310,6 +310,7 @@ export default function WorkspaceWhiteboard() {
   const redoStackRef = useRef<PersistedWhiteboardState[]>([]);
   const historyBaselineRef = useRef<PersistedWhiteboardState | null>(null);
   const historySuspendRef = useRef(false);
+  const pendingCheckpointRef = useRef(false);
 
   const [toolMode, setToolMode] = useState<ToolMode>("select");
   const [penColor, setPenColor] = useState("#0f172a");
@@ -512,8 +513,41 @@ export default function WorkspaceWhiteboard() {
     historyBaselineRef.current = cloneSnapshot(snapshot);
   }
 
+  // Record an undo point synchronously at the start of a user edit (stroke, erase,
+  // shape, note) so Undo is enabled as soon as the board changes, instead of relying
+  // only on the debounced snapshot diff below.
+  function pushHistoryCheckpoint() {
+    if (historySuspendRef.current) return;
+    if (historyTimeoutRef.current) {
+      window.clearTimeout(historyTimeoutRef.current);
+      historyTimeoutRef.current = null;
+    }
+    const before = cloneSnapshot(currentSnapshot());
+    const baseline = historyBaselineRef.current;
+    const pushIfNew = (snapshot: PersistedWhiteboardState) => {
+      const last = undoStackRef.current[undoStackRef.current.length - 1];
+      if (!last || serializeSnapshot(last) !== serializeSnapshot(snapshot)) {
+        undoStackRef.current = [...undoStackRef.current, cloneSnapshot(snapshot)].slice(-HISTORY_LIMIT);
+      }
+    };
+    // Keep any not-yet-recorded change that the cleared debounce was about to save.
+    if (baseline && serializeSnapshot(baseline) !== serializeSnapshot(before)) {
+      pushIfNew(baseline);
+    }
+    pushIfNew(before);
+    setHistoryBaseline(before);
+    redoStackRef.current = [];
+    pendingCheckpointRef.current = true;
+    syncHistoryFlags();
+  }
+
   function restoreSnapshot(snapshot: PersistedWhiteboardState) {
     historySuspendRef.current = true;
+    pendingCheckpointRef.current = false;
+    if (historyTimeoutRef.current) {
+      window.clearTimeout(historyTimeoutRef.current);
+      historyTimeoutRef.current = null;
+    }
     applySnapshot(snapshot);
     setHistoryBaseline(snapshot);
     window.setTimeout(() => {
@@ -668,8 +702,13 @@ export default function WorkspaceWhiteboard() {
       if (!baseline) return;
       const nextSnapshot = currentSnapshot();
       if (serializeSnapshot(nextSnapshot) === serializeSnapshot(baseline)) return;
-      undoStackRef.current = [...undoStackRef.current, cloneSnapshot(baseline)].slice(-HISTORY_LIMIT);
-      redoStackRef.current = [];
+      if (pendingCheckpointRef.current) {
+        // The undo point for this edit was already recorded at pointer-down.
+        pendingCheckpointRef.current = false;
+      } else {
+        undoStackRef.current = [...undoStackRef.current, cloneSnapshot(baseline)].slice(-HISTORY_LIMIT);
+        redoStackRef.current = [];
+      }
       setHistoryBaseline(nextSnapshot);
       syncHistoryFlags();
     }, 220);
@@ -1187,6 +1226,7 @@ export default function WorkspaceWhiteboard() {
     }
 
     if (toolMode === "draw") {
+      pushHistoryCheckpoint();
       const nextStroke: Stroke = { id: createStrokeId(), color: penColor, width: penWidth, points: [point] };
       drawingStrokeRef.current = nextStroke;
       setStrokes((current) => [...current, nextStroke]);
@@ -1206,6 +1246,7 @@ export default function WorkspaceWhiteboard() {
     if (toolMode === "note") {
       const noteText = annotationDraft.trim() || "New note";
       const note = createNote(noteText, clamp(point.x, 0, CANVAS_WIDTH - DEFAULT_NOTE_WIDTH), clamp(point.y, 0, CANVAS_HEIGHT - DEFAULT_NOTE_HEIGHT), noteColor);
+      pushHistoryCheckpoint();
       setNotes((current) => [...current, note]);
       setToolMode("select");
       setSelectedStrokeIds([]);
@@ -1280,6 +1321,7 @@ export default function WorkspaceWhiteboard() {
     if (draftShape) {
       const nextShape = toBoardShape(draftShape, penColor);
       if (nextShape) {
+        pushHistoryCheckpoint();
         setShapes((current) => [...current, nextShape]);
         setToolMode("select");
         setSelectedStrokeIds([]);
@@ -2597,14 +2639,7 @@ export default function WorkspaceWhiteboard() {
                 </div>
                 </div>
               </div>
-            ) : (
-              <button type="button" onClick={() => setShowCopilot(true)} className={isCompactViewport
-                ? "absolute bottom-24 right-3 z-20 rounded-full border border-cyan-300 bg-white/95 px-4 py-2 text-sm font-medium text-cyan-950 shadow-lg backdrop-blur hover:bg-white"
-                : "absolute bottom-4 right-4 z-20 rounded-full border border-cyan-300 bg-white/90 px-4 py-2 text-sm font-medium text-cyan-950 shadow-lg backdrop-blur hover:bg-white md:bottom-6 md:right-6"
-              }>
-                Assistant
-              </button>
-            )}
+            ) : null}
 
             <div className={isCompactViewport
               ? "absolute bottom-4 left-1/2 z-20 flex max-w-[calc(100%-7rem)] -translate-x-1/2 flex-wrap justify-center gap-2"

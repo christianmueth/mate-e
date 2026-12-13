@@ -27,6 +27,9 @@ model User {
   stripePriceId String?
   stripeSubscriptionStatus String?
   stripeCurrentPeriodEnd DateTime?
+  // Set for the team's own accounts so they are excluded from product metrics.
+  isInternal    Boolean        @default(false)
+  createdAt     DateTime       @default(now())
   decks         Deck[]
   reasoningRuns ReasoningRun[]
   studentState  StudentState?
@@ -36,6 +39,24 @@ model User {
   calendarAvailability CalendarAvailability?
   calendarProposals CalendarProposal[]
   activeWorkspaceProject WorkspaceProject?
+  analyticsEvents AnalyticsEvent[]
+}
+
+// One row per meaningful product action (build guide, Phase 0 instrumentation).
+// Named analytics events to keep it distinct from CalendarEvent.
+model AnalyticsEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  name       String
+  projectId  String?
+  properties Json?
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([name, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model WorkspaceProject {

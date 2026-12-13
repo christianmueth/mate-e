@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { buildConflictFreeProposal, DEFAULT_AVAILABILITY, sanitizeAvailability } from "@/lib/calendarPlanner";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
@@ -41,6 +42,10 @@ export async function POST(request: Request) {
       data: { userId: user.id, projectId: project.id, taskId, title, deadline, totalMinutes: hours * 60, items: result.blocks },
       select: { id: true, title: true, deadline: true, totalMinutes: true, items: true, status: true, taskId: true },
     });
+    after(() => track(user.id, "scheduling_proposal_created", {
+      projectId: project.id,
+      properties: { proposalId: proposal.id, blocks: result.blocks.length, totalMinutes: hours * 60 },
+    }));
     return NextResponse.json({ ok: true, proposal });
   } catch (error) {
     console.error("[CalendarProposals] POST failed:", error);
