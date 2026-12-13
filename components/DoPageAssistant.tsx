@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import MarkdownText from "@/components/MarkdownText";
+import { trackClientEvent } from "@/lib/clientAnalytics";
 import { readWorkspaceContext } from "@/lib/workspaceContext";
 import type { TutorChatEntitlement } from "@/lib/subscriptionAccess";
 
@@ -155,7 +157,7 @@ export default function DoPageAssistant({
           <p>{entitlement.message}</p>
           {!entitlement.premiumActive ? (
             <div className="mt-3">
-              <Link href="/app/billing" className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+              <Link href="/app/billing" onClick={() => trackClientEvent("upgrade_clicked", { source: "do_page_limit" })} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                 Upgrade to Premium
               </Link>
             </div>
@@ -203,7 +205,7 @@ export default function DoPageAssistant({
         {loadingHistory ? (
           <p className="mt-3 text-sm text-slate-600">Loading recent guidance...</p>
         ) : latestAssistantMessage ? (
-          <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700">{latestAssistantMessage.content}</p>
+          <MarkdownText text={latestAssistantMessage.content} className="mt-3 space-y-3 text-sm leading-7 text-slate-700" />
         ) : (
           <p className="mt-3 text-sm text-slate-600">No guidance yet. Use one of the actions above to start.</p>
         )}

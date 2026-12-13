@@ -213,6 +213,8 @@ export default function WorkspaceCalendarFoundation() {
     }
   }
 
+  const todayKey = toDateInput(new Date());
+
   return (
     <div className="space-y-5">
       <section className="rounded-[2rem] border border-cyan-200 bg-cyan-50/60 p-5 shadow-sm">
@@ -246,10 +248,14 @@ export default function WorkspaceCalendarFoundation() {
           <div className={view === "month" ? "mt-5 grid grid-cols-7 gap-2" : "mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
             {displayedDates.map((date) => {
               const dateKey = toDateInput(date);
+              const isToday = dateKey === todayKey;
               const dayEvents = visibleEvents.filter((event) => event.date === dateKey);
               return (
-                <button key={dateKey} type="button" onClick={() => startNewEvent(dateKey)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (draggedEvent) void moveEvent(draggedEvent, dateKey); setDraggedEvent(null); }} className={view === "month" ? "min-h-24 rounded-xl border border-slate-200 bg-slate-50 p-2 text-left hover:border-cyan-400 hover:bg-cyan-50" : "min-h-32 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left hover:border-cyan-400 hover:bg-cyan-50"}>
-                  <span className="text-xs font-semibold text-slate-700">{formatCalendarDate(date, view)}</span>
+                <button key={dateKey} type="button" onClick={() => startNewEvent(dateKey)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (draggedEvent) void moveEvent(draggedEvent, dateKey); setDraggedEvent(null); }} aria-current={isToday ? "date" : undefined} className={`${view === "month" ? "min-h-24 rounded-xl p-2" : "min-h-32 rounded-2xl p-3"} border text-left hover:border-cyan-400 hover:bg-cyan-50 ${isToday ? "border-cyan-500 bg-cyan-50 ring-2 ring-cyan-400/60" : "border-slate-200 bg-slate-50"}`}>
+                  <span className={`text-xs font-semibold ${isToday ? "text-cyan-900" : "text-slate-700"}`}>
+                    {formatCalendarDate(date, view)}
+                    {isToday ? <span className="ml-1.5 rounded-full bg-cyan-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Today</span> : null}
+                  </span>
                   <span className="mt-2 block space-y-1">
                     {dayEvents.slice(0, view === "month" ? 2 : 5).map((event) => (
                       <span key={`${event.sourceId}-${event.date}`} draggable onDragStart={() => setDraggedEvent(event.source)} onDragEnd={() => setDraggedEvent(null)} onClick={(click) => { click.stopPropagation(); chooseEvent(event.source); }} className="block cursor-grab truncate rounded-md bg-cyan-100 px-1.5 py-1 text-xs text-cyan-950">

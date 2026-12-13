@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
       },
       select: { id: true, title: true, description: true, status: true, dueAt: true },
     });
+    after(() => track(user.id, "task_created", { projectId: project.id, properties: { source: "user", hasDueDate: Boolean(task.dueAt) } }));
     return NextResponse.json({ ok: true, task }, { status: 201 });
   } catch (error) {
     console.error("[CalendarTasks] POST failed:", error);

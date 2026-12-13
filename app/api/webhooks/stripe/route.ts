@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { track } from "@/lib/analytics";
+import { prisma } from "@/lib/db";
 import type Stripe from "stripe";
 import { getStripe, getStripeWebhookSecret, isStripeBillingConfigured } from "@/lib/stripe";
 import { getStripeCustomerId, getStripeSubscriptionId, syncUserBillingState } from "@/lib/billing";
@@ -53,6 +55,12 @@ export async function POST(request: Request) {
           customerId: getStripeCustomerId(subscription.customer),
           subscriptionId: subscription.id,
         });
+        if (event.type !== "customer.subscription.updated") {
+          await trackSubscriptionEvent(
+            event.type === "customer.subscription.created" ? "subscription_started" : "subscription_cancelled",
+            subscription
+          );
+        }
         break;
       }
 
@@ -82,4 +90,19 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ received: true });
+}
+
+async function trackSubscriptionEvent(name: "subscription_started" | "subscription_cancelled", subscription: Stripe.Subscription) {
+  const customerId = getStripeCustomerId(subscription.customer);
+  const user = await prisma.user
+    .findFirst({
+      where: subscription.metadata?.userId
+        ? { id: subscription.metadata.userId }
+        : { stripeCustomerId: customerId ?? "__none__" },
+      select: { id: true },
+    })
+    .catch(() => null);
+  await track(user?.id ?? null, name, {
+    properties: { subscriptionId: subscription.id, status: subscription.status, priceId: subscription.items?.data?.[0]?.price?.id ?? null },
+  });
 }

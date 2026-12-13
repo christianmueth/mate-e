@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import DoPageAssistant from "@/components/DoPageAssistant";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
+import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { deriveProjectName } from "@/lib/currentProject";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { summarizeReasoningRuns } from "@/lib/reasoningEngine/analytics";
@@ -78,7 +79,7 @@ export default async function WorkspacePage() {
     redirect(`/?next=${encodeURIComponent("/app/workspace")}`);
   }
 
-  const { persistedWorkspace, recentRuns } = await loadWorkspaceState(clerkUserId);
+  const { persistedWorkspace, recentRuns, projectTitle } = await loadWorkspaceState(clerkUserId);
 
   const workspaceContext = persistedWorkspace.context;
   const analytics = summarizeReasoningRuns(recentRuns);
@@ -87,10 +88,12 @@ export default async function WorkspacePage() {
   const continuityLabel = persistedWorkspace.savedAt ? formatRelativeTime(persistedWorkspace.savedAt) : "No recent context";
   const nextActions = buildNextActions(operationsFeed, focusQueue);
   const fallbackAction = buildFallbackPrimaryAction(workspaceContext, recentRuns);
-  const memoryCard = buildWorkspaceMemoryCard(workspaceContext, continuityLabel, nextActions[0]?.title ?? fallbackAction.title);
-  const secondaryActions = nextActions.slice(1, 3);
+  const memoryCard = buildWorkspaceMemoryCard(workspaceContext, continuityLabel, nextActions[0]?.title ?? fallbackAction.title, projectTitle);
   const primaryAction = nextActions[0] ?? fallbackAction;
   const doAssistantActions = buildDoAssistantActions(workspaceContext, primaryAction, memoryCard.workspaceName);
+  // "Define next step" links duplicate the assistant's "Define the next move" quick action,
+  // and two feed items can compact to the same label; show each label once.
+  const secondaryActions = dedupeSecondaryActions(nextActions.slice(1));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
@@ -139,6 +142,7 @@ async function loadWorkspaceState(clerkUserId: string) {
       return {
         persistedWorkspace: { context: null, savedAt: null, runId: null },
         recentRuns: [] as RecentRunSummary[],
+        projectTitle: null as string | null,
       };
     }
 
@@ -191,12 +195,14 @@ async function loadWorkspaceState(clerkUserId: string) {
       }).catch(() => [] as RecentRunSummary[]),
     ]);
 
-    return { persistedWorkspace, recentRuns };
+    const project = await getActiveWorkspaceProject(userRecord.id, persistedWorkspace.context).catch(() => null);
+    return { persistedWorkspace, recentRuns, projectTitle: project?.title ?? null };
   } catch (error) {
     console.error("[WorkspacePage] Failed to load workspace state:", error);
     return {
       persistedWorkspace: { context: null, savedAt: null, runId: null },
       recentRuns: [] as RecentRunSummary[],
+      projectTitle: null as string | null,
     };
   }
 }
@@ -215,9 +221,10 @@ function buildNextActions(
 function buildWorkspaceMemoryCard(
   context: WorkspaceContext | null,
   continuityLabel: string,
-  nextSuggestedStep: string
+  nextSuggestedStep: string,
+  projectTitle: string | null
 ): WorkspaceMemoryCard {
-  const workspaceName = deriveProjectName(context);
+  const workspaceName = projectTitle || deriveProjectName(context);
 
   return {
     workspaceName,
@@ -520,6 +527,20 @@ function compactActionLabel(title: string, cta: string) {
   if (/plan/i.test(title) || /plan/i.test(cta) || /operations/i.test(cta)) return "Create plan";
   if (/clarify/i.test(title)) return title;
   return cta;
+}
+
+function dedupeSecondaryActions(items: Array<OperationsFeedItem | FocusQueueItem>) {
+  const seen = new Set<string>();
+  const result: Array<OperationsFeedItem | FocusQueueItem> = [];
+  for (const item of items) {
+    const label = compactActionLabel(item.title, item.cta);
+    const key = label.trim().toLowerCase();
+    if (/define (the )?next (step|move)/i.test(label) || seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+    if (result.length === 2) break;
+  }
+  return result;
 }
 
 function trimUpdatedLabel(value: string) {

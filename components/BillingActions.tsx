@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { trackClientEvent } from "@/lib/clientAnalytics";
 
 type BillingActionsProps = {
   checkoutConfigured: boolean;
@@ -62,7 +63,10 @@ export default function BillingActions({
       {!isPremium ? (
         <button
           type="button"
-          onClick={() => launch("/api/billing/checkout", "checkout", "Unable to start checkout.")}
+          onClick={() => {
+            trackClientEvent("upgrade_clicked", { source: "billing_page" });
+            launch("/api/billing/checkout", "checkout", "Unable to start checkout.");
+          }}
           disabled={isPending || !checkoutConfigured}
           className="rounded-full bg-teal-600 px-5 py-3 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >

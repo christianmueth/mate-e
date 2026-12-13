@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { prisma, getUserBillingState } from "@/lib/db";
 import { getAppUrl, getStripe, getStripePremiumPriceId, isStripeCheckoutConfigured } from "@/lib/stripe";
@@ -76,6 +77,8 @@ export async function POST() {
       throw new Error("Stripe did not return a checkout URL.");
     }
 
+    const userId = billingState.userId;
+    after(() => track(userId, "checkout_started", { properties: { sessionId: session.id } }));
     return NextResponse.json({ ok: true, url: session.url });
   } catch (error) {
     console.error("[BillingCheckout] POST failed:", error);

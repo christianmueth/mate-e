@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { trackActiveDay } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { hasPremiumAccess } from "@/lib/billing";
 import { prisma } from "@/lib/db";
@@ -14,6 +15,11 @@ export async function GET() {
     // Don't "select" fields you haven't migrated yet.
     // Fetch whole row (whatever columns exist), then read optional values safely.
     const user: any = await prisma.user.findFirst({ where: { clerkUserId: userId } });
+
+    if (user?.id) {
+      const internalUserId = String(user.id);
+      after(() => trackActiveDay(internalUserId));
+    }
 
     const goal = user?.dailyGoal ?? 50;
     const today = new Date(); today.setHours(0, 0, 0, 0);

@@ -189,6 +189,7 @@ export default function WorkspacePlanCalendar({ artifact, compact = false }: { a
   const selectedItem = selectedId ? sortedItems.find((item) => item.id === selectedId) || null : null;
   const dayItems = sortedItems.filter((item) => item.date === selectedDate);
   const monthCells = useMemo(() => buildMonthCells(visibleMonth), [visibleMonth]);
+  const todayIso = toDateInputValue(new Date());
   const timelineHours = useMemo(
     () => Array.from({ length: TIMELINE_END_HOUR - TIMELINE_START_HOUR + 1 }, (_, index) => TIMELINE_START_HOUR + index),
     []
@@ -517,6 +518,7 @@ export default function WorkspacePlanCalendar({ artifact, compact = false }: { a
                   const dayIsVisible = day.date.getMonth() === visibleMonth.getMonth();
                   const dayConflictCount = getConflictCount(dayScheduleItems);
                   const dayIsSelected = day.isoDate === selectedDate;
+                  const dayIsToday = day.isoDate === todayIso;
                   return (
                     <button
                       key={day.isoDate}
@@ -542,9 +544,13 @@ export default function WorkspacePlanCalendar({ artifact, compact = false }: { a
                           : "rounded-[1.4rem] border border-slate-200 bg-white p-3 text-left hover:border-cyan-300 hover:bg-cyan-50/40"
                         : "rounded-[1.4rem] border border-slate-100 bg-white/60 p-3 text-left text-slate-400"
                       } ${dayIsSelected ? "ring-2 ring-cyan-400" : ""}`}
+                      aria-current={dayIsToday ? "date" : undefined}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold">{day.date.getDate()}</span>
+                        <span className={dayIsToday
+                          ? "flex h-7 w-7 items-center justify-center rounded-full bg-cyan-600 text-sm font-semibold text-white"
+                          : "text-sm font-semibold"
+                        }>{day.date.getDate()}</span>
                         <div className="flex items-center gap-1">
                           {dayConflictCount > 0 ? <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-rose-700">{dayConflictCount} conflict{dayConflictCount === 1 ? "" : "s"}</span> : null}
                           {dayScheduleItems.length ? <span className="text-[11px] text-slate-500">{dayScheduleItems.length}</span> : null}

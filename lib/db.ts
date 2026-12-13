@@ -67,12 +67,25 @@ export function isRecoverableUserPersistenceError(error: unknown) {
 
 export async function safeUpsertUser<T extends Prisma.UserSelect>(clerkUserId: string, select: T) {
   try {
-    return await prisma.user.upsert({
+    const existing = await prisma.user.findUnique({ where: { clerkUserId }, select });
+    if (existing) return existing;
+
+    const created = await prisma.user.upsert({
       where: { clerkUserId },
       update: {},
       create: { clerkUserId, plan: "FREE" },
       select,
     });
+    // No row existed a moment ago, so this is a signup. trackOnce absorbs the case where
+    // two first requests race to create the same user. Imported lazily because
+    // lib/analytics imports this module.
+    void import("@/lib/analytics").then(({ runAfterResponse, trackOnce }) =>
+      runAfterResponse(async () => {
+        const row = await prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } });
+        if (row) await trackOnce(row.id, "signup");
+      })
+    );
+    return created;
   } catch (error) {
     if (isRecoverableUserPersistenceError(error)) {
       console.warn("[db] User persistence unavailable; skipping user persistence");

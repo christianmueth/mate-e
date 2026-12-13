@@ -1,5 +1,6 @@
 import { auth } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { track } from "@/lib/analytics";
 import { prisma } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 
@@ -45,6 +46,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
     if (created.kind === "missing") return NextResponse.json({ ok: false, error: "Scheduling proposal not found." }, { status: 404 });
     if (created.kind === "invalid") return NextResponse.json({ ok: false, error: "Scheduling proposal is invalid." }, { status: 400 });
+    if (created.kind === "created") {
+      after(() => track(user.id, "scheduling_proposal_accepted", { projectId: project.id, properties: { proposalId: id, events: created.count } }));
+    }
     return NextResponse.json({ ok: true, created: created.kind === "created" ? created.count : 0, alreadyApproved: created.kind === "approved" });
   } catch (error) {
     console.error("[CalendarProposalApprove] POST failed:", error);

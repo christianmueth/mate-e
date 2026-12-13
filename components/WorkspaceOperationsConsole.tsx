@@ -213,7 +213,9 @@ export default function WorkspaceOperationsConsole({
   const shouldShowArtifact = simpleMode ? Boolean(calendarArtifact) : artifact.ready;
   const sectionClassName = shouldShowArtifact
     ? simpleMode
-      ? "grid gap-5 xl:grid-cols-[1.14fr_0.86fr]"
+      // One column: the calendar stack is much taller than the plan form, so a
+      // side-by-side layout left a mostly empty right column.
+      ? "grid gap-5"
       : "grid gap-5 xl:grid-cols-[0.86fr_1.14fr]"
     : "grid gap-5";
 
