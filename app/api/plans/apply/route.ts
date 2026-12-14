@@ -7,13 +7,12 @@ import { safeTimeZone } from "@/lib/assistant/time";
 import { applyPlan, normalizeDue, PlanError } from "@/lib/plans";
 import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 import { extractMemoriesInBackground } from "@/lib/projectMemory";
-import { linkProjectToGoal } from "@/lib/goals";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // POST /api/plans/apply — { title, runId, tasks, timeZone, projectId? | newProjectTitle?,
-// goal?, deadline?, goalId? } saves the reviewed plan as tasks and calendar blocks in that project.
+// goal?, deadline? } saves the reviewed plan as tasks and calendar blocks in that project.
 // Returns the action id so the user can undo it, and the project it went to.
 export async function POST(request: Request) {
   try {
@@ -62,10 +61,6 @@ export async function POST(request: Request) {
         `Tasks kept: ${keptTitles.slice(0, 12).join("; ").slice(0, 1200)}`,
       ].filter(Boolean).join("\n"),
     });
-    // Planned from a goal: this project becomes one of the goal's milestones.
-    if (typeof body.goalId === "string" && body.goalId) {
-      await linkProjectToGoal(user.id, project.id, body.goalId).catch(() => undefined);
-    }
     if (result.blockCount) syncGoogleSoon(user.id);
     return NextResponse.json({ ok: true, ...result, project: { id: project.id, title: project.title, created, active: project.id === active.id } });
   } catch (error) {

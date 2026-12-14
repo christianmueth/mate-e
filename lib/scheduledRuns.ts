@@ -376,11 +376,11 @@ export function renderRunEmail(run: { id: string; kind: string; title: string; b
     const data = run.data as unknown as ReviewData;
     const goalRow = (goal: ReviewData["goals"][number]) => {
       const percent = goal.share === null ? null : Math.round(goal.share * 100);
-      const color = goal.status === "behind" || goal.status === "past_target" ? "#b45309" : goal.status === "ahead" || goal.status === "done" ? "#047857" : "#334155";
+      const color = goal.status === "behind" || goal.status === "past_target" ? "#b45309" : goal.status === "done" ? "#047857" : "#334155";
       return `
       <div style="border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin:0 0 10px">
         <div style="font-weight:600;color:#0f172a">${escapeHtml(goal.title)}</div>
-        <div style="font-size:12px;color:${color};margin:2px 0 6px">${escapeHtml(goal.summary)}${percent === null ? "" : ` · ${percent}% of ${goal.total} tasks done`} · ${goal.completedThisWeek} this week</div>
+        <div style="font-size:12px;color:${color};margin:2px 0 6px">${escapeHtml(goal.summary)}${percent === null ? "" : ` · ${percent}%`} · ${goal.completedThisWeek} done this week</div>
         ${percent === null ? "" : `<div style="height:6px;border-radius:999px;background:#e2e8f0"><div style="height:6px;border-radius:999px;background:#0f766e;width:${percent}%"></div></div>`}
       </div>`;
     };

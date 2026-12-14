@@ -145,6 +145,8 @@ model CalendarEvent {
   externalUrl     String?
   /// All-day event (from Google). Shown in the all-day row; never counted as busy time.
   allDay          Boolean  @default(false)
+  /// Check-offs for a goal's events: { "YYYY-MM-DD" (the occurrence's local date): "done" | "missed" }.
+  outcomes        Json     @default("{}")
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   deletedAt       DateTime?

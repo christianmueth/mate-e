@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import HandoffSheet from "@/components/HandoffSheet";
 import MarkdownText from "@/components/MarkdownText";
 import { trackClientEvent } from "@/lib/clientAnalytics";
-import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import type { TutorChatEntitlement } from "@/lib/subscriptionAccess";
 
 type ActionCard = {
@@ -156,17 +156,17 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
         body: JSON.stringify({ turnId: turn.id, indexes, timeZone }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; added?: Array<{ index: number; taskId: string }>; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add that task.");
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add that goal.");
       const added = new Map((data.added ?? []).map((item) => [item.index, item.taskId]));
       setTurns((current) => current.map((item) => (item.id === turn.id
         ? { ...item, suggestions: item.suggestions?.map((sug, index) => (added.has(index) ? { ...sug, taskId: added.get(index)! } : sug)) }
         : item)));
       if (added.size) {
         window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
-        toast.success(added.size === 1 ? "Task added." : `${added.size} tasks added.`);
+        toast.success(added.size === 1 ? "Goal added." : `${added.size} goals added.`);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't add that task.");
+      toast.error(error instanceof Error ? error.message : "Couldn't add that goal.");
     } finally {
       setAddingKey(null);
     }
@@ -366,7 +366,7 @@ function SuggestionList({ turn, busyKey, disabled, onAdd }: { turn: Turn; busyKe
   return (
     <div className="rounded-xl border border-violet-200 bg-white p-2.5">
       <div className="flex items-center justify-between gap-2 px-1">
-        <p className="text-xs font-semibold text-violet-900">Suggested tasks</p>
+        <p className="text-xs font-semibold text-violet-900">Suggested goals</p>
         {open.length > 1 ? (
           <button type="button" disabled={busy || disabled} onClick={() => onAdd(open)} className="rounded-full px-2 py-0.5 text-xs font-medium text-violet-800 hover:bg-violet-50 disabled:opacity-50">
             Add all
@@ -387,7 +387,7 @@ function SuggestionList({ turn, busyKey, disabled, onAdd }: { turn: Turn; busyKe
                 type="button"
                 disabled={busy || disabled}
                 onClick={() => onAdd([index])}
-                aria-label={`Add task ${item.title}`}
+                aria-label={`Add goal ${item.title}`}
                 className="shrink-0 rounded-full bg-violet-700 px-3 py-1 text-xs font-medium text-white hover:bg-violet-800 disabled:opacity-50"
               >
                 {busyKey === `${turn.id}:${index}` ? "Adding…" : "+ Add"}

@@ -1,32 +1,36 @@
 import { prisma } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
-import { describeProgress, listGoals, type GoalView, type ProgressStatus } from "@/lib/goals";
+import { formatSchedule, nextRunAt } from "@/lib/schedule";
+import { describeGoalProgress, goalProgress, occurrencesOf, type GoalEvent } from "@/lib/goalProgress";
+import { goalEventSelect } from "@/lib/projectGoals";
 
 /**
- * The weekly review (build guide, Feature 6): progress per goal, what slipped, and one
- * suggested adjustment for next week. The facts come from code; the model only writes
- * the words and picks the adjustment from them.
+ * The weekly review (build guide, Feature 6): session progress per goal, what slipped
+ * (sessions missed or not checked off this week), and one suggested adjustment for next
+ * week. The facts come from code; the model only writes the words and picks the adjustment.
  */
 
 const DAY_MS = 86_400_000;
 
+/** on_track: sessions done this week · behind: sessions slipped this week · past_target: open past its date. */
+export type ReviewStatus = "on_track" | "behind" | "past_target" | "no_sessions" | "done";
+
 export type ReviewGoal = {
   id: string;
   title: string;
+  projectTitle: string;
   share: number | null;
   done: number;
   total: number;
   completedThisWeek: number;
-  perWeek: number;
-  status: ProgressStatus;
-  daysDelta: number | null;
+  status: ReviewStatus;
   summary: string;
   targetDate: string | null;
-  habits: Array<{ title: string; streak: number }>;
 };
 
 export type ReviewData = {
   goals: ReviewGoal[];
+  /** Sessions this week that were missed or never checked off. */
   slipped: Array<{ taskId: string; title: string; projectTitle: string; dueAt: string }>;
   completedThisWeek: number;
   adjustment: string;
@@ -35,50 +39,98 @@ export type ReviewData = {
 
 export type ReviewResult = { status: "READY" | "SKIPPED"; title: string; body: string; data: ReviewData };
 
-function reviewGoal(goal: GoalView): ReviewGoal {
-  const progress = goal.progress;
-  return {
-    id: goal.id,
-    title: goal.title,
-    share: progress.share,
-    done: progress.done,
-    total: progress.total,
-    completedThisWeek: progress.completedThisWeek,
-    perWeek: progress.perWeek,
-    status: progress.status,
-    daysDelta: progress.daysDelta,
-    summary: describeProgress(progress),
-    targetDate: goal.targetDate,
-    habits: progress.habits.filter((habit) => habit.streak > 0).map((habit) => ({ title: habit.title, streak: habit.streak })),
-  };
+export const WEEKLY_REVIEW_SCHEDULE = formatSchedule({ hour: 16, minute: 0, days: [5] });
+
+/** Creates the Friday review once. A review the user deleted stays deleted. */
+export async function ensureWeeklyReview(userId: string, timeZone: string | null) {
+  const existing = await prisma.scheduledInstruction.findFirst({ where: { userId, kind: "weekly_review" }, orderBy: { createdAt: "asc" } });
+  if (existing) return existing.deletedAt ? null : existing;
+  const zone = timeZone
+    || (await prisma.scheduledInstruction.findFirst({ where: { userId, kind: "briefing", deletedAt: null }, select: { timeZone: true } }))?.timeZone
+    || "UTC";
+  return prisma.scheduledInstruction.create({
+    data: {
+      userId,
+      kind: "weekly_review",
+      title: "Weekly review",
+      instruction: "Review my week: progress on each goal, what slipped, and one suggested adjustment for next week.",
+      schedule: WEEKLY_REVIEW_SCHEDULE,
+      timeZone: zone,
+      nextRunAt: nextRunAt(WEEKLY_REVIEW_SCHEDULE, zone, new Date()),
+      enabled: true,
+      emailEnabled: true,
+    },
+  });
+}
+
+/** Goals in the user's active projects, with their linked events (sub-step events included). */
+async function reviewInputs(userId: string, now: Date) {
+  const goals = await prisma.planTask.findMany({
+    where: {
+      userId, deletedAt: null, parentId: null,
+      project: { deletedAt: null, status: { in: ["ACTIVE", "PAUSED"] } },
+      OR: [{ status: { not: "DONE" } }, { completedAt: { gte: new Date(now.getTime() - 7 * DAY_MS) } }],
+    },
+    orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+    take: 40,
+    select: {
+      id: true, title: true, dueAt: true, status: true,
+      project: { select: { title: true } },
+      subtasks: { where: { deletedAt: null }, select: { id: true } },
+    },
+  });
+  const ownerOf = new Map<string, string>();
+  for (const goal of goals) {
+    ownerOf.set(goal.id, goal.id);
+    for (const sub of goal.subtasks) ownerOf.set(sub.id, goal.id);
+  }
+  const events = ownerOf.size
+    ? await prisma.calendarEvent.findMany({ where: { userId, deletedAt: null, taskId: { in: [...ownerOf.keys()] } }, select: goalEventSelect, take: 2000 })
+    : [];
+  const byGoal = new Map<string, GoalEvent[]>();
+  for (const event of events) {
+    const goalId = ownerOf.get(event.taskId!)!;
+    byGoal.set(goalId, [...(byGoal.get(goalId) ?? []), event]);
+  }
+  return { goals, byGoal };
 }
 
 export async function buildWeeklyReview(userId: string, timeZone: string, now = new Date()): Promise<ReviewResult> {
   const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
-  const [goals, slippedTasks, completedThisWeek] = await Promise.all([
-    listGoals(userId, { now }),
-    // Slipped: due during the past week and still open.
-    prisma.planTask.findMany({
-      where: { userId, deletedAt: null, status: { not: "DONE" }, dueAt: { gte: weekAgo, lt: now }, project: { deletedAt: null } },
-      orderBy: { dueAt: "asc" },
-      take: 20,
-      select: { id: true, title: true, dueAt: true, recurrenceRule: true, project: { select: { title: true, goalId: true } } },
-    }),
-    prisma.planTask.count({ where: { userId, deletedAt: null, status: "DONE", completedAt: { gte: weekAgo } } }),
-  ]);
+  const { goals, byGoal } = await reviewInputs(userId, now);
 
-  const slipped = slippedTasks
-    // Missed habit instances are reported as broken streaks, not slipped work.
-    .filter((task) => !task.recurrenceRule)
-    // Work toward a goal first.
-    .sort((a, b) => Number(Boolean(b.project.goalId)) - Number(Boolean(a.project.goalId)))
-    .slice(0, 5)
-    .map((task) => ({ taskId: task.id, title: task.title, projectTitle: task.project.title, dueAt: task.dueAt!.toISOString() }));
+  const slipped: ReviewData["slipped"] = [];
+  const reviewGoals: ReviewGoal[] = goals.map((goal) => {
+    const events = byGoal.get(goal.id) ?? [];
+    const progress = goalProgress(events, now);
+    const slippedHere = events
+      .flatMap((event) => occurrencesOf(event, now))
+      .filter((item) => item.end >= weekAgo && item.end <= now && item.outcome !== "done");
+    for (const item of slippedHere) slipped.push({ taskId: goal.id, title: item.title, projectTitle: goal.project.title, dueAt: item.start.toISOString() });
+    const status: ReviewStatus = goal.status === "DONE" ? "done"
+      : goal.dueAt && goal.dueAt < now ? "past_target"
+      : !progress.planned ? "no_sessions"
+      : slippedHere.length > progress.doneThisWeek ? "behind"
+      : "on_track";
+    return {
+      id: goal.id,
+      title: goal.title,
+      projectTitle: goal.project.title,
+      share: progress.share,
+      done: progress.done,
+      total: progress.planned,
+      completedThisWeek: progress.doneThisWeek,
+      status,
+      summary: status === "done" ? "achieved" : describeGoalProgress(progress),
+      targetDate: goal.dueAt?.toISOString() ?? null,
+    };
+  });
+  slipped.sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
   const data: ReviewData = {
-    goals: goals.map(reviewGoal),
-    slipped,
-    completedThisWeek,
+    goals: reviewGoals,
+    slipped: slipped.slice(0, 8),
+    completedThisWeek: reviewGoals.reduce((sum, goal) => sum + goal.completedThisWeek, 0),
     adjustment: "",
     timeZone,
   };
@@ -97,46 +149,41 @@ export async function buildWeeklyReview(userId: string, timeZone: string, now = 
 
 /** A plain rule-based adjustment, used when the model is unavailable. */
 export function suggestAdjustment(data: ReviewData) {
-  const late = data.goals.filter((goal) => goal.status === "behind" || goal.status === "past_target")
-    .sort((a, b) => (a.daysDelta ?? 0) - (b.daysDelta ?? 0))[0];
-  if (late?.status === "past_target") return `"${late.title}" is past its target date. Pick a new date you can keep, or cut the remaining tasks down to what matters.`;
-  if (late) return `"${late.title}" is ${late.summary}. Block time for its next task early next week.`;
-  if (data.slipped.length) return `Give "${data.slipped[0].title}" a new due date, or drop it if it no longer matters.`;
-  const empty = data.goals.find((goal) => goal.status === "no_tasks");
-  if (empty) return `"${empty.title}" has no tasks yet. Plan its first milestone so progress can be measured.`;
+  const past = data.goals.find((goal) => goal.status === "past_target");
+  if (past) return `"${past.title}" is past its target date. Pick a new date you can keep, or mark it achieved if it's done.`;
+  const behind = data.goals.find((goal) => goal.status === "behind");
+  if (behind) return `"${behind.title}" had sessions slip this week. Book a shorter session early next week so it gets done.`;
+  const empty = data.goals.find((goal) => goal.status === "no_sessions");
+  if (empty) return `"${empty.title}" has no sessions on the calendar. Book its first one so progress can be tracked.`;
   return "Keep the same pace next week.";
 }
 
 function fallbackReview(data: ReviewData) {
-  const lines = [`You finished ${data.completedThisWeek} task${data.completedThisWeek === 1 ? "" : "s"} this week.`];
-  for (const goal of data.goals) {
-    const share = goal.share === null ? "" : ` (${Math.round(goal.share * 100)}% done)`;
-    lines.push(`${goal.title}: ${goal.summary}${share}.`);
-  }
-  if (data.slipped.length) lines.push(`Slipped: ${data.slipped.map((task) => task.title).join(", ")}.`);
+  const lines = [`You did ${data.completedThisWeek} session${data.completedThisWeek === 1 ? "" : "s"} this week.`];
+  for (const goal of data.goals) lines.push(`${goal.title}: ${goal.summary}.`);
+  if (data.slipped.length) lines.push(`Slipped: ${[...new Set(data.slipped.map((item) => item.title))].join(", ")}.`);
   return lines.join(" ");
 }
 
-const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's Friday weekly review from the facts given.
-- "review": at most 120 words, plain text, no headings, no markdown, no bullet symbols. One line on the week overall, then each goal's progress in a short sentence (use the progress words given, like "3 days behind"), then what slipped if anything. Mention habit streaks briefly if given.
+const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's Friday weekly review from the facts given. Goals are worked on through calendar sessions the user checks off.
+- "review": at most 120 words, plain text, no headings, no markdown, no bullet symbols. One line on the week overall, then each goal's progress in a short sentence (use the progress words given, like "3 of 5 sessions done"), then what slipped if anything.
 - "adjustment": exactly one concrete change for next week, one sentence, aimed at the goal most at risk or the biggest slip.
-- Use only the facts given. Never invent tasks, numbers or dates.
+- Use only the facts given. Never invent goals, sessions, numbers or dates.
 Return JSON: {"review": "...", "adjustment": "..."}`;
 
 async function writeReview(userId: string, data: ReviewData, now: Date) {
   const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: data.timeZone, month: "short", day: "numeric" }).format(new Date(iso));
   const facts = [
     `Today: ${day(now.toISOString())}`,
-    `Tasks finished this week, all projects: ${data.completedThisWeek}`,
+    `Sessions done this week, all goals: ${data.completedThisWeek}`,
     "Goals:",
     ...data.goals.map((goal) => [
-      `- ${goal.title}: ${goal.summary}`,
-      goal.total ? `${goal.done} of ${goal.total} tasks done` : "",
-      `${goal.completedThisWeek} done this week, ${goal.perWeek} per week on average`,
+      `- ${goal.title} [${goal.projectTitle}]: ${goal.summary}`,
+      `status ${goal.status.replace("_", " ")}`,
+      `${goal.completedThisWeek} done this week`,
       goal.targetDate ? `target ${day(goal.targetDate)}` : "no target date",
-      goal.habits.length ? `habits: ${goal.habits.map((habit) => `${habit.title} ${habit.streak} in a row`).join(", ")}` : "",
-    ].filter(Boolean).join("; ")),
-    data.slipped.length ? `Slipped (due this week, not done): ${data.slipped.map((task) => `${task.title} [${task.projectTitle}], due ${day(task.dueAt)}`).join("; ")}` : "Nothing slipped.",
+    ].join("; ")),
+    data.slipped.length ? `Slipped (missed or not checked off this week): ${data.slipped.map((item) => `${item.title} [${item.projectTitle}] on ${day(item.dueAt)}`).join("; ")}` : "Nothing slipped.",
     `Suggested adjustment if nothing better fits: ${suggestAdjustment(data)}`,
   ].join("\n");
 

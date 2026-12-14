@@ -3,313 +3,263 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { browserTimeZone, SCHEDULES_CHANGED_EVENT, type InstructionView } from "@/components/BriefingCard";
-import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
+import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
-export const GOALS_CHANGED_EVENT = "mate-e:goals-changed";
+export { TASKS_CHANGED_EVENT };
 
-type ProgressStatus = "no_tasks" | "done" | "ahead" | "on_track" | "behind" | "past_target" | "no_date";
+type Progress = {
+  planned: number;
+  done: number;
+  missed: number;
+  unchecked: number;
+  upcoming: number;
+  share: number | null;
+  next: { eventId: string; title: string; start: string; end: string } | null;
+  doneThisWeek: number;
+};
 
 type Goal = {
   id: string;
   title: string;
-  why: string | null;
-  targetDate: string | null;
-  metric: string | null;
+  description: string | null;
+  dueAt: string | null;
   status: string;
-  createdAt: string;
-  projects: Array<{ id: string; title: string }>;
-  progress: {
-    total: number;
-    done: number;
-    share: number | null;
-    completedThisWeek: number;
-    perWeek: number;
-    daysDelta: number | null;
-    status: ProgressStatus;
-    projectedFinish: string | null;
-    milestones: Array<{ projectId: string; title: string; done: number; total: number }>;
-    habits: Array<{ taskId: string; title: string; streak: number }>;
-  };
+  priority: number;
+  completedAt: string | null;
+  progress: Progress;
 };
 
-type Payload = { goals: Goal[]; projects: Array<{ id: string; title: string; goalId: string | null }>; review: InstructionView | null };
-type Draft = { title: string; why: string; targetDate: string; metric: string; projectIds: string[] };
+type CheckIn = { eventId: string; goalId: string; goalTitle: string; title: string; date: string; start: string; end: string };
+type Waiting = { contactName: string; waitUntil: string; due: boolean };
+type Payload = { project: { id: string; title: string }; goals: Goal[]; checkIns: CheckIn[] };
 
-const EMPTY_DRAFT: Draft = { title: "", why: "", targetDate: "", metric: "", projectIds: [] };
+const LENGTHS = [30, 45, 60, 90, 120];
 
-function days(count: number) {
-  return `${count} day${count === 1 ? "" : "s"}`;
-}
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const shortTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+/** Local YYYY-MM-DD for an <input type="date">. */
+const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+/** A target date is the end of that local day. */
+const dueFromDay = (day: string) => (day ? new Date(`${day}T23:59`).toISOString() : null);
 
-/** The goal's standing in a few words, with its colour. */
-function standing(goal: Goal): { label: string; tone: string } {
-  const { status, daysDelta } = goal.progress;
-  if (goal.status === "ACHIEVED") return { label: "Achieved", tone: "bg-emerald-50 text-emerald-800" };
-  if (goal.status === "DROPPED") return { label: "Dropped", tone: "bg-slate-100 text-slate-600" };
-  switch (status) {
-    case "ahead": return { label: `${days(daysDelta ?? 0)} ahead`, tone: "bg-emerald-50 text-emerald-800" };
-    case "behind": return { label: `${days(-(daysDelta ?? 0))} behind`, tone: "bg-amber-50 text-amber-900" };
-    case "past_target": return { label: "Past target date", tone: "bg-rose-50 text-rose-800" };
-    case "done": return { label: "All tasks done", tone: "bg-emerald-50 text-emerald-800" };
-    case "no_tasks": return { label: "No tasks yet", tone: "bg-slate-100 text-slate-600" };
-    case "no_date": return { label: "No target date", tone: "bg-slate-100 text-slate-600" };
-    default: return { label: "On track", tone: "bg-teal-50 text-teal-900" };
-  }
-}
-
-function shortDate(iso: string, utc = false) {
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", ...(utc ? { timeZone: "UTC" } : {}) });
+export function describeProgress(progress: Progress) {
+  if (!progress.planned) return "No sessions planned yet";
+  return `${progress.done} of ${progress.planned} session${progress.planned === 1 ? "" : "s"} done`;
 }
 
 /**
- * Goals and progress (build guide, Feature 6): goals above projects, with progress
- * computed from the linked projects' tasks, habit streaks, and the Friday weekly review.
+ * The project's goals. Each goal is worked on through calendar events (sessions);
+ * progress is sessions checked off as done over sessions planned.
  */
-export default function GoalsCard({ currentProjectId }: { currentProjectId: string | null }) {
+export default function GoalsCard() {
   const [payload, setPayload] = useState<Payload | null>(null);
-  const [editing, setEditing] = useState<string | null>(null); // goal id, or "new"
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [showClosed, setShowClosed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [waiting, setWaiting] = useState<Record<string, Waiting>>({});
+  const [adding, setAdding] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ id: string; panel: "session" | "edit" | "wait" } | null>(null);
+  const [askAfter, setAskAfter] = useState<{ id: string; title: string; tracking: boolean } | null>(null);
+  const [showAchieved, setShowAchieved] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const response = await fetch("/api/goals", { cache: "no-store" });
-      const data = (await response.json()) as { ok?: boolean } & Payload;
-      if (data.ok) setPayload({ goals: data.goals, projects: data.projects, review: data.review });
+      const data = (await response.json()) as { ok?: boolean } & Partial<Payload>;
+      if (!response.ok || !data.ok) throw new Error();
+      setPayload({ project: data.project!, goals: data.goals ?? [], checkIns: data.checkIns ?? [] });
+      setFailed(false);
     } catch {
-      setPayload((current) => current ?? { goals: [], projects: [], review: null });
+      setFailed(true);
+    }
+    try {
+      const response = await fetch("/api/follow-ups", { cache: "no-store" });
+      const data = (await response.json()) as { ok?: boolean; followUps?: Array<{ taskId: string } & Waiting> };
+      if (data.ok) setWaiting(Object.fromEntries((data.followUps ?? []).map((item) => [item.taskId, item])));
+    } catch {
+      // goals still work without follow-up details
     }
   }, []);
 
   useEffect(() => {
     void load();
-    const events = [GOALS_CHANGED_EVENT, TASKS_CHANGED_EVENT, SCHEDULES_CHANGED_EVENT];
-    events.forEach((name) => window.addEventListener(name, load));
-    return () => events.forEach((name) => window.removeEventListener(name, load));
+    const onChange = () => void load();
+    window.addEventListener(TASKS_CHANGED_EVENT, onChange);
+    window.addEventListener(FOLLOW_UPS_CHANGED_EVENT, onChange);
+    return () => {
+      window.removeEventListener(TASKS_CHANGED_EVENT, onChange);
+      window.removeEventListener(FOLLOW_UPS_CHANGED_EVENT, onChange);
+    };
   }, [load]);
 
-  function startNew() {
-    setDraft({ ...EMPTY_DRAFT, projectIds: currentProjectId ? [currentProjectId] : [] });
-    setEditing("new");
-  }
+  const changed = () => window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
 
-  function startEdit(goal: Goal) {
-    setDraft({
-      title: goal.title,
-      why: goal.why ?? "",
-      targetDate: goal.targetDate ? goal.targetDate.slice(0, 10) : "",
-      metric: goal.metric ?? "",
-      projectIds: goal.projects.map((project) => project.id),
-    });
-    setEditing(goal.id);
-  }
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (!editing) return;
-    setBusy("save");
+  async function patchGoal(goal: Goal, body: Record<string, unknown>, success: string) {
+    setBusyId(goal.id);
     try {
-      const isNew = editing === "new";
-      const response = await fetch(isNew ? "/api/goals" : `/api/goals/${editing}`, {
-        method: isNew ? "POST" : "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, targetDate: draft.targetDate || null, timeZone: browserTimeZone() }),
-      });
+      const response = await fetch(`/api/tasks/${goal.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save the goal.");
-      setEditing(null);
-      toast.success(isNew ? "Goal set. Your weekly review will report on it each Friday." : "Goal saved.");
-      await load();
-      window.dispatchEvent(new Event(SCHEDULES_CHANGED_EVENT));
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save that.");
+      toast.success(success);
+      changed();
+      return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't save the goal.");
+      toast.error(error instanceof Error ? error.message : "Couldn't save that.");
+      return false;
     } finally {
-      setBusy(null);
+      setBusyId(null);
     }
   }
 
-  async function setStatus(goal: Goal, status: "ACTIVE" | "ACHIEVED" | "DROPPED") {
-    setBusy(goal.id);
-    try {
-      const response = await fetch(`/api/goals/${goal.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't update the goal.");
-      if (status === "ACHIEVED") toast.success(`Achieved: ${goal.title}`);
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't update the goal.");
-    } finally {
-      setBusy(null);
+  async function achieve(goal: Goal) {
+    if (await patchGoal(goal, { status: "DONE" }, `Achieved: ${goal.title}`)) {
+      setOpen(null);
+      // "Send the proposal", "Ask for a quote": offer to track the reply.
+      if (FOLLOW_UP_HINT.test(goal.title) && !waiting[goal.id]) setAskAfter({ id: goal.id, title: goal.title, tracking: false });
     }
   }
 
   async function remove(goal: Goal) {
-    if (!window.confirm(`Remove the goal "${goal.title}"? Its projects and tasks stay.`)) return;
-    setBusy(goal.id);
-    const response = await fetch(`/api/goals/${goal.id}`, { method: "DELETE" }).catch(() => null);
-    if (!response?.ok) toast.error("Couldn't remove the goal.");
-    setEditing(null);
-    setBusy(null);
-    await load();
-  }
-
-  async function reviewNow() {
-    if (!payload?.review) return;
-    setBusy("review");
+    if (!window.confirm(`Delete the goal "${goal.title}"? Its sessions stay on your calendar.`)) return;
+    setBusyId(goal.id);
     try {
-      const response = await fetch(`/api/instructions/${payload.review.id}/run`, { method: "POST" });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; skipped?: boolean; message?: string; error?: string } | null;
-      if (data?.skipped) toast(data.message || "There's nothing to review yet.");
-      else if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't run the review.");
-      else {
-        toast.success("Your weekly review is at the top of this page.");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-      window.dispatchEvent(new Event(SCHEDULES_CHANGED_EVENT));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't run the review.");
+      const response = await fetch(`/api/tasks/${goal.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error();
+      toast.success("Goal deleted.");
+      setOpen(null);
+      changed();
+    } catch {
+      toast.error("Couldn't delete that goal.");
     } finally {
-      setBusy(null);
+      setBusyId(null);
     }
   }
 
-  if (!payload) return null;
-  const active = payload.goals.filter((goal) => goal.status === "ACTIVE");
-  const closed = payload.goals.filter((goal) => goal.status !== "ACTIVE");
-  const shown = showClosed ? [...active, ...closed] : active;
+  async function checkOff(item: CheckIn, outcome: "done" | "missed") {
+    setPayload((current) => current && { ...current, checkIns: current.checkIns.filter((other) => !(other.eventId === item.eventId && other.date === item.date)) });
+    try {
+      const response = await fetch(`/api/calendar/events/${item.eventId}/outcome`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: item.date, outcome }),
+      });
+      if (!response.ok) throw new Error();
+      toast.success(outcome === "done" ? `Nice. "${item.title}" counted toward ${item.goalTitle}.` : `Marked "${item.title}" as missed.`);
+      changed();
+    } catch {
+      toast.error("Couldn't save that.");
+      void load();
+    }
+  }
+
+  const goals = payload?.goals ?? [];
+  const openGoals = goals.filter((goal) => goal.status !== "DONE");
+  const achieved = goals.filter((goal) => goal.status === "DONE");
+  const now = Date.now();
 
   return (
     <section aria-labelledby="goals-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h2 id="goals-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            What you&apos;re working toward. Progress is measured from the tasks in each goal&apos;s projects.
-          </p>
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="min-w-0">
+          <p id="goals-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals</p>
+          {payload ? <p className="mt-0.5 truncate text-xs text-slate-500">in {payload.project.title}</p> : null}
         </div>
-        {editing !== "new" ? (
-          <button type="button" onClick={startNew} className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800">
+        {payload && !adding ? (
+          <button type="button" onClick={() => setAdding(true)} className="shrink-0 rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-white">
             New goal
           </button>
         ) : null}
       </div>
 
-      {editing === "new" ? (
-        <GoalForm draft={draft} setDraft={setDraft} projects={payload.projects} busy={busy === "save"} onSubmit={save} onCancel={() => setEditing(null)} submitLabel="Set goal" />
+      {adding ? <GoalForm onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); changed(); }} /> : null}
+
+      {payload?.checkIns.length ? (
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+          <p className="text-xs font-semibold text-amber-950">Did you do this?</p>
+          <ul className="mt-2 space-y-2">
+            {payload.checkIns.map((item) => (
+              <li key={`${item.eventId}:${item.date}`} className="flex flex-wrap items-center gap-2 text-xs text-amber-950">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{item.title}</span>
+                  <span className="text-amber-900/80"> · {shortDate(item.start)} {shortTime(item.start)}{item.title !== item.goalTitle ? ` · ${item.goalTitle}` : ""}</span>
+                </span>
+                <button type="button" onClick={() => void checkOff(item, "done")} className="rounded-full bg-emerald-700 px-2.5 py-1 font-medium text-white">Done</button>
+                <button type="button" onClick={() => void checkOff(item, "missed")} className="rounded-full border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900">Missed</button>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
-      {!active.length && editing !== "new" ? (
-        <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
-          No goals yet. Set one, like &ldquo;Launch the website by March 1&rdquo;, and link the projects that get you there. Mate-E tracks your pace and sends a weekly review every Friday.
+      {askAfter ? (
+        askAfter.tracking ? (
+          <WaitOnForm taskId={askAfter.id} taskTitle={askAfter.title} onDone={() => { setAskAfter(null); void load(); }} onCancel={() => setAskAfter(null)} />
+        ) : (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950">
+            <span className="min-w-0 flex-1">Achieved &ldquo;{askAfter.title}&rdquo;. Waiting on someone&apos;s reply?</span>
+            <button type="button" onClick={() => setAskAfter({ ...askAfter, tracking: true })} className="rounded-full bg-amber-900 px-2.5 py-1 font-medium text-white">Track the reply</button>
+            <button type="button" onClick={() => setAskAfter(null)} className="font-medium text-amber-900 hover:underline">No</button>
+          </div>
+        )
+      ) : null}
+
+      {payload === null ? (
+        <p className="mt-3 text-sm text-slate-500">{failed ? "Couldn't load your goals." : "Loading goals…"}</p>
+      ) : openGoals.length === 0 && !adding ? (
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          No goals yet. Add what you want to achieve in this project, then put sessions for it on your calendar. Progress counts the sessions you check off.
         </p>
-      ) : null}
-
-      <ul className="mt-4 space-y-3">
-        {shown.map((goal) => {
-          const { label, tone } = standing(goal);
-          const percent = goal.progress.share === null ? null : Math.round(goal.progress.share * 100);
-          const closedGoal = goal.status !== "ACTIVE";
-          if (editing === goal.id) {
+      ) : (
+        <ul className="mt-3 divide-y divide-slate-100">
+          {openGoals.map((goal) => {
+            const panel = open?.id === goal.id ? open.panel : null;
+            const toggle = (next: "session" | "edit" | "wait") => setOpen(panel === next ? null : { id: goal.id, panel: next });
             return (
-              <li key={goal.id} className="rounded-2xl border border-slate-200 p-4">
-                <GoalForm draft={draft} setDraft={setDraft} projects={payload.projects} busy={busy === "save"} onSubmit={save} onCancel={() => setEditing(null)} submitLabel="Save" onDelete={() => void remove(goal)} />
+              <li key={goal.id} className="py-3">
+                <GoalRow
+                  goal={goal}
+                  now={now}
+                  busy={busyId === goal.id}
+                  waiting={waiting[goal.id]}
+                  onAchieve={() => void achieve(goal)}
+                  onSession={() => toggle("session")}
+                  onEdit={() => toggle("edit")}
+                  onWait={() => toggle("wait")}
+                />
+                {panel === "session" ? <SessionForm goal={goal} onCancel={() => setOpen(null)} onSaved={() => { setOpen(null); changed(); }} /> : null}
+                {panel === "edit" ? (
+                  <GoalForm
+                    goal={goal}
+                    onCancel={() => setOpen(null)}
+                    onSaved={() => { setOpen(null); changed(); }}
+                    onDelete={() => void remove(goal)}
+                  />
+                ) : null}
+                {panel === "wait" ? <WaitOnForm taskId={goal.id} taskTitle={goal.title} onDone={() => { setOpen(null); void load(); }} onCancel={() => setOpen(null)} /> : null}
               </li>
             );
-          }
-          return (
-            <li key={goal.id} className={`rounded-2xl border border-slate-200 p-4 ${closedGoal ? "opacity-70" : ""}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-950">{goal.title}</p>
-                  {goal.why ? <p className="mt-0.5 text-xs text-slate-500">Why: {goal.why}</p> : null}
-                </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>{label}</span>
-              </div>
+          })}
+        </ul>
+      )}
 
-              {percent !== null ? (
-                <div className="mt-3">
-                  <div className="h-2 rounded-full bg-slate-100" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${goal.title} progress`}>
-                    <div className="h-2 rounded-full bg-teal-600" style={{ width: `${percent}%` }} />
-                  </div>
-                </div>
-              ) : null}
-
-              <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
-                {goal.progress.total ? <span>{goal.progress.done} of {goal.progress.total} tasks done ({percent}%)</span> : null}
-                {goal.progress.total ? <span>{goal.progress.completedThisWeek} this week · {goal.progress.perWeek}/week</span> : null}
-                {goal.targetDate ? <span>Target {shortDate(goal.targetDate, true)}</span> : null}
-                {goal.progress.projectedFinish && !closedGoal ? <span>At this pace: {shortDate(goal.progress.projectedFinish)}</span> : null}
-                {goal.metric ? <span>Measure: {goal.metric}</span> : null}
-              </p>
-
-              {goal.progress.milestones.length ? (
-                <ul className="mt-2 flex flex-wrap gap-1.5">
-                  {goal.progress.milestones.map((milestone) => (
-                    <li key={milestone.projectId} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-700">
-                      {milestone.title} · {milestone.done}/{milestone.total}
-                    </li>
-                  ))}
-                </ul>
-              ) : !closedGoal ? (
-                <p className="mt-2 text-xs text-slate-500">No projects linked yet. Edit the goal to link one, or plan its first milestone.</p>
-              ) : null}
-
-              {goal.progress.habits.length ? (
-                <p className="mt-2 text-xs text-slate-600">
-                  Habits: {goal.progress.habits.map((habit) => `${habit.title} (${habit.streak ? `${habit.streak} in a row` : "streak broken"})`).join(" · ")}
-                </p>
-              ) : null}
-
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {closedGoal ? (
-                  <ActionButton label="Reopen" busy={busy === goal.id} onClick={() => void setStatus(goal, "ACTIVE")} />
-                ) : (
-                  <>
-                    <Link
-                      href={`/plan?objective=${encodeURIComponent(goal.title)}${goal.targetDate ? `&deadline=${goal.targetDate.slice(0, 10)}` : ""}&goal=${goal.id}`}
-                      title="Plan steps toward this goal in your current project; that project then counts toward it."
-                      className="rounded-full border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-900 hover:bg-teal-100"
-                    >
-                      Plan next steps
-                    </Link>
-                    <ActionButton label="Edit" busy={false} onClick={() => startEdit(goal)} />
-                    <ActionButton label="Mark achieved" busy={busy === goal.id} onClick={() => void setStatus(goal, "ACHIEVED")} />
-                    <ActionButton label="Drop" busy={busy === goal.id} onClick={() => void setStatus(goal, "DROPPED")} />
-                  </>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
-      {closed.length ? (
-        <button type="button" onClick={() => setShowClosed((value) => !value)} className="mt-3 text-xs font-medium text-slate-600 hover:underline">
-          {showClosed ? "Hide achieved and dropped" : `Show achieved and dropped (${closed.length})`}
-        </button>
-      ) : null}
-
-      {payload.review ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-4 py-3">
-          <p className="text-xs text-slate-700">
-            <span className="font-medium text-slate-950">Weekly review</span> ·{" "}
-            {payload.review.enabled ? `${payload.review.description}${payload.review.emailEnabled ? ", by email and here" : ", here"}` : "turned off"}
-          </p>
-          {active.length ? (
-            <button
-              type="button"
-              onClick={() => void reviewNow()}
-              disabled={busy === "review"}
-              className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-60"
-            >
-              {busy === "review" ? "Reviewing…" : "Review my week now"}
-            </button>
+      {achieved.length ? (
+        <div className="mt-2">
+          <button type="button" onClick={() => setShowAchieved((value) => !value)} className="text-xs font-medium text-slate-500 hover:underline">
+            {showAchieved ? "Hide" : "Show"} achieved ({achieved.length})
+          </button>
+          {showAchieved ? (
+            <ul className="mt-2 space-y-1">
+              {achieved.map((goal) => (
+                <li key={goal.id} className="flex items-center gap-2 text-xs text-slate-500">
+                  <span aria-hidden className="text-emerald-600">✓</span>
+                  <span className="min-w-0 flex-1 truncate line-through">{goal.title}</span>
+                  <span>{describeProgress(goal.progress)}</span>
+                  <button type="button" disabled={busyId === goal.id} onClick={() => void patchGoal(goal, { status: "TODO" }, `Reopened: ${goal.title}`)} className="font-medium text-slate-600 hover:underline">
+                    Reopen
+                  </button>
+                </li>
+              ))}
+            </ul>
           ) : null}
         </div>
       ) : null}
@@ -317,81 +267,210 @@ export default function GoalsCard({ currentProjectId }: { currentProjectId: stri
   );
 }
 
-function ActionButton({ label, busy, onClick }: { label: string; busy: boolean; onClick: () => void }) {
+function GoalRow({ goal, now, busy, waiting, onAchieve, onSession, onEdit, onWait }: {
+  goal: Goal;
+  now: number;
+  busy: boolean;
+  waiting?: Waiting;
+  onAchieve: () => void;
+  onSession: () => void;
+  onEdit: () => void;
+  onWait: () => void;
+}) {
+  const { progress } = goal;
+  const due = goal.dueAt ? new Date(goal.dueAt) : null;
+  const overdue = due ? due.getTime() < now : false;
+  const percent = progress.share === null ? null : Math.round(progress.share * 100);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={busy}
-      className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-    >
-      {label}
-    </button>
+    <div className="flex items-start gap-3">
+      <button
+        type="button"
+        onClick={onAchieve}
+        disabled={busy}
+        aria-label={`Mark ${goal.title} achieved`}
+        title="Mark achieved"
+        className="mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-slate-950">
+          {goal.priority === 1 ? <span className="mr-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-700">High</span> : null}
+          {goal.title}
+        </p>
+        <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
+          <span>{describeProgress(progress)}</span>
+          {progress.unchecked ? <span className="text-amber-800">{progress.unchecked} to check off</span> : null}
+          {due ? <span className={overdue ? "font-medium text-rose-700" : ""}>{overdue ? "Past target · " : "Target "}{shortDate(due.toISOString())}</span> : null}
+          {waiting ? (
+            <span className={waiting.due ? "font-medium text-amber-800" : ""}>
+              {waiting.due ? "Follow up with " : "Waiting on "}{waiting.contactName}
+            </span>
+          ) : null}
+        </p>
+        {percent !== null ? (
+          <div className="mt-2 h-1.5 rounded-full bg-slate-100" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${goal.title} progress`}>
+            <div className="h-1.5 rounded-full bg-emerald-500" style={{ width: `${percent}%` }} />
+          </div>
+        ) : null}
+        <p className="mt-1.5 text-xs text-slate-600">
+          {progress.next ? <>Next session: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming session."}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button type="button" onClick={onSession} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
+            + Session
+          </button>
+          <Link
+            href={`/plan?task=${encodeURIComponent(goal.id)}`}
+            title="Have Mate-E plan a series of sessions for this goal"
+            className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
+          >
+            Plan sessions
+          </Link>
+          {!waiting ? (
+            <button type="button" onClick={onWait} title="Track that you're waiting on someone for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900">
+              Waiting on someone
+            </button>
+          ) : null}
+          <button type="button" onClick={onEdit} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
+            Edit
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
-function GoalForm({
-  draft, setDraft, projects, busy, onSubmit, onCancel, submitLabel, onDelete,
-}: {
-  draft: Draft;
-  setDraft: React.Dispatch<React.SetStateAction<Draft>>;
-  projects: Payload["projects"];
-  busy: boolean;
-  onSubmit: (event: React.FormEvent) => void;
-  onCancel: () => void;
-  submitLabel: string;
-  onDelete?: () => void;
-}) {
-  const field = "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus:border-teal-500 focus:outline-none";
-  const toggle = (id: string) => setDraft((current) => ({
-    ...current,
-    projectIds: current.projectIds.includes(id) ? current.projectIds.filter((value) => value !== id) : [...current.projectIds, id],
-  }));
+/** Create a goal in the current project, or edit one. A goal always stays in its project. */
+function GoalForm({ goal, onSaved, onCancel, onDelete }: { goal?: Goal; onSaved: () => void; onCancel: () => void; onDelete?: () => void }) {
+  const [title, setTitle] = useState(goal?.title ?? "");
+  const [target, setTarget] = useState(goal?.dueAt ? localDay(new Date(goal.dueAt)) : "");
+  const [why, setWhy] = useState(goal?.description ?? "");
+  const [saving, setSaving] = useState(false);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    try {
+      const body = { title: title.trim(), dueAt: dueFromDay(target), description: why.trim() || null };
+      const response = await fetch(goal ? `/api/tasks/${goal.id}` : "/api/tasks", {
+        method: goal ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save the goal.");
+      toast.success(goal ? "Goal updated." : `Goal added: ${body.title}`);
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't save the goal.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <form onSubmit={onSubmit} className="mt-4 space-y-3">
-      <label className="block text-xs font-medium text-slate-700">
-        Goal
-        <input value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} required maxLength={160} placeholder="Launch the website" className={field} />
+    <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+      <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+        {goal ? "Goal" : "What do you want to achieve?"}
+        <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required autoFocus={!goal} placeholder="e.g. Run a 10k" className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-xs font-medium text-slate-700">
-          Target date
-          <input type="date" value={draft.targetDate} onChange={(event) => setDraft((current) => ({ ...current, targetDate: event.target.value }))} className={field} />
+      <div className="grid gap-2 sm:grid-cols-[auto_1fr]">
+        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+          Target date (optional)
+          <input type="date" value={target} onChange={(event) => setTarget(event.target.value)} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
         </label>
-        <label className="block text-xs font-medium text-slate-700">
-          How you&apos;ll measure it <span className="font-normal text-slate-500">(optional)</span>
-          <input value={draft.metric} onChange={(event) => setDraft((current) => ({ ...current, metric: event.target.value }))} maxLength={200} placeholder="10 paying customers" className={field} />
+        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+          Why it matters (optional)
+          <input value={why} onChange={(event) => setWhy(event.target.value)} maxLength={500} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
         </label>
       </div>
-      <label className="block text-xs font-medium text-slate-700">
-        Why it matters <span className="font-normal text-slate-500">(optional)</span>
-        <input value={draft.why} onChange={(event) => setDraft((current) => ({ ...current, why: event.target.value }))} maxLength={600} className={field} />
-      </label>
-      {projects.length ? (
-        <fieldset>
-          <legend className="text-xs font-medium text-slate-700">Projects that count toward it</legend>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {projects.map((project) => {
-              const checked = draft.projectIds.includes(project.id);
-              return (
-                <label key={project.id} className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs focus-within:ring-2 focus-within:ring-teal-400 ${checked ? "border-teal-400 bg-teal-50 text-teal-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
-                  <input type="checkbox" className="sr-only" checked={checked} onChange={() => toggle(project.id)} />
-                  {checked ? "✓ " : ""}{project.title}
-                </label>
-              );
-            })}
-          </div>
-          <p className="mt-1 text-xs text-slate-500">A project counts toward one goal at a time.</p>
-        </fieldset>
-      ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={busy || !draft.title.trim()} className="rounded-full bg-slate-950 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60">
-          {busy ? "Saving…" : submitLabel}
+        <button type="submit" disabled={saving || !title.trim()} className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
+          {saving ? "Saving…" : goal ? "Save" : "Add goal"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-full border border-slate-300 px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50">Cancel</button>
-        {onDelete ? (
-          <button type="button" onClick={onDelete} className="ml-auto text-xs font-medium text-rose-700 hover:underline">Remove goal</button>
-        ) : null}
+        <button type="button" onClick={onCancel} className="text-sm font-medium text-slate-600 hover:underline">Cancel</button>
+        {onDelete ? <button type="button" onClick={onDelete} className="ml-auto text-sm font-medium text-rose-700 hover:underline">Delete goal</button> : null}
+      </div>
+    </form>
+  );
+}
+
+/** Put a session for the goal on the calendar: a calendar event linked to the goal. */
+function SessionForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => void; onCancel: () => void }) {
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const [day, setDay] = useState(localDay(tomorrow));
+  const [time, setTime] = useState("09:00");
+  const [minutes, setMinutes] = useState(60);
+  const [repeat, setRepeat] = useState<"NONE" | "DAILY" | "WEEKLY">("NONE");
+  const [saving, setSaving] = useState(false);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    const start = new Date(`${day}T${time}`);
+    if (Number.isNaN(start.getTime())) return;
+    setSaving(true);
+    try {
+      const end = new Date(start.getTime() + minutes * 60_000);
+      const response = await fetch("/api/calendar/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: goal.title,
+          startsAt: start.toISOString(),
+          endsAt: end.toISOString(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          recurrence: repeat,
+          // A repeating session runs until the goal's target date.
+          recurrenceUntil: repeat !== "NONE" && goal.dueAt ? goal.dueAt : null,
+          taskId: goal.id,
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add the session.");
+      toast.success(`Session on ${shortDate(start.toISOString())} at ${shortTime(start.toISOString())} added to your calendar.`);
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't add the session.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3">
+      <p className="text-xs font-medium text-emerald-950">Add a session for &ldquo;{goal.title}&rdquo; to your calendar</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+          Day
+          <input type="date" value={day} onChange={(event) => setDay(event.target.value)} required className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal" />
+        </label>
+        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+          Time
+          <input type="time" value={time} onChange={(event) => setTime(event.target.value)} required className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal" />
+        </label>
+        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+          Length
+          <select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal">
+            {LENGTHS.map((value) => <option key={value} value={value}>{value < 60 ? `${value} min` : `${value / 60} h`}</option>)}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+          Repeat
+          <select value={repeat} onChange={(event) => setRepeat(event.target.value as typeof repeat)} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal">
+            <option value="NONE">Once</option>
+            <option value="WEEKLY">Weekly</option>
+            <option value="DAILY">Daily</option>
+          </select>
+        </label>
+      </div>
+      {repeat !== "NONE" ? (
+        <p className="text-xs text-slate-600">{goal.dueAt ? `Repeats until the target date, ${shortDate(goal.dueAt)}.` : "Repeats until you stop it. Set a target date on the goal to end it there."}</p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <button type="submit" disabled={saving} className="rounded-xl bg-emerald-800 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
+          {saving ? "Adding…" : "Add session"}
+        </button>
+        <button type="button" onClick={onCancel} className="text-sm font-medium text-slate-600 hover:underline">Cancel</button>
       </div>
     </form>
   );

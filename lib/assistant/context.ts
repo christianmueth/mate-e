@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { formatLocal, describeNow } from "@/lib/assistant/time";
 import { memoryCutoff } from "@/lib/entitlements";
+import { listProjectGoals } from "@/lib/projectGoals";
 
 const MAX_TASKS = 40;
 const MAX_MEMORIES = 10;
@@ -8,28 +9,26 @@ const MAX_MEMORIES = 10;
 /**
  * The assistant's context pack (build guide, Feature 2): a short, current picture of the
  * project assembled on every call instead of raw chat history. Includes ids so the model
- * can act on tasks and events without listing them first. Kept to roughly 2,000 tokens.
+ * can act on goals (task rows) and events without listing them first. Kept to roughly 2,000 tokens.
  */
 export async function buildAssistantContext(userId: string, projectId: string, timeZone: string, now = new Date()) {
   const horizon = new Date(now.getTime() + 14 * 86_400_000);
   // The plan decides how far back memory reaches (Free: the last 7 days).
   const cutoff = await memoryCutoff(userId, now);
-  const [project, tasks, events, memories, followUps] = await Promise.all([
-    prisma.workspaceProject.findUnique({
-      where: { id: projectId },
-      select: { title: true, goal: true, targetDate: true, summary: true, goalRef: { select: { id: true, title: true, targetDate: true, status: true, deletedAt: true } } },
-    }),
+  const [project, tasks, goalData, events, memories, followUps] = await Promise.all([
+    prisma.workspaceProject.findUnique({ where: { id: projectId }, select: { title: true, goal: true, targetDate: true, summary: true } }),
     prisma.planTask.findMany({
-      where: { userId, projectId, deletedAt: null, status: { not: "DONE" } },
+      where: { userId, projectId, deletedAt: null, status: { not: "DONE" }, parentId: null },
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { position: "asc" }],
       take: MAX_TASKS + 1,
-      select: { id: true, title: true, status: true, priority: true, dueAt: true, estimateMinutes: true, parentId: true, dependsOnId: true, recurrenceRule: true },
+      select: { id: true, title: true, status: true, priority: true, dueAt: true, dependsOnId: true, recurrenceRule: true },
     }),
+    listProjectGoals(userId, projectId, now),
     prisma.calendarEvent.findMany({
       where: { userId, deletedAt: null, startsAt: { gte: now, lte: horizon } },
       orderBy: { startsAt: "asc" },
       take: 15,
-      select: { id: true, title: true, startsAt: true, endsAt: true, projectId: true },
+      select: { id: true, title: true, startsAt: true, endsAt: true, projectId: true, taskId: true },
     }),
     prisma.projectMemory.findMany({
       where: { userId, deletedAt: null, OR: [{ projectId }, { projectId: null }], ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
@@ -53,29 +52,34 @@ export async function buildAssistantContext(userId: string, projectId: string, t
   if (project?.goal) lines.push(`Goal: ${project.goal}`);
   if (project?.targetDate) lines.push(`Target date: ${local(project.targetDate).slice(0, 10)}`);
   if (project?.summary) lines.push(`Summary: ${project.summary}`);
-  const linkedGoal = project?.goalRef && !project.goalRef.deletedAt ? project.goalRef : null;
-  if (linkedGoal) {
-    lines.push(`Serves goal [${linkedGoal.id}]: ${linkedGoal.title}${linkedGoal.targetDate ? ` (target ${linkedGoal.targetDate.toISOString().slice(0, 10)})` : ""}${linkedGoal.status !== "ACTIVE" ? ` — ${linkedGoal.status.toLowerCase()}` : ""}. Use list_goals for progress.`);
-  }
 
-  lines.push("", tasks.length ? `Open tasks${tasks.length > MAX_TASKS ? ` (first ${MAX_TASKS}; use list_tasks for more)` : ""}:` : "Open tasks: none yet.");
+  const progressOf = new Map(goalData.goals.map((goal) => [goal.id, goal.progress]));
+  lines.push("", tasks.length ? `Goals${tasks.length > MAX_TASKS ? ` (first ${MAX_TASKS}; use list_tasks for more)` : ""}:` : "Goals: none yet.");
   for (const task of tasks.slice(0, MAX_TASKS)) {
+    const progress = progressOf.get(task.id);
     const bits = [
       task.status !== "TODO" ? task.status : null,
       task.priority === 1 ? "high priority" : task.priority === 3 ? "low priority" : null,
-      task.dueAt ? `due ${local(task.dueAt)}${task.dueAt < now ? " OVERDUE" : ""}` : null,
-      task.estimateMinutes ? `${task.estimateMinutes}m` : null,
+      task.dueAt ? `target ${local(task.dueAt)}${task.dueAt < now ? " PAST TARGET" : ""}` : null,
+      progress ? (progress.planned ? `sessions ${progress.done}/${progress.planned} done${progress.missed ? `, ${progress.missed} missed` : ""}` : "no sessions yet") : null,
+      progress?.next ? `next session ${local(new Date(progress.next.start))}` : null,
       task.recurrenceRule ? `repeats ${task.recurrenceRule}` : null,
-      task.parentId ? `subtask of ${task.parentId}` : null,
       task.dependsOnId ? `after ${task.dependsOnId}` : null,
     ].filter(Boolean);
     lines.push(`- [${task.id}] ${task.title}${bits.length ? ` (${bits.join(", ")})` : ""}`);
   }
 
+  if (goalData.checkIns.length) {
+    lines.push("", "Sessions not checked off yet (ask if they did them; use check_off_event):");
+    for (const item of goalData.checkIns.slice(0, 6)) {
+      lines.push(`- event [${item.eventId}] date ${item.date}: ${item.title} for "${item.goalTitle}"`);
+    }
+  }
+
   if (events.length) {
     lines.push("", "Calendar, next 14 days:");
     for (const event of events) {
-      lines.push(`- [${event.id}] ${event.title}: ${local(event.startsAt)}–${local(event.endsAt).slice(11)}${event.projectId !== projectId ? " (other project)" : ""}`);
+      lines.push(`- [${event.id}] ${event.title}: ${local(event.startsAt)}–${local(event.endsAt).slice(11)}${event.taskId ? ` (session for goal ${event.taskId})` : ""}${event.projectId !== projectId ? " (other project)" : ""}`);
     }
   }
 
@@ -83,7 +87,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
     lines.push("", "Waiting on:");
     for (const followUp of followUps) {
       const due = followUp.waitUntil <= now;
-      lines.push(`- [${followUp.id}] ${followUp.contactName} re "${followUp.task.title}" [task ${followUp.task.id}] (${due ? "follow-up DUE since" : "check back"} ${local(followUp.waitUntil).slice(0, 10)})`);
+      lines.push(`- [${followUp.id}] ${followUp.contactName} re "${followUp.task.title}" [goal ${followUp.task.id}] (${due ? "follow-up DUE since" : "check back"} ${local(followUp.waitUntil).slice(0, 10)})`);
     }
   }
 

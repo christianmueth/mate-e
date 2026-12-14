@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { can } from "@/lib/entitlements";
+import { ensureWeeklyReview } from "@/lib/weeklyReview";
 import { customInstructionLimit, ensureBriefingInstruction, instructionForClient, runForClient } from "@/lib/scheduledRuns";
 
 export const runtime = "nodejs";
@@ -16,7 +17,9 @@ export async function GET(request: Request) {
     const userId = await getRouteUserId();
     if (!userId) return unauthorizedResponse();
     const tzParam = new URL(request.url).searchParams.get("tz");
-    const briefing = await ensureBriefingInstruction(userId, tzParam ? safeTimeZone(tzParam) : null);
+    const zone = tzParam ? safeTimeZone(tzParam) : null;
+    const briefing = await ensureBriefingInstruction(userId, zone);
+    await ensureWeeklyReview(userId, zone ?? briefing.timeZone);
     const since = new Date(Date.now() - 7 * 86_400_000);
     const [instructions, runs, limit] = await Promise.all([
       prisma.scheduledInstruction.findMany({ where: { userId, deletedAt: null, kind: { not: "briefing" } }, orderBy: { createdAt: "asc" } }),

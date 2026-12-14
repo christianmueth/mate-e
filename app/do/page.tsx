@@ -9,7 +9,6 @@ import GoalsCard from "@/components/GoalsCard";
 import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import ProjectMemoryCard from "@/components/ProjectMemoryCard";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
-import TaskListCard from "@/components/TaskListCard";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { deriveProjectName } from "@/lib/currentProject";
@@ -88,7 +87,7 @@ export default async function WorkspacePage() {
     redirect(`/?next=${encodeURIComponent("/do")}`);
   }
 
-  const { persistedWorkspace, recentRuns, projectTitle, projectId, welcomeBack } = await loadWorkspaceState(clerkUserId);
+  const { persistedWorkspace, recentRuns, projectTitle, welcomeBack } = await loadWorkspaceState(clerkUserId);
 
   const workspaceContext = persistedWorkspace.context;
   const analytics = summarizeReasoningRuns(recentRuns);
@@ -114,12 +113,10 @@ export default async function WorkspacePage() {
 
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <AssistantPanel quickActions={doAssistantActions} />
-        <TaskListCard />
+        <GoalsCard />
       </div>
 
       <FollowUpsCard />
-
-      <GoalsCard currentProjectId={projectId} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ProjectMemoryCard />
