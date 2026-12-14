@@ -78,6 +78,15 @@ export default function AboutPage() {
           </div>
         </section>
 
+        <section aria-labelledby="who-we-serve" className="mx-auto w-full max-w-3xl text-center">
+          <h2 id="who-we-serve" className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Who we serve</h2>
+          <p className="mt-3 text-base leading-7 text-slate-700">
+            Mate-E is built for independent consultants and small professional-services firms who juggle many clients, documents,
+            and deadlines. It keeps track of who you&rsquo;re waiting on, turns client materials into briefings and slides, and blocks
+            time on your calendar so the work actually gets done.
+          </p>
+        </section>
+
         <section aria-labelledby="features">
           <h2 id="features" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you can do with Mate-E</h2>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -88,6 +97,28 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="grid gap-4 md:grid-cols-2">
+          <section aria-labelledby="pricing" className="rounded-[2rem] border border-teal-100 bg-white/90 p-6 shadow-sm sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Pricing</p>
+            <h2 id="pricing" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Starts at just $3 per month</h2>
+            <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
+              Our goal is to make powerful AI productivity tools affordable and accessible to everyone.
+            </p>
+            <Link href="/billing" className="mt-4 inline-block text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">
+              See plans
+            </Link>
+          </section>
+          <section aria-labelledby="founder" className="rounded-[2rem] border border-teal-100 bg-white/90 p-6 shadow-sm sm:p-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Meet the founder</p>
+            <h2 id="founder" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Christian Mueth</h2>
+            <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
+              Christian is the founder of Muon Mechatronics, a Virginia Tech engineering graduate, and a former JPMorgan Chase
+              software engineer. He created Mate-E to help people spend less time managing work and more time accomplishing
+              meaningful goals.
+            </p>
+          </section>
         </section>
 
         <section aria-labelledby="google-calendar" className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
