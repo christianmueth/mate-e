@@ -29,8 +29,8 @@ export default async function WorkspaceWhiteboardPage() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-          <h2 className="text-sm font-semibold text-slate-950">New capture</h2>
-          <p className="mt-1 text-sm text-slate-600">Paste notes, write, or upload a file. Mate-E turns it into a briefing you can come back to.</p>
+          <h2 className="text-sm font-semibold text-slate-950">New capture briefing</h2>
+          <p className="mt-1 text-sm text-slate-600">Paste notes, write, or upload a file. Mate-E turns it into a capture briefing you can come back to.</p>
           <div className="mt-4">
             <CreateForm defaultGenerationMode="notes" lockedGenerationMode="notes" currentProjectName={projectName} />
           </div>

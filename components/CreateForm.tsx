@@ -138,8 +138,8 @@ export default function CreateForm({
             fd.append("docUrl", blob.url);
             fd.append("docName", f.name || "document");
             toast.success("Source ready. Building your project...");
-          } catch (err: any) {
-            console.warn("[Client] Blob doc upload failed:", err?.message || err);
+          } catch (err: unknown) {
+            console.warn("[Client] Blob doc upload failed:", err instanceof Error ? err.message : err);
             if (f.size > API_BODY_LIMIT) {
               throw new Error("We couldn't prepare that document. Please retry; large files need the upload step to finish first.");
             }
@@ -224,7 +224,7 @@ export default function CreateForm({
       if (!res.ok) {
         const traceId = res.headers.get("x-quickstud-trace") || null;
         let msg = `Failed to generate (HTTP ${res.status})`;
-        let j: any = null;
+        let j: { error?: string; code?: string; traceId?: unknown } | null = null;
         try {
           j = await res.json();
           const bodyTrace = j?.traceId ? String(j.traceId) : null;
@@ -269,11 +269,11 @@ export default function CreateForm({
         if (data.success && data.notes) {
           // Store briefing content in sessionStorage and redirect to a viewer page
           sessionStorage.setItem("latestStudyNotes", JSON.stringify(data));
-          toast.success("Your project briefing is ready.");
-          // Saved captures get a permanent link, so they can be reopened from Past captures.
+          toast.success("Your capture briefing is ready.");
+          // Saved captures get a permanent link, so they can be reopened from the Capture briefings list.
           window.location.href = data.deckId ? captureHref(data.deckId, data.slug) : "/capture/latest";
         } else {
-          throw new Error("We couldn't prepare the project briefing.");
+          throw new Error("We couldn't prepare the capture briefing.");
         }
       } else {
         // For AI checkpoints, use the existing redirect logic
@@ -286,11 +286,11 @@ export default function CreateForm({
           window.location.reload();
         }
       }
-    } catch (err: any) {
-      if (err?.name === "AbortError") {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === "AbortError") {
         toast.error("This is taking longer than expected. Please retry, or use a smaller file or direct audio upload.");
       } else {
-        toast.error(err?.message || "We couldn't prepare your project material right now.");
+        toast.error((err instanceof Error && err.message) || "We couldn't prepare your project material right now.");
       }
     } finally {
       setPending(false);
@@ -558,10 +558,10 @@ export default function CreateForm({
         {pending 
           ? "Preparing..." 
           : isMinimalCapture
-            ? "Save capture"
+            ? "Save capture briefing"
             : generationMode === "flashcards" 
             ? "Build AI checkpoints" 
-            : "Build project briefing"}
+            : "Build capture briefing"}
       </button>
     </form>
   );

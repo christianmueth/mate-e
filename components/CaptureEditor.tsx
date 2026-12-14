@@ -68,7 +68,7 @@ export default function CaptureEditor({ initialHtml, onChange, onSave }: { initi
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Image.configure({ allowBase64: false }),
-      Placeholder.configure({ placeholder: "Write your briefing…" }),
+      Placeholder.configure({ placeholder: "Write your capture briefing…" }),
     ],
     content: initialHtml,
     editorProps: {

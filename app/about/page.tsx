@@ -20,8 +20,8 @@ const FEATURES = [
     body: "Keep each piece of work in its own project with its goals, notes and files. Mate-E remembers decisions and context per project, so you never have to re-explain.",
   },
   {
-    title: "Documents and briefings",
-    body: "Turn notes, PDFs, slides, links and videos into clear written briefings you can edit, export and come back to. Mate-E can also draft slide presentations.",
+    title: "Documents and capture briefings",
+    body: "Turn notes, PDFs, slides, links and videos into clear written capture briefings you can edit, export and come back to. Mate-E can also draft slide presentations.",
   },
   {
     title: "Flashcards",

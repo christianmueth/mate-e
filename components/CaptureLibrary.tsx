@@ -30,13 +30,13 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
       fetch(`/api/captures${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`, { cache: "no-store", signal: controller.signal })
         .then(async (response) => {
           const data = (await response.json().catch(() => null)) as { ok?: boolean; captures?: CaptureSummary[]; error?: string } | null;
-          if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't load your captures.");
+          if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't load your capture briefings.");
           setCaptures(data.captures ?? []);
           setError(null);
         })
         .catch((err) => {
           if (controller.signal.aborted) return;
-          setError(err instanceof Error ? err.message : "Couldn't load your captures.");
+          setError(err instanceof Error ? err.message : "Couldn't load your capture briefings.");
           setCaptures((current) => current ?? []);
         });
     }, query ? 250 : 0);
@@ -67,7 +67,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-slate-950">Past captures</h2>
+        <h2 className="text-sm font-semibold text-slate-950">Capture briefings</h2>
         {captures && captures.length ? <span className="text-xs text-slate-500">{captures.length}{captures.length >= 50 ? "+" : ""}</span> : null}
       </div>
       <input
@@ -75,7 +75,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search titles and contents"
-        aria-label="Search captures"
+        aria-label="Search capture briefings"
         className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
       />
 
@@ -88,7 +88,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
           <p className="text-sm text-rose-700">{error}</p>
         ) : !captures?.length ? (
           <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-            {isSearching ? "No captures match that search." : "Your captures will show up here. Paste notes or upload a file to make your first one."}
+            {isSearching ? "No capture briefings match that search." : "Your capture briefings will show up here. Paste notes or upload a file to make your first one."}
           </p>
         ) : (
           captures.map((capture) => {

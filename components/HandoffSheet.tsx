@@ -49,7 +49,7 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
   const [itemsText, setItemsText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
-  const label = type === "plan" ? "plan" : "capture";
+  const label = type === "plan" ? "plan" : "capture briefing";
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +108,7 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">From this conversation</p>
-            <h2 className="mt-1 text-lg font-semibold text-slate-950">{type === "plan" ? "Make a plan" : "Capture a briefing"}</h2>
+            <h2 className="mt-1 text-lg font-semibold text-slate-950">{type === "plan" ? "Make a plan" : "Make a capture briefing"}</h2>
           </div>
           <button type="button" onClick={onClose} disabled={opening} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 text-lg text-slate-700 hover:bg-slate-50">×</button>
         </div>
