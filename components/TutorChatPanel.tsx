@@ -83,6 +83,8 @@ export default function TutorChatPanel() {
   const isCaptureRoute = isCapturePath(pathname);
   const isBillingRoute = pathname?.startsWith("/billing") ?? false;
   const isPlanRoute = pathname?.startsWith("/plan") || pathname?.startsWith("/plan/presentations") || false;
+  // These pages have their own assistant, so the panel is hidden there and has nothing to load.
+  const panelHiddenOnRoute = isExecuteRoute || isCaptureRoute || isBillingRoute || isPlanRoute;
   const deckId = useMemo(() => extractDeckId(pathname), [pathname]);
   const isDeckStudyRoute = Boolean(deckId);
   const focusConcept = searchParams.get("concept");
@@ -140,7 +142,7 @@ export default function TutorChatPanel() {
   }, []);
 
   useEffect(() => {
-    if (!isWorkspaceRoute) return;
+    if (!isWorkspaceRoute || panelHiddenOnRoute) return;
 
     let cancelled = false;
     async function loadHistory() {
@@ -152,6 +154,8 @@ export default function TutorChatPanel() {
         const query = new URLSearchParams();
         if (deckId) query.set("deckId", deckId);
         const res = await fetch(`/api/tutor-chat${query.size ? `?${query.toString()}` : ""}`, { cache: "no-store" });
+        // Signed-out visitors (e.g. on the public plans page) have no history to load.
+        if (res.status === 401) return;
         const data = (await safeJson(res)) as TutorChatResponse | null;
         if (!res.ok || !data?.ok) {
           throw new Error(data?.error || "We couldn't load workspace continuity right now.");
@@ -174,7 +178,7 @@ export default function TutorChatPanel() {
     return () => {
       cancelled = true;
     };
-  }, [deckId, isWorkspaceRoute, routeKey]);
+  }, [deckId, isWorkspaceRoute, panelHiddenOnRoute, routeKey]);
 
   useEffect(() => {
     updateWorkspaceContext((currentWorkspaceContext) => ({
@@ -205,7 +209,7 @@ export default function TutorChatPanel() {
     }));
   }, [activeSessionContext, context, messages]);
 
-  if (!isWorkspaceRoute || !enabled || isExecuteRoute || isCaptureRoute || isBillingRoute || isPlanRoute) return null;
+  if (!isWorkspaceRoute || !enabled || panelHiddenOnRoute) return null;
 
   const summaryLabel = buildSummaryLabel({ pathname, deckId, deckTitle: context?.deckTitle ?? null });
   const recommendation = buildRecommendationCard({
