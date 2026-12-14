@@ -21,6 +21,8 @@ export type PlanFeatures = {
   followUps: number | null;
   /** Custom scheduled instructions besides the briefing and weekly review. */
   scheduledInstructions: number | null;
+  /** Background agent jobs a user can start per day; null = unlimited. */
+  agentJobsPerDay: number | null;
 };
 
 export type PlanDefinition = {
@@ -40,7 +42,7 @@ export const DEFAULT_PLANS: Record<PlanId, PlanDefinition> = {
     priceCents: 0,
     annualPriceCents: 0,
     aiRequestsPerDay: 5,
-    features: { projects: 2, memoryDays: 7, briefing: "weekly", calendarSync: false, followUps: 3, scheduledInstructions: 1 },
+    features: { projects: 2, memoryDays: 7, briefing: "weekly", calendarSync: false, followUps: 3, scheduledInstructions: 1, agentJobsPerDay: 1 },
   },
   premium: {
     id: "premium",
@@ -48,7 +50,7 @@ export const DEFAULT_PLANS: Record<PlanId, PlanDefinition> = {
     priceCents: null,
     annualPriceCents: null,
     aiRequestsPerDay: 100,
-    features: { projects: null, memoryDays: null, briefing: "daily", calendarSync: true, followUps: null, scheduledInstructions: 10 },
+    features: { projects: null, memoryDays: null, briefing: "daily", calendarSync: true, followUps: null, scheduledInstructions: 10, agentJobsPerDay: 10 },
   },
 };
 
@@ -72,6 +74,7 @@ export function sanitizePlan(id: PlanId, row: { name?: unknown; priceCents?: unk
     calendarSync: typeof raw.calendarSync === "boolean" ? raw.calendarSync : base.features.calendarSync,
     followUps: "followUps" in raw ? limitValue(raw.followUps, base.features.followUps) : base.features.followUps,
     scheduledInstructions: "scheduledInstructions" in raw ? limitValue(raw.scheduledInstructions, base.features.scheduledInstructions) : base.features.scheduledInstructions,
+    agentJobsPerDay: "agentJobsPerDay" in raw ? limitValue(raw.agentJobsPerDay, base.features.agentJobsPerDay) : base.features.agentJobsPerDay,
   };
   return {
     id,
@@ -125,7 +128,7 @@ export async function entitlementsFor(userId: string): Promise<Entitlements> {
 }
 
 export type BooleanFeature = "calendarSync" | "dailyBriefing";
-export type LimitFeature = "projects" | "memoryDays" | "followUps" | "scheduledInstructions";
+export type LimitFeature = "projects" | "memoryDays" | "followUps" | "scheduledInstructions" | "agentJobsPerDay";
 
 /** Whether the user's plan includes a feature. */
 export async function can(userId: string, feature: BooleanFeature) {

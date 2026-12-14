@@ -34,6 +34,8 @@ export const ANALYTICS_EVENTS = [
   // Documents and research
   "document_drafted",
   "web_research",
+  "agent_job_started",
+  "agent_job_finished",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

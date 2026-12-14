@@ -51,6 +51,7 @@ model User {
   followUps     FollowUp[]
   googleCalendarSync GoogleCalendarSync?
   scheduledRuns ScheduledRun[]
+  agentJobs     AgentJob[]
 }
 
 // One row per meaningful product action (build guide, Phase 0 instrumentation).
@@ -529,4 +530,44 @@ model Plan {
   features         Json
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+}
+
+/// Background agent job (build guide, "Background agents"): the assistant loop run without
+/// the user, with a longer tool budget, saving its progress after every step so a stopped
+/// run resumes. Output is a document (Deck) plus proposed goals, never outside actions.
+model AgentJob {
+  id          String    @id @default(cuid())
+  userId      String
+  projectId   String
+  /// Goal (PlanTask) the job works for, if any. Plain id, no FK.
+  goalId      String?
+  instruction String
+  /// QUEUED, RUNNING, READY, FAILED, CANCELLED
+  status      String    @default("QUEUED")
+  timeZone    String    @default("UTC")
+  /// The conversation so far (the resume point).
+  messages    Json      @default("[]")
+  /// Progress shown to the user: [{ tool, label, at }]
+  steps       Json      @default("[]")
+  toolCalls   Int       @default(0)
+  /// Times a run of this job started (first run plus resumes).
+  attempts    Int       @default(0)
+  /// A worker holds the job until then; an expired lock means the run stopped and can resume.
+  lockedUntil DateTime?
+  summary     String?
+  /// The document written (Deck id).
+  deckId      String?
+  /// Proposed goals: [{ title, notes, due, taskId? }] (taskId once the user adds it)
+  proposals   Json      @default("[]")
+  error       String?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  notifiedAt  DateTime?
+  seenAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, lockedUntil])
+  @@index([userId, createdAt])
 }

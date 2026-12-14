@@ -227,6 +227,11 @@ function PlanComparison({ free, premium, currentPremium, premiumPrice }: {
       free: free.features.scheduledInstructions === null ? "Unlimited" : `${free.features.scheduledInstructions}`,
       premium: premium.features.scheduledInstructions === null ? "Unlimited" : `Up to ${premium.features.scheduledInstructions}`,
     },
+    {
+      label: "Background jobs",
+      free: free.features.agentJobsPerDay === null ? "Unlimited" : `${free.features.agentJobsPerDay} a day`,
+      premium: premium.features.agentJobsPerDay === null ? "Unlimited" : `${premium.features.agentJobsPerDay} a day`,
+    },
   ];
   return (
     <section aria-labelledby="compare-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">

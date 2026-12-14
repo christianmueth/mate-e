@@ -6,6 +6,7 @@ import AssistantPanel from "@/components/AssistantPanel";
 import BriefingCard from "@/components/BriefingCard";
 import FollowUpsCard from "@/components/FollowUpsCard";
 import GoalsCard from "@/components/GoalsCard";
+import AgentJobsCard from "@/components/AgentJobsCard";
 import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import ProjectMemoryCard from "@/components/ProjectMemoryCard";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
@@ -117,6 +118,8 @@ export default async function WorkspacePage() {
       </div>
 
       <FollowUpsCard />
+
+      <AgentJobsCard />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ProjectMemoryCard />

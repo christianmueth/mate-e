@@ -99,6 +99,7 @@ Notes:
 - Stripe variables are only needed if you want to exercise billing locally.
 - Calendar email reminders require a verified Resend sender (`RESEND_FROM_EMAIL`) and `RESEND_API_KEY`.
 - In production, Vercel Cron calls `/api/cron/calendar-reminders` every five minutes and authenticates with `CRON_SECRET`.
+- Background jobs (the Do page's "Background jobs" card, or the assistant's `start_background_job`) start right away and save progress after every step; Vercel Cron calls `/api/cron/agents` every five minutes to continue any that stopped. They use the research settings above.
 
 ### 3. Set up the database
 
