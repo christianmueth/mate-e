@@ -11,6 +11,8 @@ const isPublicRoute = createRouteMatcher([
   "/privacy(.*)",
   "/privacy-policy(.*)",
   "/terms(.*)",
+  // Plans are public; the page shows account billing only when signed in.
+  "/billing",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/webhooks/stripe(.*)",
