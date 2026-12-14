@@ -20,6 +20,7 @@ export type ProjectGoal = {
   status: string;
   priority: number;
   completedAt: string | null;
+  position: number;
   progress: GoalProgress;
 };
 
@@ -33,10 +34,11 @@ export async function listProjectGoals(userId: string, projectId: string, now = 
       userId, projectId, deletedAt: null, parentId: null,
       OR: [{ status: { not: "DONE" } }, { completedAt: { gte: new Date(now.getTime() - 14 * DAY_MS) } }],
     },
-    orderBy: [{ status: "asc" }, { dueAt: { sort: "asc", nulls: "last" } }, { position: "asc" }, { createdAt: "asc" }],
+    // The user's own order (drag to reorder on the Do page).
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
     take: 60,
     select: {
-      id: true, title: true, description: true, dueAt: true, status: true, priority: true, completedAt: true,
+      id: true, title: true, description: true, dueAt: true, status: true, priority: true, completedAt: true, position: true,
       subtasks: { where: { deletedAt: null }, select: { id: true } },
     },
   });
@@ -62,6 +64,7 @@ export async function listProjectGoals(userId: string, projectId: string, now = 
     status: goal.status,
     priority: goal.priority,
     completedAt: goal.completedAt?.toISOString() ?? null,
+    position: goal.position,
     progress: goalProgress(byGoal.get(goal.id) ?? [], now),
   }));
 
@@ -102,7 +105,7 @@ export async function setEventOutcome(userId: string, eventId: string, date: str
   });
   if (!event) throw new OutcomeError("Event not found.", 404);
   const occurrence = occurrencesOf(event, now).find((item) => item.date === date);
-  if (!occurrence) throw new OutcomeError("That session hasn't started yet, or isn't on that date.");
+  if (!occurrence) throw new OutcomeError("That event hasn't started yet, or isn't on that date.");
   const outcomes = readOutcomes(event.outcomes);
   const previous = outcomes[date] ?? null;
   if (outcome) outcomes[date] = outcome;

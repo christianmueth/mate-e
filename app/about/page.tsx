@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const FEATURES = [
   {
     title: "Goals",
-    body: "Add goals in plain words, then put sessions for them on your calendar, or let Mate-E plan and book them in your free time. Check sessions off as you do them to see your progress. Mate-E also tracks what you're waiting on and reminds you when it's time to follow up."
+    body: "Add goals in plain words, then put events for them on your calendar, or let Mate-E plan and book them in your free time. Check events off as you do them to see your progress. Mate-E also tracks what you're waiting on and reminds you when it's time to follow up."
   },
   {
     title: "Projects",

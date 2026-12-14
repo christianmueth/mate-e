@@ -23,6 +23,7 @@ export type InstructionView = {
 };
 
 type BriefingItem = { taskId: string; title: string; projectTitle: string; reasons: string[]; dueAt: string | null; slotStart: string | null; slotEnd: string | null };
+type RescheduleItem = { eventId: string; date: string; title: string; goalId: string; goalTitle: string; missed: boolean; slotStart: string; slotEnd: string };
 type RunView = {
   id: string;
   kind: string;
@@ -34,6 +35,7 @@ type RunView = {
     items?: BriefingItem[];
     followUps?: Array<{ id: string; contactName: string; taskTitle: string }>;
     events?: Array<{ title: string; startsAt: string }>;
+    reschedules?: RescheduleItem[];
     timeZone?: string;
     actions?: Array<{ id: string; summary: string; status: string }>;
     // Weekly review
@@ -71,7 +73,7 @@ export function fetchBriefings(): Promise<BriefingsPayload | null> {
   return inflight;
 }
 
-type ActKind = "done" | "snooze" | "calendar";
+type ActKind = "done" | "snooze" | "calendar" | "reschedule";
 
 /**
  * Today's briefing and recent scheduled-instruction results (build guide, Feature 3),
@@ -92,13 +94,14 @@ export default function BriefingCard() {
     return data;
   }, []);
 
+  // For "reschedule" the id is the missed event's id; otherwise the goal's.
   const act = useCallback(async (runId: string, taskId: string, action: ActKind) => {
     setBusy(`${taskId}:${action}`);
     try {
       const response = await fetch(`/api/briefings/${runId}/act`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId, action }),
+        body: JSON.stringify(action === "reschedule" ? { eventId: taskId, action } : { taskId, action }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string; undo?: unknown } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "That didn't work.");
@@ -140,11 +143,11 @@ export default function BriefingCard() {
       if (!runId) return;
       fromEmail.current = true;
       void fetch(`/api/briefings/${runId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen: true }) });
-      const taskId = params.get("task");
+      const taskId = params.get("task") || params.get("event");
       const action = params.get("act");
       // Clear the link first so a reload can't repeat the action.
       window.history.replaceState(null, "", window.location.pathname);
-      if (taskId && (action === "done" || action === "snooze" || action === "calendar")) await act(runId, taskId, action);
+      if (taskId && (action === "done" || action === "snooze" || action === "calendar" || action === "reschedule")) await act(runId, taskId, action);
     })();
     const onChange = () => void load();
     window.addEventListener(SCHEDULES_CHANGED_EVENT, onChange);
@@ -223,6 +226,26 @@ export default function BriefingCard() {
                 );
               })}
             </ol>
+          ) : null}
+          {briefingRun.data?.reschedules?.length ? (
+            <ul className="mt-3 space-y-2">
+              {briefingRun.data.reschedules.map((item) => {
+                const day = new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(new Date(item.slotStart));
+                return (
+                  <li key={item.eventId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+                    <p className="min-w-0 text-sm text-amber-950">
+                      {item.missed ? "Missed" : "Not checked off"}: <span className="font-medium">{item.title}</span>
+                      {item.title !== item.goalTitle ? <span className="text-amber-900/80"> · {item.goalTitle}</span> : null}
+                    </p>
+                    {handled[item.eventId] ? (
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">Moved</span>
+                    ) : (
+                      <ActButton label={`Move to ${day}, ${time(item.slotStart)}`} busy={busy === `${item.eventId}:reschedule`} onClick={() => void act(briefingRun.id, item.eventId, "reschedule")} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
           {briefingRun.data?.followUps?.length ? (
             <p className="mt-3 text-xs text-slate-600">

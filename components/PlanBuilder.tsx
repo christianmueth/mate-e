@@ -11,7 +11,7 @@ import type { PlanProposal, PlanTask } from "@/lib/plans";
 /**
  * Plan page: pick a task in the current project (switch projects with the project switcher)
  * or name a new one, and
- * Mate-E drafts the steps toward a goal and books each as a session in your free time. Everything in the draft can
+ * Mate-E drafts the steps toward a goal and books each as an event in your free time. Everything in the draft can
  * be edited, reordered, removed or added to, or Mate-E can be asked to change it. Nothing is
  * saved until "Add to …", and the whole plan can be undone in one click.
  */
@@ -124,12 +124,12 @@ function blockProblem(task: DraftTask, deadline: string) {
   const sameDayNoTime = task.due?.length === 10 && task.due === deadline.slice(0, 10);
   if (due && end && due > end && !sameDayNoTime) return "This step is due after the deadline.";
   if (!task.includeBlock) return null;
-  if (!task.blockDate) return "Pick a date for the session.";
-  if (!task.blockStart || !task.blockEnd || toMinutes(task.blockEnd) <= toMinutes(task.blockStart)) return "The session has to end after it starts.";
+  if (!task.blockDate) return "Pick a date for the event.";
+  if (!task.blockStart || !task.blockEnd || toMinutes(task.blockEnd) <= toMinutes(task.blockStart)) return "The event has to end after it starts.";
   const blockEnd = `${task.blockDate}T${task.blockEnd}`;
-  if (end && blockEnd > end) return `This session ends after the deadline (${describeDue(deadline)}).`;
-  if (due && blockEnd > due) return `This session ends after the step is due (${describeDue(task.due!)}).`;
-  if (`${task.blockDate}T${task.blockStart}` < nowKey()) return "This session is in the past.";
+  if (end && blockEnd > end) return `This event ends after the deadline (${describeDue(deadline)}).`;
+  if (due && blockEnd > due) return `This event ends after the step is due (${describeDue(task.due!)}).`;
+  if (`${task.blockDate}T${task.blockStart}` < nowKey()) return "This event is in the past.";
   return null;
 }
 
@@ -362,7 +362,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       setTasksVersion((version) => version + 1);
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
-      toast.success("Sessions added to your calendar. Check them off as you go.");
+      toast.success("Events added to your calendar. Check them off as you go.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the plan.");
     } finally {
@@ -494,7 +494,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           </p>
         ) : null}
         <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
-        <p className="mt-1 text-sm text-slate-600">Pick a goal, or name a new one. Mate-E breaks it into steps and books each one as a session in the free gaps of your calendar. Check sessions off as you do them to track progress. You can change anything before it’s added.</p>
+        <p className="mt-1 text-sm text-slate-600">Pick a goal, or name a new one. Mate-E breaks it into steps and books each one as an event in the free gaps of your calendar. Check events off as you do them to track progress. You can change anything before it’s added.</p>
 
         <div className="mt-5 grid gap-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -626,7 +626,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-800">Review and edit the steps</p>
             <h3 className="mt-1 px-1 text-lg font-semibold text-slate-950">{taskName}</h3>
             {plan.summary ? <p className="mt-1 px-1 text-sm leading-6 text-slate-700">{plan.summary}</p> : null}
-            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove steps, or ask Mate-E for changes below. Each step with a time becomes a session for the goal on your calendar; steps without one aren’t added.</p>
+            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove steps, or ask Mate-E for changes below. Each step with a time becomes an event for the goal on your calendar; steps without one aren’t added.</p>
 
             <ol className="mt-4 space-y-3">
               {draft.map((task, index) => {
@@ -691,11 +691,11 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                             <p className="text-xs text-cyan-800">Finding a free time on your calendar…</p>
                           ) : task.includeBlock ? (
                             <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-cyan-50 px-2 py-1.5 text-xs text-cyan-950">
-                              <span className="font-medium">Session</span>
-                              <input type="date" value={task.blockDate} onChange={(event) => updateTask(task.key, { blockDate: event.target.value })} aria-label="Session date" className={smallInput} />
-                              <input type="time" value={task.blockStart} step={900} onChange={(event) => setBlockStart(task, event.target.value)} aria-label="Session start" className={smallInput} />
+                              <span className="font-medium">Event</span>
+                              <input type="date" value={task.blockDate} onChange={(event) => updateTask(task.key, { blockDate: event.target.value })} aria-label="Event date" className={smallInput} />
+                              <input type="time" value={task.blockStart} step={900} onChange={(event) => setBlockStart(task, event.target.value)} aria-label="Event start" className={smallInput} />
                               <span>to</span>
-                              <input type="time" value={task.blockEnd} step={900} onChange={(event) => updateTask(task.key, { blockEnd: event.target.value })} aria-label="Session end" className={smallInput} />
+                              <input type="time" value={task.blockEnd} step={900} onChange={(event) => updateTask(task.key, { blockEnd: event.target.value })} aria-label="Event end" className={smallInput} />
                               {!problem && task.blockStart && task.blockEnd ? <span className="text-cyan-800">({formatMinutes(toMinutes(task.blockEnd) - toMinutes(task.blockStart))})</span> : null}
                               <button type="button" onClick={() => updateTask(task.key, { includeBlock: false })} className="ml-auto rounded-full px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-100">Don’t book</button>
                             </div>
@@ -707,7 +707,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                                 </span>
                               ) : null}
                               <button type="button" onClick={() => addBlock(task)} className="font-medium text-cyan-800 hover:text-cyan-950">
-                                {task.noSlot ? "Try again" : "+ Book a session"}
+                                {task.noSlot ? "Try again" : "+ Book an event"}
                               </button>
                               {task.noSlot ? (
                                 <button type="button" onClick={() => pickTime(task)} className="font-medium text-slate-600 hover:text-slate-900">Pick a time</button>
@@ -763,7 +763,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   {applying
                     ? "Adding…"
-                    : `Add ${keptBlocks} session${keptBlocks === 1 ? "" : "s"} to the calendar`}
+                    : `Add ${keptBlocks} event${keptBlocks === 1 ? "" : "s"} to the calendar`}
                 </button>
                 <button
                   type="button"
@@ -772,7 +772,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   Discard
                 </button>
-                {problems.length ? <p className="text-xs text-rose-700">Fix the session marked above first.</p> : null}
+                {problems.length ? <p className="text-xs text-rose-700">Fix the event marked above first.</p> : null}
               </div>
             </div>
           </div>

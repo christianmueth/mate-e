@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // PATCH /api/calendar/events/:id/outcome — { date: "YYYY-MM-DD", outcome: "done" | "missed" | null }
-// checks off one session (one occurrence of the event, by its local date).
+// checks off one event (one occurrence of the event, by its local date).
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const userId = await getRouteUserId();

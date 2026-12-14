@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { parseCalendarEvent } from "@/lib/calendarEventInput";
 import { syncGoogleSoon } from "@/lib/googleCalendarSync";
+import { conflictResponse } from "@/lib/eventConflicts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,12 +18,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!input.ok) return NextResponse.json({ ok: false, error: input.error }, { status: 400 });
     // Events from any of the user's projects can be edited from the shared calendar; a
     // linked task must belong to the event's own project.
-    const existing = await prisma.calendarEvent.findFirst({ where: { id, userId: user, deletedAt: null }, select: { projectId: true } });
+    const existing = await prisma.calendarEvent.findFirst({ where: { id, userId: user, deletedAt: null }, select: { projectId: true, startsAt: true, endsAt: true } });
     if (!existing) return NextResponse.json({ ok: false, error: "Calendar event not found." }, { status: 404 });
 
     if (input.data.taskId) {
       const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user, projectId: existing.projectId, deletedAt: null }, select: { id: true } });
       if (!task) return NextResponse.json({ ok: false, error: "Choose a goal from this event's project." }, { status: 400 });
+    }
+
+    // Only a change of time is checked for overlaps, so renaming an event never nags.
+    const moved = existing.startsAt.getTime() !== input.data.startsAt.getTime() || existing.endsAt.getTime() !== input.data.endsAt.getTime();
+    if (moved && body.allowConflict !== true) {
+      const conflict = await conflictResponse(user, input.data.timezone, input.data.startsAt, input.data.endsAt, id);
+      if (conflict) return conflict;
     }
 
     const result = await prisma.calendarEvent.updateMany({

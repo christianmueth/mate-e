@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
 import { findFreeSlots } from "@/lib/assistant/tools";
 import { formatLocal, localDay, zonedTimeToUtc } from "@/lib/assistant/time";
+import { occurrencesOf } from "@/lib/goalProgress";
 
 /**
  * The daily briefing (build guide, Feature 3): pick the day's top three tasks with plain
@@ -63,7 +64,20 @@ export type BriefingData = {
   followUps: Array<{ id: string; contactName: string; taskId: string; taskTitle: string; waitUntil: string }>;
   events: Array<{ title: string; startsAt: string; endsAt: string }>;
   deadlines: Array<{ taskId: string; title: string; dueAt: string }>;
+  /** Missed or unchecked events of open goals with nothing booked next, and a new time for each. */
+  reschedules?: RescheduleItem[];
   timeZone: string;
+};
+
+export type RescheduleItem = {
+  eventId: string;
+  date: string;
+  title: string;
+  goalId: string;
+  goalTitle: string;
+  missed: boolean;
+  slotStart: string;
+  slotEnd: string;
 };
 
 export type BriefingResult =
@@ -83,7 +97,7 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
   const startOfToday = zonedTimeToUtc(today.year, today.month, today.day, 0, 0, timeZone);
   const [tasks, followUps, events] = await Promise.all([
     prisma.planTask.findMany({
-      where: { userId, deletedAt: null, status: { not: "DONE" }, project: { deletedAt: null, status: { in: ["ACTIVE"] } } },
+      where: { userId, deletedAt: null, parentId: null, status: { not: "DONE" }, project: { deletedAt: null, status: { in: ["ACTIVE"] } } },
       select: {
         id: true, title: true, status: true, priority: true, dueAt: true, estimateMinutes: true, position: true,
         projectId: true, project: { select: { title: true } },
@@ -148,17 +162,20 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
     .slice(0, 3)
     .map((task) => ({ taskId: task.id, title: task.title, dueAt: task.dueAt!.toISOString() }));
 
+  const reschedules = await findReschedules(userId, timeZone, ready, now, taken);
+
   const data: BriefingData = {
     items,
     followUps: followUps.map((item) => ({ id: item.id, contactName: item.contactName, taskId: item.taskId, taskTitle: item.task.title, waitUntil: item.waitUntil.toISOString() })),
     events: events.map((event) => ({ title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() })),
     deadlines,
+    reschedules,
     timeZone,
   };
 
   const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", month: "long", day: "numeric" }).format(now);
   const title = `Your plan for ${dayLabel}`;
-  if (!items.length && !data.followUps.length && !data.events.length) {
+  if (!items.length && !data.followUps.length && !data.events.length && !reschedules.length) {
     return { status: "SKIPPED", title, body: "Nothing is due today.", data };
   }
 
@@ -169,7 +186,7 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
 const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's morning briefing from the facts given.
 - At most 120 words, plain text, no headings, no markdown, no bullet symbols.
 - Open with one short line about the day. Then the top priorities in order, each with its suggested time if one is given and why it matters (overdue, due today...).
-- Mention follow-ups to chase and meetings only if given. Mention upcoming deadlines in one short sentence if given.
+- Mention follow-ups to chase and meetings only if given. If missed events are given, mention them in one short, kind sentence with the new time offered. Mention upcoming deadlines in one short sentence if given.
 - Use only the facts given. Never invent tasks, times or people. Use 12-hour times like "9:30 AM".
 Return JSON: {"briefing": "..."}`;
 
@@ -190,6 +207,7 @@ async function writeBriefing(userId: string, data: BriefingData, now: Date) {
       : "Top priorities: none due",
     data.followUps.length ? `Follow-ups to chase: ${data.followUps.map((item) => `${item.contactName} about "${item.taskTitle}"`).join("; ")}` : "",
     data.events.length ? `Meetings today: ${data.events.map((event) => `${event.title} at ${localTime(event.startsAt, tz)}`).join("; ")}` : "",
+    data.reschedules?.length ? `Missed, with a new time offered: ${data.reschedules.map((item) => `${item.title} for "${item.goalTitle}" → ${localDate(item.slotStart, tz)} ${localTime(item.slotStart, tz)}`).join("; ")}` : "",
     data.deadlines.length ? `Coming up this week: ${data.deadlines.map((item) => `${item.title} (${localDate(item.dueAt, tz)})`).join("; ")}` : "",
   ].filter(Boolean).join("\n");
 
@@ -216,6 +234,67 @@ function fallbackBriefing(data: BriefingData) {
     lines.push(`${index + 1}. ${item.title}${item.slotStart ? ` at ${localTime(item.slotStart, tz)}` : ""} (${item.reasons.join(", ")}).`);
   });
   if (data.followUps.length) lines.push(`Follow up with ${data.followUps.map((item) => item.contactName).join(", ")}.`);
+  if (data.reschedules?.length) lines.push(`Missed: ${data.reschedules.map((item) => `${item.title} (move it to ${localDate(item.slotStart, tz)} ${localTime(item.slotStart, tz)}?)`).join(", ")}.`);
   if (data.events.length) lines.push(`Meetings: ${data.events.map((event) => `${event.title} at ${localTime(event.startsAt, tz)}`).join(", ")}.`);
   return lines.join(" ");
+}
+
+const RESCHEDULE_LOOKBACK_DAYS = 3;
+const MAX_RESCHEDULES = 2;
+
+/**
+ * Rescheduling (build guide, Feature 4): an event for an open goal that ended in the last
+ * few days without being done, when the goal has nothing booked next, gets the next free
+ * time of the same length (before the goal's target date). The user moves it in one click.
+ */
+export async function findReschedules(
+  userId: string,
+  timeZone: string,
+  goals: Array<{ id: string; title: string; dueAt: Date | null }>,
+  now: Date,
+  taken: Array<{ start: Date; end: Date }> = []
+): Promise<RescheduleItem[]> {
+  if (!goals.length) return [];
+  const byId = new Map(goals.map((goal) => [goal.id, goal]));
+  const since = new Date(now.getTime() - RESCHEDULE_LOOKBACK_DAYS * 86_400_000);
+  const events = await prisma.calendarEvent.findMany({
+    where: { userId, deletedAt: null, allDay: false, taskId: { in: [...byId.keys()] }, OR: [{ endsAt: { gt: since } }, { recurrence: { not: "NONE" } }] },
+    select: { id: true, title: true, taskId: true, startsAt: true, endsAt: true, timezone: true, recurrence: true, recurrenceUntil: true, outcomes: true },
+    take: 500,
+  });
+  // Goals with something still ahead (a one-off later, or a repeating event that goes on) need no help.
+  const ahead = new Set(events
+    .filter((event) => event.endsAt > now || (event.recurrence !== "NONE" && (!event.recurrenceUntil || event.recurrenceUntil > now)))
+    .map((event) => event.taskId!));
+  const candidates = events
+    .filter((event) => event.recurrence === "NONE" && !ahead.has(event.taskId!) && event.endsAt <= now && event.endsAt > since)
+    .map((event) => ({ event, occurrence: occurrencesOf(event, now)[0] }))
+    .filter((entry) => entry.occurrence && entry.occurrence.outcome !== "done")
+    .sort((a, b) => b.event.endsAt.getTime() - a.event.endsAt.getTime());
+
+  const ctx = { userId, projectId: "", projectTitle: "", timeZone, email: null };
+  const result: RescheduleItem[] = [];
+  const seenGoals = new Set<string>();
+  for (const { event, occurrence } of candidates) {
+    if (result.length >= MAX_RESCHEDULES) break;
+    if (seenGoals.has(event.taskId!)) continue;
+    seenGoals.add(event.taskId!);
+    const goal = byId.get(event.taskId!)!;
+    const limit = goal.dueAt && goal.dueAt > now ? goal.dueAt : new Date(now.getTime() + 7 * 86_400_000);
+    const minutes = Math.max(15, Math.round((event.endsAt.getTime() - event.startsAt.getTime()) / 60_000));
+    const [slot] = await findFreeSlots(ctx, { from: now, to: limit, durationMinutes: minutes, count: 1, extraBusy: taken }).catch(() => []);
+    if (!slot) continue;
+    taken.push(slot);
+    result.push({
+      eventId: event.id,
+      date: occurrence.date,
+      title: event.title,
+      goalId: goal.id,
+      goalTitle: goal.title,
+      missed: occurrence.outcome === "missed",
+      slotStart: slot.start.toISOString(),
+      slotEnd: slot.end.toISOString(),
+    });
+  }
+  return result;
 }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
+import ConflictNotice, { type ConflictReport } from "@/components/calendar/ConflictNotice";
 
 export { TASKS_CHANGED_EVENT };
 
@@ -17,6 +18,7 @@ type Progress = {
   share: number | null;
   next: { eventId: string; title: string; start: string; end: string } | null;
   doneThisWeek: number;
+  streak: number;
 };
 
 type Goal = {
@@ -27,6 +29,7 @@ type Goal = {
   status: string;
   priority: number;
   completedAt: string | null;
+  position: number;
   progress: Progress;
 };
 
@@ -44,13 +47,13 @@ const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()
 const dueFromDay = (day: string) => (day ? new Date(`${day}T23:59`).toISOString() : null);
 
 export function describeProgress(progress: Progress) {
-  if (!progress.planned) return "No sessions planned yet";
-  return `${progress.done} of ${progress.planned} session${progress.planned === 1 ? "" : "s"} done`;
+  if (!progress.planned) return "No events planned yet";
+  return `${progress.done} of ${progress.planned} event${progress.planned === 1 ? "" : "s"} done`;
 }
 
 /**
- * The project's goals. Each goal is worked on through calendar events (sessions);
- * progress is sessions checked off as done over sessions planned.
+ * The project's goals. Each goal is worked on through calendar events;
+ * progress is events checked off as done over events planned.
  */
 export default function GoalsCard() {
   const [payload, setPayload] = useState<Payload | null>(null);
@@ -58,9 +61,10 @@ export default function GoalsCard() {
   const [waiting, setWaiting] = useState<Record<string, Waiting>>({});
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ id: string; panel: "session" | "edit" | "wait" } | null>(null);
+  const [open, setOpen] = useState<{ id: string; panel: "event" | "edit" | "wait" } | null>(null);
   const [askAfter, setAskAfter] = useState<{ id: string; title: string; tracking: boolean } | null>(null);
   const [showAchieved, setShowAchieved] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -120,7 +124,7 @@ export default function GoalsCard() {
   }
 
   async function remove(goal: Goal) {
-    if (!window.confirm(`Delete the goal "${goal.title}"? Its sessions stay on your calendar.`)) return;
+    if (!window.confirm(`Delete the goal "${goal.title}"? Its events stay on your calendar.`)) return;
     setBusyId(goal.id);
     try {
       const response = await fetch(`/api/tasks/${goal.id}`, { method: "DELETE" });
@@ -148,6 +152,30 @@ export default function GoalsCard() {
       changed();
     } catch {
       toast.error("Couldn't save that.");
+      void load();
+    }
+  }
+
+  /** Put a goal at a new place in the open list and save the order (positions 0, 1, 2...). */
+  async function reorder(goalId: string, toIndex: number) {
+    if (!payload) return;
+    const open = payload.goals.filter((goal) => goal.status !== "DONE");
+    const from = open.findIndex((goal) => goal.id === goalId);
+    if (from < 0 || toIndex < 0 || toIndex >= open.length || from === toIndex) return;
+    const next = [...open];
+    const [moved] = next.splice(from, 1);
+    next.splice(toIndex, 0, moved);
+    const changedGoals = next.map((goal, index) => ({ goal, index })).filter(({ goal, index }) => goal.position !== index);
+    setPayload({ ...payload, goals: [...next.map((goal, index) => ({ ...goal, position: index })), ...payload.goals.filter((goal) => goal.status === "DONE")] });
+    try {
+      const results = await Promise.all(changedGoals.map(({ goal, index }) => fetch(`/api/tasks/${goal.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ position: index }),
+      })));
+      if (results.some((response) => !response.ok)) throw new Error();
+    } catch {
+      toast.error("Couldn't save the new order.");
       void load();
     }
   }
@@ -207,26 +235,50 @@ export default function GoalsCard() {
         <p className="mt-3 text-sm text-slate-500">{failed ? "Couldn't load your goals." : "Loading goals…"}</p>
       ) : openGoals.length === 0 && !adding ? (
         <p className="mt-3 text-sm leading-6 text-slate-600">
-          No goals yet. Add what you want to achieve in this project, then put sessions for it on your calendar. Progress counts the sessions you check off.
+          No goals yet. Add what you want to achieve in this project, then put events for it on your calendar. Progress counts the events you check off.
         </p>
       ) : (
         <ul className="mt-3 divide-y divide-slate-100">
-          {openGoals.map((goal) => {
+          {openGoals.map((goal, index) => {
             const panel = open?.id === goal.id ? open.panel : null;
-            const toggle = (next: "session" | "edit" | "wait") => setOpen(panel === next ? null : { id: goal.id, panel: next });
+            const toggle = (next: "event" | "edit" | "wait") => setOpen(panel === next ? null : { id: goal.id, panel: next });
             return (
-              <li key={goal.id} className="py-3">
+              <li
+                key={goal.id}
+                className={`py-3 ${dragId === goal.id ? "opacity-50" : ""}`}
+                onDragOver={(event) => { if (dragId) event.preventDefault(); }}
+                onDrop={(event) => { event.preventDefault(); if (dragId) void reorder(dragId, index); setDragId(null); }}
+              >
                 <GoalRow
+                  dragHandle={openGoals.length > 1 ? (
+                    <button
+                      type="button"
+                      draggable
+                      onDragStart={(event) => { setDragId(goal.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", goal.id); }}
+                      onDragEnd={() => setDragId(null)}
+                      onKeyDown={(event) => {
+                        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                          event.preventDefault();
+                          void reorder(goal.id, index + (event.key === "ArrowUp" ? -1 : 1));
+                        }
+                      }}
+                      aria-label={`Reorder ${goal.title}. Drag, or use the up and down arrow keys.`}
+                      title="Drag to reorder"
+                      className="mt-0.5 shrink-0 cursor-grab select-none rounded px-0.5 text-slate-300 hover:text-slate-600 active:cursor-grabbing"
+                    >
+                      ⠿
+                    </button>
+                  ) : null}
                   goal={goal}
                   now={now}
                   busy={busyId === goal.id}
                   waiting={waiting[goal.id]}
                   onAchieve={() => void achieve(goal)}
-                  onSession={() => toggle("session")}
+                  onEvent={() => toggle("event")}
                   onEdit={() => toggle("edit")}
                   onWait={() => toggle("wait")}
                 />
-                {panel === "session" ? <SessionForm goal={goal} onCancel={() => setOpen(null)} onSaved={() => { setOpen(null); changed(); }} /> : null}
+                {panel === "event" ? <EventForm goal={goal} onCancel={() => setOpen(null)} onSaved={() => { setOpen(null); changed(); }} /> : null}
                 {panel === "edit" ? (
                   <GoalForm
                     goal={goal}
@@ -267,13 +319,14 @@ export default function GoalsCard() {
   );
 }
 
-function GoalRow({ goal, now, busy, waiting, onAchieve, onSession, onEdit, onWait }: {
+function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait, dragHandle }: {
   goal: Goal;
+  dragHandle?: React.ReactNode;
   now: number;
   busy: boolean;
   waiting?: Waiting;
   onAchieve: () => void;
-  onSession: () => void;
+  onEvent: () => void;
   onEdit: () => void;
   onWait: () => void;
 }) {
@@ -282,7 +335,8 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onSession, onEdit, onWai
   const overdue = due ? due.getTime() < now : false;
   const percent = progress.share === null ? null : Math.round(progress.share * 100);
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-start gap-2">
+      {dragHandle}
       <button
         type="button"
         onClick={onAchieve}
@@ -299,6 +353,7 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onSession, onEdit, onWai
         <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
           <span>{describeProgress(progress)}</span>
           {progress.unchecked ? <span className="text-amber-800">{progress.unchecked} to check off</span> : null}
+          {progress.streak >= 2 ? <span className="font-medium text-emerald-700">{progress.streak} in a row</span> : null}
           {due ? <span className={overdue ? "font-medium text-rose-700" : ""}>{overdue ? "Past target · " : "Target "}{shortDate(due.toISOString())}</span> : null}
           {waiting ? (
             <span className={waiting.due ? "font-medium text-amber-800" : ""}>
@@ -312,18 +367,18 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onSession, onEdit, onWai
           </div>
         ) : null}
         <p className="mt-1.5 text-xs text-slate-600">
-          {progress.next ? <>Next session: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming session."}
+          {progress.next ? <>Next event: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming event."}
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <button type="button" onClick={onSession} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
-            + Session
+          <button type="button" onClick={onEvent} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
+            + Event
           </button>
           <Link
             href={`/plan?task=${encodeURIComponent(goal.id)}`}
-            title="Have Mate-E plan a series of sessions for this goal"
+            title="Have Mate-E plan a series of events for this goal"
             className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
           >
-            Plan sessions
+            Plan events
           </Link>
           {!waiting ? (
             <button type="button" onClick={onWait} title="Track that you're waiting on someone for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900">
@@ -395,20 +450,27 @@ function GoalForm({ goal, onSaved, onCancel, onDelete }: { goal?: Goal; onSaved:
   );
 }
 
-/** Put a session for the goal on the calendar: a calendar event linked to the goal. */
-function SessionForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => void; onCancel: () => void }) {
+/** Put an event for the goal on the calendar: a calendar event linked to the goal. */
+function EventForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => void; onCancel: () => void }) {
   const tomorrow = new Date(Date.now() + 86_400_000);
   const [day, setDay] = useState(localDay(tomorrow));
   const [time, setTime] = useState("09:00");
   const [minutes, setMinutes] = useState(60);
   const [repeat, setRepeat] = useState<"NONE" | "DAILY" | "WEEKLY">("NONE");
   const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState<ConflictReport | null>(null);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     const start = new Date(`${day}T${time}`);
     if (Number.isNaN(start.getTime())) return;
+    await create(start, false);
+  }
+
+  /** Add the event. An overlap comes back as a conflict with two free alternatives. */
+  async function create(start: Date, allowConflict: boolean) {
     setSaving(true);
+    setConflict(null);
     try {
       const end = new Date(start.getTime() + minutes * 60_000);
       const response = await fetch("/api/calendar/events", {
@@ -420,17 +482,22 @@ function SessionForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => v
           endsAt: end.toISOString(),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           recurrence: repeat,
-          // A repeating session runs until the goal's target date.
+          // A repeating event runs until the goal's target date.
           recurrenceUntil: repeat !== "NONE" && goal.dueAt ? goal.dueAt : null,
           taskId: goal.id,
+          allowConflict,
         }),
       });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add the session.");
-      toast.success(`Session on ${shortDate(start.toISOString())} at ${shortTime(start.toISOString())} added to your calendar.`);
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; conflict?: ConflictReport } | null;
+      if (response.status === 409 && data?.conflict) {
+        setConflict(data.conflict);
+        return;
+      }
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add the event.");
+      toast.success(`Event on ${shortDate(start.toISOString())} at ${shortTime(start.toISOString())} added to your calendar.`);
       onSaved();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't add the session.");
+      toast.error(error instanceof Error ? error.message : "Couldn't add the event.");
     } finally {
       setSaving(false);
     }
@@ -438,7 +505,7 @@ function SessionForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => v
 
   return (
     <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3">
-      <p className="text-xs font-medium text-emerald-950">Add a session for &ldquo;{goal.title}&rdquo; to your calendar</p>
+      <p className="text-xs font-medium text-emerald-950">Add an event for &ldquo;{goal.title}&rdquo; to your calendar</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
           Day
@@ -466,9 +533,22 @@ function SessionForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => v
       {repeat !== "NONE" ? (
         <p className="text-xs text-slate-600">{goal.dueAt ? `Repeats until the target date, ${shortDate(goal.dueAt)}.` : "Repeats until you stop it. Set a target date on the goal to end it there."}</p>
       ) : null}
+      {conflict ? (
+        <ConflictNotice
+          report={conflict}
+          busy={saving}
+          onPick={(slot) => {
+            const start = new Date(slot.start);
+            setDay(localDay(start));
+            setTime(`${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`);
+            void create(start, false);
+          }}
+          onSaveAnyway={() => void create(new Date(`${day}T${time}`), true)}
+        />
+      ) : null}
       <div className="flex items-center gap-2">
         <button type="submit" disabled={saving} className="rounded-xl bg-emerald-800 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
-          {saving ? "Adding…" : "Add session"}
+          {saving ? "Adding…" : "Add event"}
         </button>
         <button type="button" onClick={onCancel} className="text-sm font-medium text-slate-600 hover:underline">Cancel</button>
       </div>

@@ -4,6 +4,7 @@ import { prisma, safeUpsertUser } from "@/lib/db";
 import { parseCalendarEvent } from "@/lib/calendarEventInput";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { syncGoogleSoon } from "@/lib/googleCalendarSync";
+import { conflictResponse } from "@/lib/eventConflicts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,6 +74,11 @@ export async function POST(request: Request) {
     if (input.data.taskId) {
       const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user.id, projectId: project.id, deletedAt: null }, select: { id: true } });
       if (!task) return NextResponse.json({ ok: false, error: "Choose a goal from this project." }, { status: 400 });
+    }
+
+    if (body.allowConflict !== true) {
+      const conflict = await conflictResponse(user.id, input.data.timezone, input.data.startsAt, input.data.endsAt);
+      if (conflict) return conflict;
     }
 
     const event = await prisma.calendarEvent.create({

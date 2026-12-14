@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import CalendarPlanningAssistant, { type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import TimeGrid from "@/components/calendar/TimeGrid";
 import GoogleCalendarPanel from "@/components/calendar/GoogleCalendarPanel";
+import ConflictNotice, { type ConflictReport } from "@/components/calendar/ConflictNotice";
 import { describeGoalProgress, goalProgress, type GoalEvent } from "@/lib/goalProgress";
 import {
   addDays,
@@ -69,8 +70,9 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
   const [taskFilter, setTaskFilter] = useState<string | null>(null);
   const [view, setView] = useState<CalendarView>("week");
   const [anchorDate, setAnchorDate] = useState(() => startOfDay(new Date()));
-  const [dialog, setDialog] = useState<null | { eventId: string | null; session?: { date: string; start: Date } | null }>(null);
+  const [dialog, setDialog] = useState<null | { eventId: string | null; when?: { date: string; start: Date } | null }>(null);
   const [form, setForm] = useState<EventForm>(emptyForm());
+  const [conflict, setConflict] = useState<ConflictReport | null>(null);
   const [draggedEvent, setDraggedEvent] = useState<CalendarEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -125,6 +127,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
 
   function openNewEvent(date: string, start = "09:00", preset: Partial<EventForm> = {}) {
     setForm({ ...emptyForm(date, start, plusOneHour(start)), ...preset });
+    setConflict(null);
     setDialog({ eventId: null });
   }
 
@@ -143,9 +146,10 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
       taskId: event.taskId || "",
       newTaskTitle: "",
     });
-    // The session this dialog is about, for checking it off (a one-off event has one).
-    const session = occurrence ? { date: occurrence.dateKey, start: occurrence.start } : event.recurrence === "NONE" ? { date: toDateInput(start), start } : null;
-    setDialog({ eventId: event.id, session });
+    // The occurrence this dialog is about, for checking it off (a one-off event has one).
+    const when = occurrence ? { date: occurrence.dateKey, start: occurrence.start } : event.recurrence === "NONE" ? { date: toDateInput(start), start } : null;
+    setConflict(null);
+    setDialog({ eventId: event.id, when });
   }
 
   async function setOutcome(event: CalendarEvent, date: string, outcome: "done" | "missed" | null) {
@@ -162,7 +166,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
       });
       const data = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save that.");
-      if (outcome) toast.success(outcome === "done" ? "Session done. It counts toward the goal." : "Marked as missed.");
+      if (outcome) toast.success(outcome === "done" ? "Event done. It counts toward the goal." : "Marked as missed.");
     } catch (error) {
       setEvents((current) => current.map((item) => (item.id === event.id ? { ...item, outcomes: previous } : item)));
       toast.error(error instanceof Error ? error.message : "Couldn't save that.");
@@ -171,7 +175,13 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
 
   async function submitEvent(submit: FormEvent<HTMLFormElement>) {
     submit.preventDefault();
+    await saveEvent(form);
+  }
+
+  /** Save the dialog's event. An overlap comes back as a conflict with two free alternatives. */
+  async function saveEvent(form: EventForm, allowConflict = false) {
     setSaving(true);
+    setConflict(null);
     try {
       let taskId = form.taskId || null;
       if (form.newTaskTitle.trim() && !editingOtherProject) {
@@ -183,6 +193,8 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
         const taskData = await taskResponse.json() as { ok?: boolean; task?: CalendarTask; error?: string };
         if (!taskResponse.ok || !taskData.ok || !taskData.task) throw new Error(taskData.error || "Unable to add the goal.");
         taskId = taskData.task.id;
+        // Retrying after a conflict must not add the goal twice.
+        setForm((current) => ({ ...current, taskId: taskData.task!.id, newTaskTitle: "" }));
       }
       // An event that ends after midnight ends on the next day.
       const endDate = form.end <= form.start ? toDateInput(addDays(fromDateKey(form.date), 1)) : form.date;
@@ -196,13 +208,18 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
         recurrenceUntil: form.recurrenceUntil ? toLocalIso(form.recurrenceUntil, "23:59") : null,
         reminderMinutes: form.reminderMinutes || null,
         taskId,
+        allowConflict,
       };
       const response = await fetch(dialog?.eventId ? `/api/calendar/events/${dialog.eventId}` : "/api/calendar/events", {
         method: dialog?.eventId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await response.json() as { ok?: boolean; error?: string };
+      const data = await response.json() as { ok?: boolean; error?: string; conflict?: ConflictReport };
+      if (response.status === 409 && data.conflict) {
+        setConflict(data.conflict);
+        return;
+      }
       if (!response.ok || !data.ok) throw new Error(data.error || "Unable to save the event.");
       await loadCalendar();
       toast.success(dialog?.eventId ? "Event updated." : "Event added.");
@@ -450,11 +467,11 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
                 {editingEvent.externalUrl ? <a href={editingEvent.externalUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-cyan-800 underline-offset-2 hover:underline">Open in Google Calendar</a> : null}
               </p>
             ) : null}
-            {editingEvent?.taskId && dialog.session && dialog.session.start <= new Date() ? (
-              <SessionCheck
+            {editingEvent?.taskId && dialog.when && dialog.when.start <= new Date() ? (
+              <EventCheck
                 goalTitle={editingEvent.task?.title ?? "this goal"}
-                outcome={editingEvent.outcomes?.[dialog.session.date] ?? null}
-                onChange={(outcome) => void setOutcome(editingEvent, dialog.session!.date, outcome)}
+                outcome={editingEvent.outcomes?.[dialog.when.date] ?? null}
+                onChange={(outcome) => void setOutcome(editingEvent, dialog.when!.date, outcome)}
               />
             ) : null}
             {editingEvent?.allDay ? (
@@ -503,6 +520,20 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
                   <label className="text-sm font-medium text-slate-800">Notes<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={`${inputClass} min-h-20`} /></label>
                 </div>
               </details>
+              {conflict ? (
+                <ConflictNotice
+                  report={conflict}
+                  busy={saving}
+                  onPick={(slot) => {
+                    const start = new Date(slot.start);
+                    const end = new Date(slot.end);
+                    const next = { ...form, date: toDateInput(start), start: toTimeInput(start), end: toTimeInput(end) };
+                    setForm(next);
+                    void saveEvent(next);
+                  }}
+                  onSaveAnyway={() => void saveEvent(form, true)}
+                />
+              ) : null}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button disabled={saving} type="submit" className="rounded-full bg-slate-950 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60">{saving ? "Saving…" : editingEvent ? "Save changes" : "Add event"}</button>
                 <button type="button" onClick={() => setDialog(null)} className={secondaryButtonClass}>Cancel</button>
@@ -588,7 +619,7 @@ function ProjectTasksPanel({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals in {project?.title ?? "this project"}</p>
-          <h3 className="mt-1 text-lg font-semibold text-slate-950">Put sessions for your goals on the calendar</h3>
+          <h3 className="mt-1 text-lg font-semibold text-slate-950">Put events for your goals on the calendar</h3>
         </div>
       </div>
       {tasks.length ? (
@@ -604,14 +635,14 @@ function ProjectTasksPanel({
                   <div className="min-w-0">
                     <p className="font-medium text-slate-900">{task.title}</p>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      {describeGoalProgress(progress).replace(/^no sessions planned$/, "No sessions yet")}
+                      {describeGoalProgress(progress).replace(/^no events planned$/, "No events yet")}
                       {task.dueAt ? ` · target ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(task.dueAt))}` : ""}
                       {next ? ` · next ${new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(next.start))} ${formatTime(next.start)}` : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <button type="button" onClick={() => onSchedule(task)} className="rounded-full bg-violet-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-800">Schedule with Mate-E</button>
-                    <button type="button" onClick={() => onAddEvent(task)} className={smallButton}>Add session</button>
+                    <button type="button" onClick={() => onAddEvent(task)} className={smallButton}>Add event</button>
                     {linked.length ? <button type="button" onClick={() => onShowEvents(task)} aria-pressed={showing} className={showing ? smallButtonActive : smallButton}>{showing ? "Showing on calendar" : "Show on calendar"}</button> : null}
                   </div>
                 </div>
@@ -696,13 +727,13 @@ function toGoalEvent(event: CalendarEvent): GoalEvent {
   };
 }
 
-/** "Did you do this?" for a session of a goal that has started. Tap the chosen answer again to clear it. */
-function SessionCheck({ goalTitle, outcome, onChange }: { goalTitle: string; outcome: "done" | "missed" | null; onChange: (outcome: "done" | "missed" | null) => void }) {
+/** "Did you do this?" for an event of a goal that has started. Tap the chosen answer again to clear it. */
+function EventCheck({ goalTitle, outcome, onChange }: { goalTitle: string; outcome: "done" | "missed" | null; onChange: (outcome: "done" | "missed" | null) => void }) {
   const base = "rounded-full px-3 py-1.5 text-xs font-medium";
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2">
       <p className="min-w-0 flex-1 text-sm text-emerald-950">
-        {outcome === "done" ? <>Done. It counts toward <span className="font-medium">{goalTitle}</span>.</> : outcome === "missed" ? "Marked as missed." : <>Did you do this session for <span className="font-medium">{goalTitle}</span>?</>}
+        {outcome === "done" ? <>Done. It counts toward <span className="font-medium">{goalTitle}</span>.</> : outcome === "missed" ? "Marked as missed." : <>Did you do this for <span className="font-medium">{goalTitle}</span>?</>}
       </p>
       <button type="button" aria-pressed={outcome === "done"} onClick={() => onChange(outcome === "done" ? null : "done")} className={`${base} ${outcome === "done" ? "bg-emerald-700 text-white" : "border border-emerald-300 bg-white text-emerald-900"}`}>Done</button>
       <button type="button" aria-pressed={outcome === "missed"} onClick={() => onChange(outcome === "missed" ? null : "missed")} className={`${base} ${outcome === "missed" ? "bg-slate-700 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>Missed</button>

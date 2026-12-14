@@ -61,8 +61,9 @@ export async function buildAssistantContext(userId: string, projectId: string, t
       task.status !== "TODO" ? task.status : null,
       task.priority === 1 ? "high priority" : task.priority === 3 ? "low priority" : null,
       task.dueAt ? `target ${local(task.dueAt)}${task.dueAt < now ? " PAST TARGET" : ""}` : null,
-      progress ? (progress.planned ? `sessions ${progress.done}/${progress.planned} done${progress.missed ? `, ${progress.missed} missed` : ""}` : "no sessions yet") : null,
-      progress?.next ? `next session ${local(new Date(progress.next.start))}` : null,
+      progress ? (progress.planned ? `events ${progress.done}/${progress.planned} done${progress.missed ? `, ${progress.missed} missed` : ""}` : "no events yet") : null,
+      progress?.next ? `next event ${local(new Date(progress.next.start))}` : null,
+      progress && progress.streak >= 2 ? `habit streak ${progress.streak} in a row` : null,
       task.recurrenceRule ? `repeats ${task.recurrenceRule}` : null,
       task.dependsOnId ? `after ${task.dependsOnId}` : null,
     ].filter(Boolean);
@@ -70,7 +71,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
   }
 
   if (goalData.checkIns.length) {
-    lines.push("", "Sessions not checked off yet (ask if they did them; use check_off_event):");
+    lines.push("", "Events not checked off yet (ask if they did them; use check_off_event):");
     for (const item of goalData.checkIns.slice(0, 6)) {
       lines.push(`- event [${item.eventId}] date ${item.date}: ${item.title} for "${item.goalTitle}"`);
     }
@@ -79,7 +80,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
   if (events.length) {
     lines.push("", "Calendar, next 14 days:");
     for (const event of events) {
-      lines.push(`- [${event.id}] ${event.title}: ${local(event.startsAt)}–${local(event.endsAt).slice(11)}${event.taskId ? ` (session for goal ${event.taskId})` : ""}${event.projectId !== projectId ? " (other project)" : ""}`);
+      lines.push(`- [${event.id}] ${event.title}: ${local(event.startsAt)}–${local(event.endsAt).slice(11)}${event.taskId ? ` (event for goal ${event.taskId})` : ""}${event.projectId !== projectId ? " (other project)" : ""}`);
     }
   }
 

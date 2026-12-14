@@ -6,9 +6,9 @@ import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/goals — the active project's goals with session progress, and the sessions
+// GET /api/goals — the active project's goals with event progress, and the events
 // that ended without being checked off ("Did you do this?"). Goals are created, edited
-// and completed through /api/tasks; sessions are calendar events with taskId set.
+// and completed through /api/tasks; events are calendar events with taskId set.
 export async function GET() {
   try {
     const userId = await getRouteUserId();

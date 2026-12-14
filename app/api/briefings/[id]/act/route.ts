@@ -7,11 +7,12 @@ import type { BriefingData } from "@/lib/briefing";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 import { completeTask, getTask, TaskError } from "@/lib/tasks";
+import { readOutcomes } from "@/lib/goalProgress";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ACTIONS = ["done", "snooze", "calendar", "undo"] as const;
+const ACTIONS = ["done", "snooze", "calendar", "reschedule", "undo"] as const;
 type Action = (typeof ACTIONS)[number];
 
 // POST /api/briefings/:id/act — one-click actions on a briefing item:
@@ -31,6 +32,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const timeZone = safeTimeZone(data.timeZone);
 
     if (action === "undo") return undo(userId, body.undo);
+    if (action === "reschedule") {
+      if (!run.clickedAt) await prisma.scheduledRun.update({ where: { id: run.id }, data: { clickedAt: new Date() } });
+      return reschedule(userId, data, timeZone, typeof body.eventId === "string" ? body.eventId : "");
+    }
 
     const taskId = typeof body.taskId === "string" ? body.taskId : "";
     const task = taskId ? await getTask(userId, taskId) : null;
@@ -90,7 +95,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 }
 
 async function undo(userId: string, raw: unknown) {
-  const token = (raw ?? {}) as { kind?: string; taskId?: string; status?: string; dueAt?: string | null; eventId?: string };
+  const token = (raw ?? {}) as { kind?: string; taskId?: string; status?: string; dueAt?: string | null; eventId?: string; oldEventId?: string; oldDate?: string; oldOutcome?: string | null };
   if (token.kind === "reopen" && token.taskId) {
     const status = ["TODO", "DOING", "WAITING"].includes(String(token.status)) ? String(token.status) : "TODO";
     await prisma.planTask.updateMany({ where: { id: token.taskId, userId }, data: { status, completedAt: null } });
@@ -98,9 +103,70 @@ async function undo(userId: string, raw: unknown) {
     await prisma.planTask.updateMany({ where: { id: token.taskId, userId }, data: { dueAt: token.dueAt ? new Date(token.dueAt) : null } });
   } else if (token.kind === "event" && token.eventId) {
     await prisma.calendarEvent.updateMany({ where: { id: token.eventId, userId, deletedAt: null }, data: { deletedAt: new Date() } });
+    // A rescheduled event: put the old one's check-off back as it was.
+    if (token.oldEventId && token.oldDate) {
+      const old = await prisma.calendarEvent.findFirst({ where: { id: token.oldEventId, userId }, select: { id: true, outcomes: true } });
+      if (old) {
+        const outcomes = readOutcomes(old.outcomes);
+        if (token.oldOutcome === "missed") outcomes[token.oldDate] = "missed";
+        else delete outcomes[token.oldDate];
+        await prisma.calendarEvent.update({ where: { id: old.id }, data: { outcomes } });
+      }
+    }
   } else {
     return NextResponse.json({ ok: false, error: "Nothing to undo." }, { status: 400 });
   }
   syncGoogleSoon(userId);
   return NextResponse.json({ ok: true, message: "Undone." });
+}
+
+/**
+ * Move a missed event to the time the briefing offered (or the next free time if that has
+ * gone): a new event for the same goal, and the missed one is marked missed.
+ */
+async function reschedule(userId: string, data: BriefingData, timeZone: string, eventId: string) {
+  const item = (data.reschedules ?? []).find((entry) => entry.eventId === eventId);
+  if (!item) return NextResponse.json({ ok: false, error: "That event isn't in this briefing." }, { status: 404 });
+  const old = await prisma.calendarEvent.findFirst({
+    where: { id: item.eventId, userId, deletedAt: null },
+    select: { id: true, title: true, description: true, projectId: true, taskId: true, startsAt: true, endsAt: true, outcomes: true, reminderMinutes: true, reminderEmail: true },
+  });
+  if (!old) return NextResponse.json({ ok: false, error: "That event no longer exists." }, { status: 404 });
+  const goal = old.taskId ? await prisma.planTask.findFirst({ where: { id: old.taskId, userId, deletedAt: null }, select: { id: true, dueAt: true } }) : null;
+  if (!goal) return NextResponse.json({ ok: false, error: "Its goal no longer exists." }, { status: 404 });
+
+  const now = new Date();
+  const minutes = Math.max(15, Math.round((old.endsAt.getTime() - old.startsAt.getTime()) / 60_000));
+  const ctx = { userId, projectId: old.projectId, projectTitle: "", timeZone, email: null };
+  let start: Date | null = new Date(item.slotStart);
+  let end: Date | null = new Date(item.slotEnd);
+  if (start <= now || !(await findFreeSlots(ctx, { from: start, to: end, durationMinutes: minutes, count: 1 })).length) {
+    const limit = goal.dueAt && goal.dueAt > now ? goal.dueAt : new Date(now.getTime() + 7 * 86_400_000);
+    const [slot] = await findFreeSlots(ctx, { from: now, to: limit, durationMinutes: minutes, count: 1 });
+    start = slot?.start ?? null;
+    end = slot?.end ?? null;
+  }
+  if (!start || !end) return NextResponse.json({ ok: false, error: "No free time before the goal's target date. Pick a time on the calendar." }, { status: 409 });
+
+  const event = await prisma.calendarEvent.create({
+    data: {
+      userId, projectId: old.projectId, taskId: goal.id, title: old.title, description: old.description,
+      startsAt: start, endsAt: end, timezone: timeZone, reminderMinutes: old.reminderMinutes, reminderEmail: old.reminderEmail,
+    },
+    select: { id: true },
+  });
+  const outcomes = readOutcomes(old.outcomes);
+  const oldOutcome = outcomes[item.date] ?? null;
+  if (oldOutcome !== "missed") {
+    outcomes[item.date] = "missed";
+    await prisma.calendarEvent.update({ where: { id: old.id }, data: { outcomes } });
+  }
+  void track(userId, "briefing_action", { projectId: old.projectId, properties: { action: "reschedule" } }).catch(() => undefined);
+  syncGoogleSoon(userId);
+  const label = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(start);
+  return NextResponse.json({
+    ok: true,
+    message: `Moved "${old.title}" to ${label}`,
+    undo: { kind: "event", eventId: event.id, oldEventId: old.id, oldDate: item.date, oldOutcome },
+  });
 }

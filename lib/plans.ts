@@ -101,7 +101,7 @@ const PLAN_RULES = [
   "You are Mate-E, planning work for one person. Turn their goal into a short, ordered plan they can start today.",
   "- Return 3 to 8 top-level tasks in the order they should happen. Add subtasks only where a task has clear separate steps.",
   "- Titles are concrete and verb-first (\"Draft the launch email\", not \"Email\").",
-  "- Estimates are honest effort in minutes. Split anything over 4 hours into separate tasks.",
+  "- Estimates are honest effort in minutes. Split anything over 2 hours into separate steps.",
   "- Due dates are local YYYY-MM-DD (add THH:mm only when a time matters), never before now, and before the deadline when there is one. The deadline is a hard limit, including its time of day. Spread work out; leave a buffer before the deadline.",
   "- Look at the calendar load: avoid putting due dates on days that are already full.",
   "- Do not repeat tasks the person already has open.",
@@ -342,7 +342,7 @@ function capBusy(minutesByDay: Map<string, number>, minutes: number, timeZone: s
 /**
  * The first free slot for a block that ends by `limit`, around the calendar and `reserved`.
  * Tries `after` first (to keep plan order), then anywhere from now. A long task that has no
- * room for its whole block gets a shorter first session (at least an hour) instead.
+ * room for its whole block gets a shorter first event (at least an hour) instead.
  */
 async function slotBefore(
   ctx: ToolContext,
@@ -366,7 +366,7 @@ async function slotBefore(
  * Give each task one work block in free time (working hours, around existing events and the
  * plan's other blocks), in plan order where possible. Every block ends before the task's due
  * time and the plan deadline: a task with no room before them is left unbooked and marked,
- * never booked late. One block per task, up to 4 hours (longer tasks get their first session
+ * never booked late. One block per task, up to 4 hours (longer tasks get their first event
  * booked), a short break between blocks and at most 4 hours of plan work on one day.
  */
 async function scheduleBlocks(tasks: PlanTask[], ctx: ToolContext, now: Date, horizonEnd: Date, deadline: string | null) {
@@ -572,7 +572,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
     }
     const unbooked: string[] = [];
     for (const task of cleaned) {
-      // Planning a goal: each step is a session on the calendar for that goal. A step with no
+      // Planning a goal: each step is an event on the calendar for that goal. A step with no
       // time found isn't added (there is nothing to check off), and is reported instead.
       let goalId = parentId;
       if (!goalId) {
@@ -597,7 +597,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
           userId: ctx.userId,
           projectId: ctx.projectId,
           title: task.title,
-          description: [task.notes, parentTitle ? `Session for your goal "${parentTitle}".` : "Session from your Mate-E plan."].filter(Boolean).join("\n\n").slice(0, 2000),
+          description: [task.notes, parentTitle ? `Event for your goal "${parentTitle}".` : "Event from your Mate-E plan."].filter(Boolean).join("\n\n").slice(0, 2000),
           startsAt: task.block.start,
           endsAt: task.block.end,
           timezone: ctx.timeZone,
@@ -622,7 +622,7 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   const topLevel = cleaned.length;
   const goalCount = parentId ? 0 : topLevel;
   const title = str(input.title, 80) || "your plan";
-  const sessionsText = `${eventIds.length} session${eventIds.length === 1 ? "" : "s"}`;
+  const eventsText = `${eventIds.length} event${eventIds.length === 1 ? "" : "s"}`;
   const quote = (titles: string[]) => titles.map((item) => `"${item}"`).join(", ");
   const notes = [
     moved.length ? `moved ${quote(moved)} to the next free time before ${moved.length === 1 ? "it's" : "they're"} due, since the chosen time clashed or was too late` : "",
@@ -630,8 +630,8 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
     skipped.length ? `skipped ${quote(skipped)}: no time chosen` : "",
   ].filter(Boolean).join("; ");
   const summary = (parentId
-    ? `Planned "${parentTitle}": ${sessionsText} on your calendar`
-    : `Added "${title}": ${goalCount} goal${goalCount === 1 ? "" : "s"}${eventIds.length ? `, ${sessionsText}` : ""}`) + (notes ? ` (${notes})` : "");
+    ? `Planned "${parentTitle}": ${eventsText} on your calendar`
+    : `Added "${title}": ${goalCount} goal${goalCount === 1 ? "" : "s"}${eventIds.length ? `, ${eventsText}` : ""}`) + (notes ? ` (${notes})` : "");
 
   const runId = typeof input.runId === "string" && input.runId
     ? (await prisma.aiRun.findFirst({ where: { id: input.runId, userId: ctx.userId }, select: { id: true } }))?.id ?? null
