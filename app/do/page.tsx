@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { auth } from "@clerk/nextjs/server";
@@ -100,9 +99,6 @@ export default async function WorkspacePage() {
   const memoryCard = buildWorkspaceMemoryCard(workspaceContext, continuityLabel, nextActions[0]?.title ?? fallbackAction.title, projectTitle);
   const primaryAction = nextActions[0] ?? fallbackAction;
   const doAssistantActions = buildDoAssistantActions(workspaceContext, primaryAction, memoryCard.workspaceName);
-  // "Define next step" links duplicate the assistant's "Define the next move" quick action,
-  // and two feed items can compact to the same label; show each label once.
-  const secondaryActions = dedupeSecondaryActions(nextActions.slice(1));
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
@@ -126,24 +122,6 @@ export default async function WorkspacePage() {
         <ScheduledInstructionsCard />
       </div>
 
-      {secondaryActions.length ? (
-        <section>
-          <div className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">More actions</p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {secondaryActions.map((item) => (
-                <Link
-                  key={item.title}
-                  href={item.href}
-                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
-                >
-                  {compactActionLabel(item.title, item.cta)}
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : null}
     </div>
   );
 }
@@ -571,28 +549,6 @@ function buildFallbackPrimaryAction(
     href: "/capture",
     cta: "Continue working",
   };
-}
-
-function compactActionLabel(title: string, cta: string) {
-  if (/capture/i.test(title) || /capture/i.test(cta)) return "Capture";
-  if (/new project/i.test(title) || /new project/i.test(cta)) return "New project";
-  if (/plan/i.test(title) || /plan/i.test(cta) || /operations/i.test(cta)) return "Create plan";
-  if (/clarify/i.test(title)) return title;
-  return cta;
-}
-
-function dedupeSecondaryActions(items: Array<OperationsFeedItem | FocusQueueItem>) {
-  const seen = new Set<string>();
-  const result: Array<OperationsFeedItem | FocusQueueItem> = [];
-  for (const item of items) {
-    const label = compactActionLabel(item.title, item.cta);
-    const key = label.trim().toLowerCase();
-    if (/define (the )?next (step|move)/i.test(label) || seen.has(key)) continue;
-    seen.add(key);
-    result.push(item);
-    if (result.length === 2) break;
-  }
-  return result;
 }
 
 function trimUpdatedLabel(value: string) {
