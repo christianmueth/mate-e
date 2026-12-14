@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 export default function EditCardModal({ card }: { card: { id: string; question: string; answer: string } }) {
   const [open, setOpen] = useState(false);
@@ -17,7 +18,7 @@ export default function EditCardModal({ card }: { card: { id: string; question: 
       body: JSON.stringify({ question: q, answer: a }),
     });
     setSaving(false);
-    if (r.ok) { setOpen(false); router.refresh(); } else alert("We couldn't save those checkpoint changes right now.");
+    if (r.ok) { setOpen(false); router.refresh(); } else toast.error("We couldn't save those checkpoint changes right now.");
   }
 
   return (

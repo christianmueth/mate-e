@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import ConflictNotice, { type ConflictReport } from "@/components/calendar/ConflictNotice";
+import { confirmDialog } from "@/components/AppDialog";
 
 export { TASKS_CHANGED_EVENT };
 
@@ -125,7 +126,7 @@ export default function GoalsCard() {
   }
 
   async function remove(goal: Goal) {
-    if (!window.confirm(`Delete the goal "${goal.title}"? Its events stay on your calendar.`)) return;
+    if (!(await confirmDialog({ title: `Delete the goal "${goal.title}"?`, message: "Its events stay on your calendar.", confirmLabel: "Delete goal", tone: "danger" }))) return;
     setBusyId(goal.id);
     try {
       const response = await fetch(`/api/tasks/${goal.id}`, { method: "DELETE" });

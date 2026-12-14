@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { CaptureSummary } from "@/lib/captures";
 import { captureHref } from "@/lib/routes";
+import { confirmDialog } from "@/components/AppDialog";
 
 /** Browsable list of the user's past captures, with search and delete. */
 
@@ -46,7 +47,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
   }, [query, refreshKey]);
 
   async function remove(capture: CaptureSummary) {
-    if (!window.confirm(`Delete "${capture.title}"? This can't be undone.`)) return;
+    if (!(await confirmDialog({ title: `Delete "${capture.title}"?`, message: "This can't be undone.", confirmLabel: "Delete", tone: "danger" }))) return;
     setDeletingId(capture.id);
     try {
       const response = await fetch(`/api/captures/${capture.id}`, { method: "DELETE" });

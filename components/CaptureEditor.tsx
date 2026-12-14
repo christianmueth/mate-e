@@ -10,6 +10,7 @@ import Image from "@tiptap/extension-image";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { upload } from "@vercel/blob/client";
 import { toast } from "sonner";
+import { promptDialog } from "@/components/AppDialog";
 
 /**
  * Word-processor editor for capture briefings: paragraph styles, fonts and sizes, bold,
@@ -115,9 +116,17 @@ export default function CaptureEditor({ initialHtml, onChange, onSave }: { initi
 
   const chain = () => editor.chain().focus();
 
-  function setLink() {
+  async function setLink() {
     const previous = (editor!.getAttributes("link") as { href?: string }).href ?? "";
-    const value = window.prompt("Link address (leave empty to remove)", previous);
+    const value = await promptDialog({
+      title: previous ? "Edit link" : "Add link",
+      message: previous ? "Leave the address empty to remove the link." : undefined,
+      label: "Link address",
+      defaultValue: previous,
+      placeholder: "https://example.com",
+      inputType: "url",
+      confirmLabel: previous ? "Save link" : "Add link",
+    });
     if (value === null) return;
     const href = value.trim();
     if (!href) chain().extendMarkRange("link").unsetLink().run();
@@ -185,7 +194,7 @@ export default function CaptureEditor({ initialHtml, onChange, onSave }: { initi
           </ToolButton>
         ))}
         <Divider />
-        <ToolButton label="Link" active={state.link} onClick={setLink}>🔗</ToolButton>
+        <ToolButton label="Link" active={state.link} onClick={() => void setLink()}>🔗</ToolButton>
         <ToolButton label="Insert image" onClick={() => fileRef.current?.click()} disabled={uploading > 0}>🖼</ToolButton>
         <ToolButton label="Horizontal line" onClick={() => chain().setHorizontalRule().run()}>―</ToolButton>
         <ToolButton label="Clear formatting" onClick={() => chain().unsetAllMarks().clearNodes().run()}>⌫</ToolButton>

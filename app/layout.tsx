@@ -6,6 +6,7 @@ import NavBar from "@/components/NavBar"; // <-- make sure this path exists
 import PwaBootstrap from "@/components/PwaBootstrap";
 import TutorChatPanel from "@/components/TutorChatPanel";
 import WorkspaceContextSync from "@/components/WorkspaceContextSync";
+import AppDialogHost from "@/components/AppDialog";
 
 const iconVersion = "20260516";
 
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <TutorChatPanel />
         </Suspense>
         <Toaster richColors closeButton position="top-right" />
+        <AppDialogHost />
       </body>
     </html>
   );
