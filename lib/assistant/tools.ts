@@ -811,6 +811,77 @@ const tools: Record<string, ToolSpec> = {
     },
   },
 
+  search_web: {
+    kind: "read",
+    definition: {
+      name: "search_web",
+      description: "Search the web for current facts the project needs (prices, suppliers, rules, how-tos, competitors). Returns a short answer with source links. Cite the sources as markdown links in your reply, and never state researched facts without one. Save key facts with remember and source_url when the user will need them later.",
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string", description: "A specific question, e.g. 'landscaping business license requirements in Austin, Texas 2026'." } },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const query = str(args.query, 600);
+      if (!query) throw new ToolInputError("query is required.");
+      const { researchWeb } = await import("@/lib/webResearch");
+      const { buildAssistantContext } = await import("@/lib/assistant/context");
+      const context = await buildAssistantContext(ctx.userId, ctx.projectId, ctx.timeZone).catch(() => null);
+      const result = await researchWeb(query, { userId: ctx.userId, projectId: ctx.projectId, context: context?.text });
+      const { runAfterResponse, track } = await import("@/lib/analytics");
+      runAfterResponse(() => track(ctx.userId, "web_research", { projectId: ctx.projectId, properties: { ok: result.ok, sources: result.ok ? result.sources.length : 0 } }));
+      if (!result.ok) return { kind: "read", result: { error: result.message } };
+      return { kind: "read", result: { answer: result.answer, sources: result.sources } };
+    },
+  },
+
+  draft_document: {
+    kind: "write",
+    definition: {
+      name: "draft_document",
+      description: "Write a document for a goal (proposal, plan, email, checklist or brief) from the project's context and save it to the user's captures, linked to the goal. Set research true when it needs current facts from the web (cited). Reply with the link it returns.",
+      parameters: {
+        type: "object",
+        properties: {
+          goal_id: { type: "string" },
+          template: { type: "string", enum: ["proposal", "plan", "email", "checklist", "brief"] },
+          notes: { type: "string", description: "What it should cover or who it is for." },
+          research: { type: "boolean", description: "Search the web first and cite sources." },
+        },
+        required: ["goal_id", "template"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const goal = await ownedTask(ctx, requiredId(args, "goal_id"));
+      const { DraftError, draftDocument } = await import("@/lib/drafts");
+      const { captureHref } = await import("@/lib/routes");
+      const template = ["proposal", "plan", "email", "checklist", "brief"].includes(String(args.template)) ? (String(args.template) as "proposal") : "brief";
+      try {
+        const draft = await draftDocument(ctx.userId, { goalId: goal.id, template, notes: str(args.notes, 1500), research: args.research === true, timeZone: ctx.timeZone, countRequest: false });
+        const href = captureHref(draft.deckId, draft.slug);
+        return {
+          kind: "applied",
+          result: { title: draft.title, link: href, sources: draft.sources.length, ...(draft.researchNote ? { note: draft.researchNote } : {}) },
+          summary: `Drafted "${draft.title}"`,
+          before: null,
+          after: { deckId: draft.deckId, href },
+        };
+      } catch (error) {
+        if (error instanceof DraftError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, _before, after) {
+      const deckId = (after as { deckId?: string } | null)?.deckId;
+      if (!deckId) return;
+      const { deleteCapture } = await import("@/lib/captures");
+      await deleteCapture(ctx.userId, deckId).catch(() => undefined);
+    },
+  },
+
   remember: {
     kind: "write",
     definition: {
@@ -822,6 +893,7 @@ const tools: Record<string, ToolSpec> = {
           kind: { type: "string", enum: ["decision", "fact", "preference", "blocker"] },
           content: { type: "string" },
           about: { type: "string", enum: ["project", "user"], description: "project (default) or the user in general." },
+          source_url: { type: "string", description: "The web page a researched fact came from (from search_web). Always give it for facts from research." },
         },
         required: ["kind", "content"],
         additionalProperties: false,
@@ -832,7 +904,7 @@ const tools: Record<string, ToolSpec> = {
       const content = str(args.content, 500);
       if (!content) throw new ToolInputError("content is required.");
       const memory = await prisma.projectMemory.create({
-        data: { userId: ctx.userId, projectId: args.about === "user" ? null : ctx.projectId, kind, content, sourceRef: "assistant" },
+        data: { userId: ctx.userId, projectId: args.about === "user" ? null : ctx.projectId, kind, content, sourceRef: /^https?:\/\//i.test(str(args.source_url, 500)) ? str(args.source_url, 500) : "assistant" },
         select: { id: true },
       });
       return { kind: "applied", result: { remembered: memory.id }, summary: `Remembered (${kind}): ${content}`, before: null, after: { memoryId: memory.id } };

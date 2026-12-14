@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
 type MemoryKind = "decision" | "fact" | "preference" | "blocker";
-type MemoryItem = { id: string; kind: MemoryKind; content: string; aboutUser: boolean; source: string; createdAt: string };
+type MemoryItem = { id: string; kind: MemoryKind; content: string; aboutUser: boolean; source: string; sourceUrl?: string | null; createdAt: string };
 type ProjectInfo = { id: string; title: string; summary: string | null; summaryUpdatedAt: string | null };
 
 const KINDS: Array<{ value: MemoryKind; label: string; badge: string }> = [
@@ -267,6 +267,7 @@ export default function ProjectMemoryCard() {
                     <p className="mt-0.5 text-xs text-slate-500">
                       {item.aboutUser ? "About you · " : ""}
                       {item.source === "user" ? "Added by you" : "Noted by Mate-E"} · {new Date(item.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      {item.sourceUrl ? <> · <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-cyan-800 hover:underline">Source: {hostOf(item.sourceUrl)}</a></> : null}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-1">
@@ -314,4 +315,12 @@ function KindSelect({ value, onChange, label }: { value: MemoryKind; onChange: (
       {KINDS.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
     </select>
   );
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "link";
+  }
 }
