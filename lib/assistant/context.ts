@@ -40,7 +40,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
       where: { userId, deletedAt: null, status: { in: ["WAITING", "DUE"] }, task: { projectId } },
       orderBy: { waitUntil: "asc" },
       take: 5,
-      select: { id: true, contactName: true, waitUntil: true, status: true, task: { select: { id: true, title: true } } },
+      select: { id: true, contactName: true, waitUntil: true, status: true, replyKind: true, replyNote: true, task: { select: { id: true, title: true } } },
     }),
   ]);
 
@@ -88,7 +88,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
     lines.push("", "Waiting on:");
     for (const followUp of followUps) {
       const due = followUp.waitUntil <= now;
-      lines.push(`- [${followUp.id}] ${followUp.contactName} re "${followUp.task.title}" [goal ${followUp.task.id}] (${due ? "follow-up DUE since" : "check back"} ${local(followUp.waitUntil).slice(0, 10)})`);
+      lines.push(`- [${followUp.id}] ${followUp.contactName} re "${followUp.task.title}" [goal ${followUp.task.id}] (${due ? "follow-up DUE since" : "check back"} ${local(followUp.waitUntil).slice(0, 10)})${followUp.replyNote ? ` — their last email (${followUp.replyKind === "auto_reply" ? "automatic reply" : "Gmail"}): ${followUp.replyNote}` : ""}`);
     }
   }
 

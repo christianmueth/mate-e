@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dismissGmailReply, FollowUpError, followUpForClient, reopenFollowUp, rescheduleFollowUp, resolveFollowUp, restoreFollowUp, type FollowUpOutcome } from "@/lib/followUps";
+import { completeFromReply, dismissGmailReply, FollowUpError, taskFromReply, followUpForClient, reopenFollowUp, rescheduleFollowUp, resolveFollowUp, restoreFollowUp, type FollowUpOutcome } from "@/lib/followUps";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 
 export const runtime = "nodejs";
@@ -9,7 +9,8 @@ const OUTCOMES: FollowUpOutcome[] = ["replied", "nudge", "drop"];
 
 // PATCH /api/follow-ups/:id — { action: "replied" | "nudge" | "drop", days?, waitUntil? }, { action: "undo", before },
 // { action: "reschedule", waitUntil? | days? } (remind me at another time),
-// or for replies found in Gmail { action: "dismiss" } (seen it) / { action: "reopen" } (not a reply).
+// or for replies found in Gmail { action: "dismiss" } (seen it) / { action: "reopen" } (not a reply) /
+// { action: "complete_goal" } (it settled it) / { action: "add_task" } (do what they asked).
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const userId = await getRouteUserId();
@@ -24,6 +25,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       await dismissGmailReply(userId, id);
       return NextResponse.json({ ok: true });
     }
+    if (body.action === "complete_goal") return NextResponse.json({ ok: true, ...(await completeFromReply(userId, id)) });
+    if (body.action === "add_task") return NextResponse.json({ ok: true, ...(await taskFromReply(userId, id)) });
     if (body.action === "reschedule") {
       const { followUp, before } = await rescheduleFollowUp(userId, id, { waitUntil: body.waitUntil, waitDays: body.days });
       return NextResponse.json({ ok: true, followUp: followUpForClient(followUp), before });

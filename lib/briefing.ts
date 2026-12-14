@@ -15,9 +15,11 @@ export type ScorableTask = {
   priority: number;
   dueAt: Date | null;
   hasOverdueFollowUp: boolean;
+  /** Someone replied about it (Gmail) and it's back with the user. */
+  hasReply?: boolean;
 };
 
-/** overdue +5, due today +4, due within 3 days +2, priority 1 +2, overdue follow-up +3, in progress +1. */
+/** overdue +5, due today +4, due within 3 days +2, priority 1 +2, overdue follow-up +3, reply in +3, in progress +1. */
 export function scoreTask(task: ScorableTask, now: Date, endOfToday: Date) {
   let score = 0;
   const reasons: string[] = [];
@@ -40,6 +42,10 @@ export function scoreTask(task: ScorableTask, now: Date, endOfToday: Date) {
   if (task.hasOverdueFollowUp) {
     score += 3;
     reasons.push("follow-up due");
+  }
+  if (task.hasReply) {
+    score += 3;
+    reasons.push("they replied");
   }
   if (task.status === "DOING") {
     score += 1;
@@ -66,7 +72,16 @@ export type BriefingData = {
   deadlines: Array<{ taskId: string; title: string; dueAt: string }>;
   /** Missed or unchecked events of open goals with nothing booked next, and a new time for each. */
   reschedules?: RescheduleItem[];
+  /** Email at a glance (Gmail follow-ups): replies to deal with, who's still to answer, what goes out today. */
+  email?: EmailBriefing;
   timeZone: string;
+};
+
+export type EmailBriefing = {
+  replies: Array<{ id: string; contactName: string; taskTitle: string; kind: string | null; note: string | null }>;
+  overdue: number;
+  awaiting: number;
+  scheduledToday: number;
 };
 
 export type RescheduleItem = {
@@ -95,7 +110,7 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
   const endOfToday = endOfLocalDay(now, timeZone);
   const today = localDay(now, timeZone);
   const startOfToday = zonedTimeToUtc(today.year, today.month, today.day, 0, 0, timeZone);
-  const [tasks, followUps, events] = await Promise.all([
+  const [tasks, followUps, events, replies, awaiting, scheduledToday] = await Promise.all([
     prisma.planTask.findMany({
       where: { userId, deletedAt: null, parentId: null, status: { not: "DONE" }, project: { deletedAt: null, status: { in: ["ACTIVE"] } } },
       select: {
@@ -117,13 +132,22 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
       take: 8,
       select: { title: true, startsAt: true, endsAt: true },
     }),
+    prisma.followUp.findMany({
+      where: { userId, deletedAt: null, status: "REPLIED", replySource: "gmail", replySeenAt: null, repliedAt: { gte: new Date(now.getTime() - 3 * 86_400_000) }, task: { deletedAt: null } },
+      orderBy: { repliedAt: "desc" },
+      take: 5,
+      select: { id: true, contactName: true, taskId: true, replyKind: true, replyNote: true, task: { select: { title: true } } },
+    }),
+    prisma.followUp.count({ where: { userId, deletedAt: null, status: { in: ["WAITING", "DUE"] }, waitUntil: { gt: now }, task: { deletedAt: null } } }),
+    prisma.outgoingEmail.count({ where: { userId, status: "scheduled", sendAt: { lte: endOfToday } } }),
   ]);
 
   const followUpTaskIds = new Set(followUps.map((item) => item.taskId));
+  const replyTaskIds = new Set(replies.map((item) => item.taskId));
   // A task waiting on an unfinished one is held out of the briefing.
   const ready = tasks.filter((task) => !task.dependsOn || task.dependsOn.status === "DONE" || task.dependsOn.deletedAt);
   const ranked = ready
-    .map((task) => ({ task, ...scoreTask({ ...task, hasOverdueFollowUp: followUpTaskIds.has(task.id) }, now, endOfToday) }))
+    .map((task) => ({ task, ...scoreTask({ ...task, hasOverdueFollowUp: followUpTaskIds.has(task.id), hasReply: replyTaskIds.has(task.id) }, now, endOfToday) }))
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score
       || (a.task.dueAt?.getTime() ?? Infinity) - (b.task.dueAt?.getTime() ?? Infinity)
@@ -172,10 +196,18 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
     reschedules,
     timeZone,
   };
+  if (replies.length || followUps.length || scheduledToday) {
+    data.email = {
+      replies: replies.map((item) => ({ id: item.id, contactName: item.contactName, taskTitle: item.task.title, kind: item.replyKind, note: item.replyNote })),
+      overdue: followUps.length,
+      awaiting,
+      scheduledToday,
+    };
+  }
 
   const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", month: "long", day: "numeric" }).format(now);
   const title = `Your plan for ${dayLabel}`;
-  if (!items.length && !data.followUps.length && !data.events.length && !reschedules.length) {
+  if (!items.length && !data.followUps.length && !data.events.length && !reschedules.length && !data.email?.replies.length) {
     return { status: "SKIPPED", title, body: "Nothing is due today.", data };
   }
 
@@ -186,7 +218,7 @@ export async function buildBriefing(userId: string, timeZone: string, now = new 
 const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's morning briefing from the facts given.
 - At most 120 words, plain text, no headings, no markdown, no bullet symbols.
 - Open with one short line about the day. Then the top priorities in order, each with its suggested time if one is given and why it matters (overdue, due today...).
-- Mention follow-ups to chase and meetings only if given. If missed events are given, mention them in one short, kind sentence with the new time offered. Mention upcoming deadlines in one short sentence if given.
+- Mention follow-ups to chase, email replies and meetings only if given. Put a reply that asks something of the user near the top. If missed events are given, mention them in one short, kind sentence with the new time offered. Mention upcoming deadlines in one short sentence if given.
 - Use only the facts given. Never invent tasks, times or people. Use 12-hour times like "9:30 AM".
 Return JSON: {"briefing": "..."}`;
 
@@ -206,6 +238,8 @@ async function writeBriefing(userId: string, data: BriefingData, now: Date) {
       ? `Top priorities:\n${data.items.map((item, index) => `${index + 1}. ${item.title} [${item.projectTitle}] — ${item.reasons.join(", ")}${item.slotStart ? `; suggested time ${localTime(item.slotStart, tz)}–${localTime(item.slotEnd!, tz)}` : "; no free time left today"}`).join("\n")}`
       : "Top priorities: none due",
     data.followUps.length ? `Follow-ups to chase: ${data.followUps.map((item) => `${item.contactName} about "${item.taskTitle}"`).join("; ")}` : "",
+    data.email?.replies.length ? `Email replies (from Gmail): ${data.email.replies.map((item) => `${item.contactName} about "${item.taskTitle}"${item.kind === "action" ? ` asked the user to: ${item.note ?? "reply"}` : item.note ? ` (${item.note})` : ""}`).join("; ")}` : "",
+    data.email && (data.email.awaiting || data.email.scheduledToday) ? `Email: ${data.email.awaiting} still to answer you${data.email.scheduledToday ? `; ${data.email.scheduledToday} of the user's emails scheduled to send today` : ""}` : "",
     data.events.length ? `Meetings today: ${data.events.map((event) => `${event.title} at ${localTime(event.startsAt, tz)}`).join("; ")}` : "",
     data.reschedules?.length ? `Missed, with a new time offered: ${data.reschedules.map((item) => `${item.title} for "${item.goalTitle}" → ${localDate(item.slotStart, tz)} ${localTime(item.slotStart, tz)}`).join("; ")}` : "",
     data.deadlines.length ? `Coming up this week: ${data.deadlines.map((item) => `${item.title} (${localDate(item.dueAt, tz)})`).join("; ")}` : "",
@@ -233,6 +267,7 @@ function fallbackBriefing(data: BriefingData) {
   data.items.forEach((item, index) => {
     lines.push(`${index + 1}. ${item.title}${item.slotStart ? ` at ${localTime(item.slotStart, tz)}` : ""} (${item.reasons.join(", ")}).`);
   });
+  if (data.email?.replies.length) lines.push(`Replies: ${data.email.replies.map((item) => (item.kind === "action" && item.note ? `${item.contactName} asked you to ${item.note.charAt(0).toLowerCase()}${item.note.slice(1)}` : `${item.contactName} replied`)).join("; ")}.`);
   if (data.followUps.length) lines.push(`Follow up with ${data.followUps.map((item) => item.contactName).join(", ")}.`);
   if (data.reschedules?.length) lines.push(`Missed: ${data.reschedules.map((item) => `${item.title} (move it to ${localDate(item.slotStart, tz)} ${localTime(item.slotStart, tz)}?)`).join(", ")}.`);
   if (data.events.length) lines.push(`Meetings: ${data.events.map((event) => `${event.title} at ${localTime(event.startsAt, tz)}`).join(", ")}.`);

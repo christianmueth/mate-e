@@ -5,11 +5,13 @@ import { track } from "@/lib/analytics";
 import { can } from "@/lib/entitlements";
 import { GoogleApiError, googleAccessToken, isGoogleTestUser } from "@/lib/googleCalendar";
 import { CALENDAR_SCOPES, GMAIL_COMPOSE_SCOPE, GMAIL_READONLY_SCOPE, GMAIL_SCOPES } from "@/lib/googleScopes";
-import { completeTask } from "@/lib/tasks";
+import { checkBackAfter, classifyReply, expectedDate, isAutoReply, todayLabel, type ReplyInsight } from "@/lib/replyInsights";
 
 /**
  * Gmail for follow-ups (build guide: email integration). With the user's permission Mate-E:
- * - notices when the person a follow-up waits on writes back, and closes the follow-up;
+ * - notices when someone in a follow-up's thread (or the person it waits on) writes back, and
+ *   works out what it means: answered, asks something of the user, will answer by a date,
+ *   or an automatic reply. Answers close the follow-up; the user confirms the goal is done;
  * - summarizes the email thread with that person, on request;
  * - saves a drafted email to Gmail drafts, or sends it when the user presses Send (or at the
  *   time they scheduled; see lib/outbox.ts). Nothing is sent without the user asking.
@@ -26,6 +28,8 @@ const CHECK_EVERY_MS = 14 * 60_000;
 const STALE_FOR_PAGE_MS = 5 * 60_000;
 const LOCK_MS = 90_000;
 const MAX_FOLLOW_UPS_PER_CHECK = 30;
+/** Replies read by the model per check (the rest wait for the next one). */
+const MAX_CLASSIFY_PER_CHECK = 8;
 /** An address with nothing Gmail search treats as syntax (spaces, quotes, braces, parentheses…). */
 const EMAIL_PATTERN = /^[^\s@"'(){}<>,;:\\[\]]+@[^\s@"'(){}<>,;:\\[\]]+\.[^\s@"'(){}<>,;:\\[\]]+$/;
 
@@ -59,7 +63,7 @@ export async function otherGoogleScopes(userId: string) {
 export async function gmailStatus(userId: string, clerkUserId: string) {
   const [access, connection, keepScopes] = await Promise.all([
     gmailAccess(clerkUserId, userId),
-    prisma.gmailConnection.findUnique({ where: { userId }, select: { status: true, account: true, lastCheckedAt: true, lastError: true } }),
+    prisma.gmailConnection.findUnique({ where: { userId }, select: { status: true, account: true, lastCheckedAt: true, lastError: true, discoverSentMail: true } }),
     otherGoogleScopes(userId),
   ]);
   return {
@@ -70,6 +74,7 @@ export async function gmailStatus(userId: string, clerkUserId: string) {
           account: connection.account,
           lastCheckedAt: connection.lastCheckedAt?.toISOString() ?? null,
           lastError: connection.lastError,
+          suggest: connection.discoverSentMail,
           stale: connection.status === "active" && (!connection.lastCheckedAt || Date.now() - connection.lastCheckedAt.getTime() > STALE_FOR_PAGE_MS),
         }
       : null,
@@ -97,6 +102,7 @@ export async function disconnectGmail(userId: string) {
   await prisma.$transaction([
     prisma.followUp.updateMany({ where: { userId, gmailThreadId: { not: null } }, data: { gmailThreadId: null } }),
     prisma.outgoingEmail.updateMany({ where: { userId, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "Gmail was disconnected." } }),
+    prisma.followUpSuggestion.deleteMany({ where: { userId } }),
     prisma.gmailConnection.deleteMany({ where: { userId } }),
   ]);
 }
@@ -161,63 +167,173 @@ export async function findReply(accessToken: string, email: string, since: Date)
   const list = await gmailRequest<{ messages?: Array<{ id: string; threadId: string }> }>(accessToken, "GET", "/messages", {
     params: { q: `from:${email} after:${Math.floor(since.getTime() / 1000)}`, maxResults: "5" },
   });
+  let newest: { messageId: string; threadId: string; at: Date } | null = null;
   for (const item of list.messages ?? []) {
     const message = await gmailRequest<Message>(accessToken, "GET", `/messages/${item.id}`, { params: { format: "metadata", metadataHeaders: ["From"] } });
     const at = new Date(Number(message.internalDate ?? 0));
     // Gmail's after: is by day in some cases; check the real time and sender.
-    if (at > since && addressOf(header(message.payload, "From")) === email) return { messageId: message.id, threadId: message.threadId, at };
+    if (at > since && addressOf(header(message.payload, "From")) === email && (!newest || at > newest.at)) newest = { messageId: message.id, threadId: message.threadId, at };
   }
-  return null;
+  return newest;
+}
+
+export type FullMessage = { id: string; threadId: string; at: Date; from: string; to: string; subject: string; date: string; headers: Header[]; text: string; mine: boolean };
+
+function fullMessage(message: Message): FullMessage {
+  return {
+    id: message.id,
+    threadId: message.threadId,
+    at: new Date(Number(message.internalDate ?? 0)),
+    from: header(message.payload, "From"),
+    to: header(message.payload, "To"),
+    subject: header(message.payload, "Subject"),
+    date: header(message.payload, "Date"),
+    headers: message.payload?.headers ?? [],
+    text: withoutQuoted(bodyText(message.payload)).slice(0, 3000),
+    mine: Boolean(message.labelIds?.includes("SENT")),
+  };
+}
+
+/** Every message in a thread, read in full (drafts left out). */
+export async function threadMessages(accessToken: string, threadId: string) {
+  const thread = await gmailRequest<{ id: string; messages?: Message[] }>(accessToken, "GET", `/threads/${threadId}`, { params: { format: "full" } });
+  return (thread.messages ?? []).filter((message) => !message.labelIds?.includes("DRAFT")).map(fullMessage);
 }
 
 /**
- * Look for replies to the user's open email follow-ups. A reply closes the follow-up
- * (as "Got a reply" does) and is shown on the Do page until the user dismisses it.
+ * The newest email after `since` from someone else: in the follow-up's thread (anyone on it
+ * counts, so group threads work), or from the person anywhere in Gmail. With the user's own
+ * last message before it, for context.
+ */
+export async function newestReply(accessToken: string, input: { email: string | null; threadId: string | null; since: Date }) {
+  let thread: FullMessage[] = [];
+  if (input.threadId) {
+    try {
+      thread = await threadMessages(accessToken, input.threadId);
+    } catch (error) {
+      if (!(error instanceof GoogleApiError && error.status === 404)) throw error;
+    }
+  }
+  let reply: FullMessage | null = thread.filter((message) => !message.mine && message.at > input.since).sort((a, b) => b.at.getTime() - a.at.getTime())[0] ?? null;
+  const elsewhere = input.email ? await findReply(accessToken, input.email, input.since) : null;
+  if (elsewhere && (!reply || elsewhere.at > reply.at)) {
+    thread = await threadMessages(accessToken, elsewhere.threadId);
+    reply = thread.find((message) => message.id === elsewhere.messageId) ?? null;
+  }
+  if (!reply) return null;
+  const replyAt = reply.at;
+  const mineBefore = thread.filter((message) => message.mine && message.at <= replyAt).sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+  return { reply, userMessage: mineBefore?.text ?? null };
+}
+
+/** The user's time zone, from their briefing settings (UTC if they never set one). */
+export async function userTimeZone(userId: string) {
+  const instruction = await prisma.scheduledInstruction.findFirst({ where: { userId }, orderBy: { createdAt: "desc" }, select: { timeZone: true } }).catch(() => null);
+  return instruction?.timeZone || "UTC";
+}
+
+type WatchedFollowUp = {
+  id: string; taskId: string; status: string; waitUntil: Date; gmailThreadId: string | null;
+  task: { projectId: string; title: string; description: string | null };
+};
+
+/**
+ * Record what a reply meant. Answers (and requests) close the follow-up and hand the goal back
+ * to the user, who confirms it's done; a promise to answer later or an out-of-office moves the
+ * check-back date; anything else is only marked as read.
+ */
+export async function applyReplyInsight(userId: string, followUp: WatchedFollowUp, reply: { threadId: string; at: Date }, insight: ReplyInsight, timeZone: string, now = new Date()) {
+  const seen = { replyCheckedThrough: reply.at, gmailThreadId: followUp.gmailThreadId ?? reply.threadId };
+  if (insight.kind === "unrelated") {
+    await prisma.followUp.update({ where: { id: followUp.id }, data: seen });
+    return "unrelated" as const;
+  }
+  if (insight.kind === "waiting" || insight.kind === "auto_reply") {
+    const after = checkBackAfter(insight.expectedBy, timeZone, now);
+    // "I'll get back to you" without a date: give them a few more days.
+    const fallback = insight.kind === "waiting" ? new Date(Math.max(followUp.waitUntil.getTime(), now.getTime() + 3 * 86_400_000)) : followUp.waitUntil;
+    const waitUntil = after ?? fallback;
+    await prisma.followUp.update({
+      where: { id: followUp.id },
+      data: { ...seen, replyKind: insight.kind, replyNote: insight.note, expectedBy: expectedDate(insight.expectedBy), waitUntil, status: waitUntil <= now ? "DUE" : "WAITING" },
+    });
+    if (insight.kind === "waiting") {
+      await prisma.outgoingEmail.updateMany({ where: { userId, followUpId: followUp.id, status: { in: ["scheduled", "failed"] }, sendAt: { lt: waitUntil } }, data: { status: "canceled", body: null, lastError: "They said they'd answer later." } });
+    }
+    return insight.kind;
+  }
+  const marked = await prisma.followUp.updateMany({
+    where: { id: followUp.id, status: { in: ACTIVE } },
+    data: {
+      ...seen, status: "REPLIED", repliedAt: reply.at, replySource: "gmail", replySeenAt: null,
+      replyKind: insight.kind, replyNote: insight.kind === "action" ? insight.ask ?? insight.note : insight.note, expectedBy: null,
+    },
+  });
+  if (!marked.count) return "skipped" as const;
+  // They answered: a nudge still waiting to go out would cross their reply.
+  await prisma.outgoingEmail.updateMany({ where: { userId, followUpId: followUp.id, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "They replied first." } });
+  // The ball is back with the user; they confirm the goal is done.
+  await prisma.planTask.updateMany({ where: { id: followUp.taskId, userId, status: "WAITING" }, data: { status: "TODO" } });
+  void track(userId, "follow_up_auto_replied", { projectId: followUp.task.projectId, properties: { kind: insight.kind } }).catch(() => undefined);
+  return insight.kind;
+}
+
+/**
+ * Look for replies to the user's open email follow-ups and work out what each means
+ * (applyReplyInsight). Closed ones show on the Do page until the user deals with them.
  */
 export async function checkGmailReplies(userId: string, clerkUserId?: string | null, now = new Date()) {
   const locked = await prisma.gmailConnection.updateMany({
     where: { userId, status: { in: ["active", "error"] }, OR: [{ checkingUntil: null }, { checkingUntil: { lt: now } }] },
     data: { checkingUntil: new Date(now.getTime() + LOCK_MS) },
   });
-  if (!locked.count) return { status: "skipped" as const, replies: 0 };
+  if (!locked.count) return { status: "skipped" as const, replies: 0, updates: 0 };
   try {
     const clerkId = clerkUserId ?? (await prisma.user.findUnique({ where: { id: userId }, select: { clerkUserId: true } }))?.clerkUserId;
     const auth = clerkId ? await googleAccessToken(clerkId, GMAIL_READONLY_SCOPE) : null;
     if (!auth || auth.status !== "ok") {
       await prisma.gmailConnection.update({ where: { userId }, data: { status: "needs_auth", lastError: "Gmail permission is missing or expired.", checkingUntil: null } });
-      return { status: "needs_auth" as const, replies: 0 };
+      return { status: "needs_auth" as const, replies: 0, updates: 0 };
     }
     const followUps = await prisma.followUp.findMany({
-      where: { userId, deletedAt: null, status: { in: ACTIVE }, contactEmail: { not: null }, task: { deletedAt: null } },
+      where: { userId, deletedAt: null, status: { in: ACTIVE }, OR: [{ contactEmail: { not: null } }, { gmailThreadId: { not: null } }], task: { deletedAt: null } },
       orderBy: { waitUntil: "asc" },
       take: MAX_FOLLOW_UPS_PER_CHECK,
-      select: { id: true, taskId: true, contactEmail: true, lastContactAt: true, createdAt: true, task: { select: { projectId: true } } },
+      select: {
+        id: true, taskId: true, status: true, waitUntil: true, contactName: true, contactEmail: true, gmailThreadId: true,
+        lastContactAt: true, createdAt: true, replyCheckedThrough: true,
+        task: { select: { projectId: true, title: true, description: true } },
+      },
     });
+    const timeZone = followUps.length ? await userTimeZone(userId) : "UTC";
     let replies = 0;
+    let updates = 0;
+    let classified = 0;
     for (const followUp of followUps) {
       const email = searchableEmail(followUp.contactEmail);
-      if (!email) continue;
-      const reply = await findReply(auth.token, email, followUp.lastContactAt ?? followUp.createdAt);
-      if (!reply) continue;
-      const marked = await prisma.followUp.updateMany({
-        where: { id: followUp.id, status: { in: ACTIVE } },
-        data: { status: "REPLIED", repliedAt: reply.at, replySource: "gmail", replySeenAt: null, gmailThreadId: reply.threadId },
+      if (!email && !followUp.gmailThreadId) continue;
+      const contact = followUp.lastContactAt ?? followUp.createdAt;
+      const since = followUp.replyCheckedThrough && followUp.replyCheckedThrough > contact ? followUp.replyCheckedThrough : contact;
+      const found = await newestReply(auth.token, { email, threadId: followUp.gmailThreadId, since });
+      if (!found) continue;
+      if (classified >= MAX_CLASSIFY_PER_CHECK) break;
+      classified++;
+      const insight = await classifyReply({
+        userId, projectId: followUp.task.projectId, taskTitle: followUp.task.title, taskNotes: followUp.task.description, contactName: followUp.contactName,
+        userMessage: found.userMessage, reply: found.reply, autoReply: isAutoReply(found.reply.headers, found.reply.subject), today: todayLabel(timeZone, now),
       });
-      if (!marked.count) continue;
-      replies++;
-      // They answered: a nudge still waiting to go out would cross their reply.
-      await prisma.outgoingEmail.updateMany({ where: { userId, followUpId: followUp.id, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "They replied first." } });
-      await completeTask(userId, followUp.taskId).catch(() => null);
-      void track(userId, "follow_up_auto_replied", { projectId: followUp.task.projectId }).catch(() => undefined);
+      const outcome = await applyReplyInsight(userId, followUp, found.reply, insight, timeZone, now);
+      if (["resolved", "action", "reply"].includes(outcome)) replies++;
+      else if (outcome === "waiting" || outcome === "auto_reply") updates++;
     }
     await prisma.gmailConnection.update({ where: { userId }, data: { status: "active", lastError: null, lastCheckedAt: now, checkingUntil: null, account: auth.account } });
-    return { status: "active" as const, replies };
+    return { status: "active" as const, replies, updates };
   } catch (error) {
     const needsAuth = isAuthError(error);
     const message = error instanceof Error ? error.message.slice(0, 300) : "Gmail check failed.";
     await prisma.gmailConnection.update({ where: { userId }, data: { status: needsAuth ? "needs_auth" : "error", lastError: message, lastCheckedAt: now, checkingUntil: null } }).catch(() => null);
     if (!needsAuth) console.error("[Gmail] check failed:", message);
-    return { status: needsAuth ? ("needs_auth" as const) : ("error" as const), replies: 0 };
+    return { status: needsAuth ? ("needs_auth" as const) : ("error" as const), replies: 0, updates: 0 };
   }
 }
 
@@ -238,7 +354,12 @@ export async function checkDueGmail(now = new Date(), budgetMs = 50_000) {
       results.push("paused");
       continue;
     }
-    results.push((await checkGmailReplies(userId, user.clerkUserId, now)).status);
+    const result = await checkGmailReplies(userId, user.clerkUserId, now);
+    results.push(result.status);
+    if (result.status === "active" && Date.now() - started < budgetMs) {
+      const { discoverIfDue } = await import("@/lib/gmailDiscovery");
+      await discoverIfDue(userId, user.clerkUserId, now).catch((error) => console.error("[Gmail] discovery failed:", error instanceof Error ? error.message : error));
+    }
   }
   return results;
 }
