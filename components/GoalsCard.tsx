@@ -31,11 +31,12 @@ type Goal = {
   completedAt: string | null;
   position: number;
   progress: Progress;
+  drafts?: Array<{ id: string; title: string; href: string }>;
 };
 
 type CheckIn = { eventId: string; goalId: string; goalTitle: string; title: string; date: string; start: string; end: string };
 type Waiting = { contactName: string; waitUntil: string; due: boolean };
-type Payload = { project: { id: string; title: string }; goals: Goal[]; checkIns: CheckIn[] };
+type Payload = { project: { id: string; title: string }; goals: Goal[]; checkIns: CheckIn[]; research?: boolean };
 
 const LENGTHS = [30, 45, 60, 90, 120];
 
@@ -61,7 +62,7 @@ export default function GoalsCard() {
   const [waiting, setWaiting] = useState<Record<string, Waiting>>({});
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ id: string; panel: "event" | "edit" | "wait" } | null>(null);
+  const [open, setOpen] = useState<{ id: string; panel: "event" | "edit" | "wait" | "draft" } | null>(null);
   const [askAfter, setAskAfter] = useState<{ id: string; title: string; tracking: boolean } | null>(null);
   const [showAchieved, setShowAchieved] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -71,7 +72,7 @@ export default function GoalsCard() {
       const response = await fetch("/api/goals", { cache: "no-store" });
       const data = (await response.json()) as { ok?: boolean } & Partial<Payload>;
       if (!response.ok || !data.ok) throw new Error();
-      setPayload({ project: data.project!, goals: data.goals ?? [], checkIns: data.checkIns ?? [] });
+      setPayload({ project: data.project!, goals: data.goals ?? [], checkIns: data.checkIns ?? [], research: data.research });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -241,7 +242,7 @@ export default function GoalsCard() {
         <ul className="mt-3 divide-y divide-slate-100">
           {openGoals.map((goal, index) => {
             const panel = open?.id === goal.id ? open.panel : null;
-            const toggle = (next: "event" | "edit" | "wait") => setOpen(panel === next ? null : { id: goal.id, panel: next });
+            const toggle = (next: "event" | "edit" | "wait" | "draft") => setOpen(panel === next ? null : { id: goal.id, panel: next });
             return (
               <li
                 key={goal.id}
@@ -277,6 +278,7 @@ export default function GoalsCard() {
                   onEvent={() => toggle("event")}
                   onEdit={() => toggle("edit")}
                   onWait={() => toggle("wait")}
+                  onDraft={() => toggle("draft")}
                 />
                 {panel === "event" ? <EventForm goal={goal} onCancel={() => setOpen(null)} onSaved={() => { setOpen(null); changed(); }} /> : null}
                 {panel === "edit" ? (
@@ -287,6 +289,7 @@ export default function GoalsCard() {
                     onDelete={() => void remove(goal)}
                   />
                 ) : null}
+                {panel === "draft" ? <DraftForm goal={goal} research={Boolean(payload?.research)} onCancel={() => setOpen(null)} onSaved={() => { setOpen(null); void load(); }} /> : null}
                 {panel === "wait" ? <WaitOnForm taskId={goal.id} taskTitle={goal.title} onDone={() => { setOpen(null); void load(); }} onCancel={() => setOpen(null)} /> : null}
               </li>
             );
@@ -319,7 +322,7 @@ export default function GoalsCard() {
   );
 }
 
-function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait, dragHandle }: {
+function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait, onDraft, dragHandle }: {
   goal: Goal;
   dragHandle?: React.ReactNode;
   now: number;
@@ -329,6 +332,7 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait,
   onEvent: () => void;
   onEdit: () => void;
   onWait: () => void;
+  onDraft: () => void;
 }) {
   const { progress } = goal;
   const due = goal.dueAt ? new Date(goal.dueAt) : null;
@@ -366,6 +370,13 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait,
             <div className="h-1.5 rounded-full bg-emerald-500" style={{ width: `${percent}%` }} />
           </div>
         ) : null}
+        {goal.drafts?.length ? (
+          <p className="mt-1 flex flex-wrap gap-x-2 text-xs">
+            {goal.drafts.map((draft) => (
+              <Link key={draft.id} href={draft.href} className="truncate font-medium text-indigo-800 hover:underline">Draft: {draft.title}</Link>
+            ))}
+          </p>
+        ) : null}
         <p className="mt-1.5 text-xs text-slate-600">
           {progress.next ? <>Next event: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming event."}
         </p>
@@ -380,6 +391,9 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait,
           >
             Plan events
           </Link>
+          <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, plan, email or checklist for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
+            Draft…
+          </button>
           {!waiting ? (
             <button type="button" onClick={onWait} title="Track that you're waiting on someone for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900">
               Waiting on someone
@@ -552,6 +566,80 @@ function EventForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => voi
         </button>
         <button type="button" onClick={onCancel} className="text-sm font-medium text-slate-600 hover:underline">Cancel</button>
       </div>
+    </form>
+  );
+}
+
+const DRAFT_KINDS = [
+  { id: "proposal", label: "Proposal" },
+  { id: "plan", label: "Plan" },
+  { id: "email", label: "Email" },
+  { id: "checklist", label: "Checklist" },
+  { id: "brief", label: "Brief" },
+] as const;
+
+/** "Draft this": Mate-E writes a document for the goal from the project's context, optionally with cited web research. */
+function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research: boolean; onSaved: () => void; onCancel: () => void }) {
+  const [kind, setKind] = useState<(typeof DRAFT_KINDS)[number]["id"]>("proposal");
+  const [notes, setNotes] = useState("");
+  const [useResearch, setUseResearch] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const response = await fetch("/api/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goalId: goal.id, template: kind, notes, research: research && useResearch, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; title?: string; href?: string; researchNote?: string | null } | null;
+      if (!response.ok || !data?.ok || !data.href) throw new Error(data?.error || "Couldn't write the draft.");
+      const href = data.href;
+      toast.success(`Drafted "${data.title}"`, { description: data.researchNote || undefined, action: { label: "Open", onClick: () => { window.location.href = href; } } });
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't write the draft.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3">
+      <p className="text-xs font-medium text-indigo-950">Draft something for &ldquo;{goal.title}&rdquo;</p>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What to draft">
+        {DRAFT_KINDS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="radio"
+            aria-checked={kind === item.id}
+            onClick={() => setKind(item.id)}
+            className={`rounded-full px-3 py-1 text-xs font-medium ${kind === item.id ? "bg-indigo-800 text-white" : "border border-indigo-200 bg-white text-indigo-900"}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
+        What should it cover? (optional)
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} rows={2} placeholder="e.g. For Acme's facilities manager; weekly lawn care, $400/month" className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
+      </label>
+      {research ? (
+        <label className="flex items-center gap-2 text-xs text-slate-700">
+          <input type="checkbox" checked={useResearch} onChange={(event) => setUseResearch(event.target.checked)} />
+          Research the web first (adds cited sources; takes longer)
+        </label>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <button type="submit" disabled={saving} className="rounded-xl bg-indigo-800 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
+          {saving ? (useResearch ? "Researching and writing…" : "Writing…") : "Write draft"}
+        </button>
+        <button type="button" onClick={onCancel} disabled={saving} className="text-sm font-medium text-slate-600 hover:underline">Cancel</button>
+      </div>
+      <p className="text-[11px] text-slate-500">Saved to your captures, linked to this goal. Counts as one AI request.</p>
     </form>
   );
 }

@@ -31,6 +31,9 @@ export const ANALYTICS_EVENTS = [
   // Goals and weekly review
   "goal_created",
   "goal_status_changed",
+  // Documents and research
+  "document_drafted",
+  "web_research",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

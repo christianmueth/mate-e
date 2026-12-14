@@ -24,7 +24,9 @@ export function toMemoryItem(item: { id: string; kind: string; content: string; 
     kind: item.kind,
     content: item.content,
     aboutUser: item.projectId === null,
-    source: item.sourceRef?.split(":")[0] || "user",
+    source: item.sourceRef && /^https?:\/\//i.test(item.sourceRef) ? "web" : item.sourceRef?.split(":")[0] || "user",
+    /** The web page a researched fact came from. */
+    sourceUrl: item.sourceRef && /^https?:\/\//i.test(item.sourceRef) ? item.sourceRef : null,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };

@@ -391,6 +391,8 @@ model Deck {
   source        String?
   /// WorkspaceProject the deck (capture) belongs to. Plain id, no FK, so deleting a project never deletes captures.
   projectId     String?
+  /// Goal (PlanTask) a drafted document was written for ("Draft this"). Plain id, no FK.
+  taskId        String?
   /// Readable address for a capture (briefing): /briefings/<slug>, unique per user. Set from the title.
   slug          String?
   createdAt     DateTime       @default(now())
@@ -401,6 +403,7 @@ model Deck {
 
   @@unique([userId, slug])
   @@index([userId, projectId, createdAt])
+  @@index([userId, taskId])
 }
 
 model Card {
