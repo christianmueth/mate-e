@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { promptDialog } from "@/components/AppDialog";
 
 export default function RegenerateDeckButton({ deckId }: { deckId: string }) {
   const [busy, setBusy] = useState(false);
@@ -9,8 +10,21 @@ export default function RegenerateDeckButton({ deckId }: { deckId: string }) {
 
   async function onClick() {
     if (busy) return;
-    const count = Number(prompt("How many new workspace items should this workspace add? (5-50)", "12"));
-    if (!count || isNaN(count)) return;
+    const answer = await promptDialog({
+      title: "Refresh workspace",
+      label: "How many new items should Mate-E add? (5 to 50)",
+      defaultValue: "12",
+      inputType: "number",
+      min: 5,
+      max: 50,
+      confirmLabel: "Add items",
+      validate: (value) => {
+        const number = Number(value);
+        return Number.isInteger(number) && number >= 5 && number <= 50 ? null : "Enter a whole number from 5 to 50.";
+      },
+    });
+    if (answer === null) return;
+    const count = Number(answer);
 
     setBusy(true);
     const t = toast.loading("Refreshing workspace guidance...");
@@ -24,8 +38,8 @@ export default function RegenerateDeckButton({ deckId }: { deckId: string }) {
       if (!res.ok) throw new Error(json?.error || "Failed");
       toast.success(`Added ${json.added} new workspace items`);
       router.refresh();
-    } catch (e: any) {
-      toast.error(e?.message || "Could not refresh workspace guidance");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Could not refresh workspace guidance");
     } finally {
       toast.dismiss(t); setBusy(false);
     }

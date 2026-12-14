@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { confirmDialog } from "@/components/AppDialog";
 
 export default function DeleteCardButton({ cardId }: { cardId: string }) {
   const [busy, setBusy] = useState(false);
@@ -9,7 +10,7 @@ export default function DeleteCardButton({ cardId }: { cardId: string }) {
 
   async function onDelete() {
     if (busy) return;
-    if (!confirm("Remove this AI checkpoint?")) return;
+    if (!(await confirmDialog({ title: "Remove this AI checkpoint?", confirmLabel: "Remove", tone: "danger" }))) return;
 
     setBusy(true);
     try {
@@ -17,8 +18,8 @@ export default function DeleteCardButton({ cardId }: { cardId: string }) {
       if (!res.ok) throw new Error("We couldn't remove this AI checkpoint.");
       toast.success("AI checkpoint removed");
       router.refresh(); // ✅ re-renders the server page without a function prop
-    } catch (e: any) {
-      toast.error(e?.message || "We couldn't remove this AI checkpoint.");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "We couldn't remove this AI checkpoint.");
       setBusy(false);
     }
   }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 
 export default function DeleteAllDecksButton() {
   const [isConfirming, setIsConfirming] = useState(false);
@@ -28,7 +29,7 @@ export default function DeleteAllDecksButton() {
       router.refresh();
     } catch (error) {
       console.error('Error deleting decks:', error);
-      alert('We could not remove your workspaces.');
+      toast.error('We could not remove your workspaces.');
     } finally {
       setIsDeleting(false);
       setIsConfirming(false);

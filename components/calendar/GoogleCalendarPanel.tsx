@@ -5,6 +5,7 @@ import { useUser } from "@clerk/nextjs";
 import { toast } from "sonner";
 import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
 import { CALENDAR_SCOPES } from "@/lib/googleScopes";
+import { confirmDialog } from "@/components/AppDialog";
 
 /**
  * Google Calendar bar on the calendar: connect, sync status, sync now, what syncs, and
@@ -141,7 +142,13 @@ export default function GoogleCalendarPanel({ onChanged }: { onChanged: () => vo
   }
 
   async function disconnect() {
-    if (!window.confirm("Stop syncing with Google Calendar? Google events will be removed from Mate-E. Events already copied to Google stay in Google.")) return;
+    const ok = await confirmDialog({
+      title: "Stop syncing with Google Calendar?",
+      message: "Google events will be removed from Mate-E. Events already copied to Google stay in Google.",
+      confirmLabel: "Stop syncing",
+      tone: "danger",
+    });
+    if (!ok) return;
     setBusy("disconnect");
     try {
       const response = await fetch("/api/google-calendar", { method: "DELETE" });

@@ -14,6 +14,7 @@ import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
 import { EXPORT_FORMATS, type ExportFormat } from "@/lib/captureExport";
 import { captureHref } from "@/lib/routes";
 import CaptureEmailPanel from "@/components/CaptureEmailPanel";
+import { confirmDialog } from "@/components/AppDialog";
 
 // The editor is only needed once someone clicks Edit.
 const CaptureEditor = dynamic(() => import("@/components/CaptureEditor"), {
@@ -67,8 +68,8 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
     setEditing(true);
   }
 
-  function cancelEditing() {
-    if (dirty && !window.confirm("Discard your changes?")) return;
+  async function cancelEditing() {
+    if (dirty && !(await confirmDialog({ title: "Discard your changes?", message: "Your edits to this capture haven't been saved.", confirmLabel: "Discard", cancelLabel: "Keep editing", tone: "danger" }))) return;
     setEditing(false);
   }
 
@@ -149,7 +150,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
 
   async function remove() {
     if (!briefing?.deckId || deleting) return;
-    if (!window.confirm(`Delete "${briefing.title}"? This can't be undone.`)) return;
+    if (!(await confirmDialog({ title: `Delete "${briefing.title}"?`, message: "This can't be undone.", confirmLabel: "Delete", tone: "danger" }))) return;
     setDeleting(true);
     try {
       const response = await fetch(`/api/captures/${briefing.deckId}`, { method: "DELETE" });
@@ -197,7 +198,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
           </Link>
           {briefing && editing ? (
             <div className="flex gap-2 print:hidden">
-              <button type="button" onClick={cancelEditing} disabled={saving} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+              <button type="button" onClick={() => void cancelEditing()} disabled={saving} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                 Cancel
               </button>
               <button type="button" onClick={() => void save()} disabled={saving || !dirty} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600">
