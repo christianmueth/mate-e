@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
 import BillingActions from "@/components/BillingActions";
+import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { hasPremiumAccess } from "@/lib/billing";
 import { getUserBillingState } from "@/lib/db";
 import { getPremiumDisplayPrices, isAnnualBillingConfigured, isStripeCheckoutConfigured, type DisplayPrice } from "@/lib/stripe";
@@ -21,7 +21,8 @@ export default async function BillingPage({
   const authResult = await auth().catch(() => null);
   const clerkUserId = authResult?.userId ?? null;
   if (!clerkUserId) {
-    redirect(`/?next=${encodeURIComponent("/billing")}`);
+    // Visitors (e.g. from the About page's "See plans") see the plans; choosing one needs an account.
+    return <PublicPlans />;
   }
 
   const resolvedSearchParams = await searchParams;
@@ -130,6 +131,33 @@ export default async function BillingPage({
   );
 }
 
+async function PublicPlans() {
+  const [plans, prices] = await Promise.all([getPlans(), getPremiumDisplayPrices().catch(() => ({ month: null, year: null }))]);
+  const premiumPrice = prices.month ? formatPrice(prices.month) : plans.premium.priceCents ? `$${(plans.premium.priceCents / 100).toFixed(2)}/month` : null;
+  const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  return (
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10">
+      <section className="rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-7 text-white shadow-[0_24px_90px_rgba(15,23,42,0.24)]">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-200">Plans</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Free to start; paid plans from $3 per month</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-200">
+          Start on the free plan and upgrade to Premium whenever you need more.
+        </p>
+      </section>
+      <PlanComparison free={plans.free} premium={plans.premium} currentPremium={false} premiumPrice={premiumPrice} signedOut />
+      <section className="flex flex-col items-center gap-3 rounded-[1.75rem] border border-teal-100 bg-white p-6 text-center shadow-sm">
+        <p className="text-sm text-slate-700">Create a free account to get started. You can upgrade from this page any time.</p>
+        {hasClerk ? (
+          <HomeClerkAuthControls nextTarget="/billing" startLabel="Get started" />
+        ) : (
+          <Link href="/do" className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700">Get started</Link>
+        )}
+        <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4">Back to About</Link>
+      </section>
+    </main>
+  );
+}
+
 function pickSearchParam(value: string | string[] | undefined) {
   if (Array.isArray(value)) {
     return value[0] || "";
@@ -208,11 +236,12 @@ function followUpText(value: number | null) {
 }
 
 /** Free vs Premium, straight from the Plan table, so the page always matches the gates. */
-function PlanComparison({ free, premium, currentPremium, premiumPrice }: {
+function PlanComparison({ free, premium, currentPremium, premiumPrice, signedOut = false }: {
   free: PlanDefinition;
   premium: PlanDefinition;
   currentPremium: boolean;
   premiumPrice: string | null;
+  signedOut?: boolean;
 }) {
   const tableRows: Array<{ label: string; free: string; premium: string }> = [
     { label: "Projects", free: countText(free.features.projects, "projects"), premium: countText(premium.features.projects, "projects") },
@@ -242,7 +271,7 @@ function PlanComparison({ free, premium, currentPremium, premiumPrice }: {
           <thead>
             <tr className="border-b border-slate-200 text-slate-500">
               <th scope="col" className="py-2 pr-4 font-medium"><span className="sr-only">Feature</span></th>
-              <th scope="col" className="py-2 pr-4 font-semibold text-slate-950">{free.name}{currentPremium ? "" : " · your plan"}</th>
+              <th scope="col" className="py-2 pr-4 font-semibold text-slate-950">{free.name}{currentPremium || signedOut ? "" : " · your plan"}</th>
               <th scope="col" className="py-2 font-semibold text-teal-800">{premium.name}{premiumPrice ? ` · ${premiumPrice}` : ""}{currentPremium ? " · your plan" : ""}</th>
             </tr>
           </thead>
