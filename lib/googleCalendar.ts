@@ -1,5 +1,7 @@
 import "server-only";
 import { clerkClient } from "@clerk/nextjs/server";
+import { prisma } from "@/lib/db";
+import { can } from "@/lib/entitlements";
 
 /**
  * Read-only Google Calendar access through the user's Google account in Clerk.
@@ -55,10 +57,26 @@ export async function canUseCalendarTest(clerkUserId: string | null | undefined)
  * can grant access, so it follows the same allowlist; set GOOGLE_CALENDAR_SYNC_FOR_EVERYONE=true
  * to open it to all users.
  */
+export type GoogleCalendarAccess = "allowed" | "upgrade" | "unavailable";
+
+/**
+ * Who may sync with Google Calendar. While Google verification is pending, only the
+ * allowlist. Once GOOGLE_CALENDAR_SYNC_FOR_EVERYONE is on, plans that include calendar
+ * sync (build guide: Premium); others are offered the upgrade. The allowlist always has
+ * access, for testing.
+ */
+export async function googleCalendarAccess(clerkUserId: string | null | undefined): Promise<GoogleCalendarAccess> {
+  if (!clerkUserId) return "unavailable";
+  if (process.env.GOOGLE_CALENDAR_SYNC_FOR_EVERYONE === "true") {
+    const user = await prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } }).catch(() => null);
+    if (user && (await can(user.id, "calendarSync"))) return "allowed";
+    return (await isAllowlisted(clerkUserId)) ? "allowed" : "upgrade";
+  }
+  return (await isAllowlisted(clerkUserId)) ? "allowed" : "unavailable";
+}
+
 export async function canUseGoogleCalendar(clerkUserId: string | null | undefined) {
-  if (!clerkUserId) return false;
-  if (process.env.GOOGLE_CALENDAR_SYNC_FOR_EVERYONE === "true") return true;
-  return isAllowlisted(clerkUserId);
+  return (await googleCalendarAccess(clerkUserId)) === "allowed";
 }
 
 async function isAllowlisted(clerkUserId: string | null | undefined) {

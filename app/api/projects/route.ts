@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createProject, listProjects } from "@/lib/activeWorkspaceProject";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { assertCanCreateProject, EntitlementError } from "@/lib/entitlements";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
     if (!title) return NextResponse.json({ ok: false, error: "A project name is required." }, { status: 400 });
     const targetDate = parseOptionalDate(body.targetDate);
     if (targetDate === undefined) return NextResponse.json({ ok: false, error: "Target date is not a valid date." }, { status: 400 });
+    await assertCanCreateProject(userId);
     const project = await createProject(userId, {
       title,
       goal: typeof body.goal === "string" ? body.goal : null,
@@ -35,6 +37,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, project }, { status: 201 });
   } catch (error) {
+    if (error instanceof EntitlementError) return NextResponse.json({ ok: false, error: error.message, code: error.code }, { status: error.status });
     console.error("[Projects] POST failed:", error);
     return NextResponse.json({ ok: false, error: "Unable to create the project." }, { status: 500 });
   }

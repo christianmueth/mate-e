@@ -30,6 +30,7 @@ function ago(iso: string | null) {
 export default function GoogleCalendarPanel({ onChanged }: { onChanged: () => void | Promise<void> }) {
   const { user } = useUser();
   const [available, setAvailable] = useState(false);
+  const [upgrade, setUpgrade] = useState(false);
   const [connection, setConnection] = useState<Connection>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<null | "connect" | "sync" | "disconnect" | "settings">(null);
@@ -39,9 +40,10 @@ export default function GoogleCalendarPanel({ onChanged }: { onChanged: () => vo
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/google-calendar", { cache: "no-store" });
-    const data = (await response.json().catch(() => null)) as { ok?: boolean; available?: boolean; connection?: Connection } | null;
+    const data = (await response.json().catch(() => null)) as { ok?: boolean; available?: boolean; upgrade?: boolean; connection?: Connection } | null;
     if (!response.ok || !data?.ok) return null;
     setAvailable(Boolean(data.available));
+    setUpgrade(Boolean(data.upgrade));
     setConnection(data.connection ?? null);
     setLoaded(true);
     return data;
@@ -151,6 +153,25 @@ export default function GoogleCalendarPanel({ onChanged }: { onChanged: () => vo
       await refresh();
       setBusy(null);
     }
+  }
+
+  // The plan doesn't include sync: offer Premium, and let a past connection be removed.
+  if (loaded && !available && upgrade) {
+    return (
+      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+        <GoogleMark />
+        <p className="min-w-0 flex-1 text-slate-700">
+          <span className="font-medium text-slate-900">Google Calendar</span> · Two-way sync with Google Calendar is included with Premium.
+          {connection ? " Syncing is paused on your current plan." : ""}
+        </p>
+        <a href="/billing" className="rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800">See Premium</a>
+        {connection ? (
+          <button type="button" onClick={() => void disconnect()} disabled={busy !== null} className="text-sm font-medium text-slate-600 hover:text-slate-900 disabled:opacity-60">
+            {busy === "disconnect" ? "Disconnecting…" : "Disconnect"}
+          </button>
+        ) : null}
+      </div>
+    );
   }
 
   if (!loaded || !available) return null;

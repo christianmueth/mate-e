@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { createProject, getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
+import { assertCanCreateProject, EntitlementError } from "@/lib/entitlements";
 
 export class PlanProjectError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -20,6 +21,12 @@ export async function resolvePlanProject(
   const newTitle = typeof body.newProjectTitle === "string" ? body.newProjectTitle.trim().slice(0, 160) : "";
   if (newTitle) {
     if (!options.allowCreate) return { project: await getActiveWorkspaceProject(userId), created: false, isNew: true };
+    try {
+      await assertCanCreateProject(userId);
+    } catch (error) {
+      if (error instanceof EntitlementError) throw new PlanProjectError(error.message, error.status);
+      throw error;
+    }
     const project = await createProject(userId, { title: newTitle, goal: options.goal ?? null, targetDate: options.targetDate ?? null, activate: false });
     return { project, created: true, isNew: true };
   }

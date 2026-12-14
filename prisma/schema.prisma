@@ -511,3 +511,17 @@ model GoogleCalendarSync {
 
   @@index([status, lastSyncedAt])
 }
+
+// What each plan includes (build guide, "Billing tiers and usage limits"). Tiers change by
+// editing these rows, not code. Prices shown in the app come from Stripe; priceCents here
+// is only a fallback label. features: see lib/entitlements.ts (PlanFeatures).
+model Plan {
+  id               String   @id // "free", "premium"
+  name             String
+  priceCents       Int?
+  annualPriceCents Int?
+  aiRequestsPerDay Int
+  features         Json
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}

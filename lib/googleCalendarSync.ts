@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { formatLocal, safeTimeZone, zonedTimeToUtc } from "@/lib/assistant/time";
 import { runAfterResponse } from "@/lib/analytics";
-import { CALENDAR_EVENTS_SCOPE, GoogleApiError, googleAccessToken, googleRequest } from "@/lib/googleCalendar";
+import { CALENDAR_EVENTS_SCOPE, GoogleApiError, googleAccessToken, googleCalendarAccess, googleRequest } from "@/lib/googleCalendar";
 
 /**
  * Two-way sync between a user's Mate-E calendar and their Google primary calendar.
@@ -385,7 +385,20 @@ export async function syncGoogleCalendar(userId: string, now = new Date()): Prom
  * lookup for users without Google Calendar connected.
  */
 export function syncGoogleSoon(userId: string) {
-  runAfterResponse(() => syncGoogleCalendar(userId).catch(() => undefined));
+  runAfterResponse(async () => {
+    if (!(await mayStillSync(userId))) return;
+    await syncGoogleCalendar(userId).catch(() => undefined);
+  });
+}
+
+/**
+ * Background syncs stop when the account no longer has access (the plan changed, or it
+ * left the allowlist). The connection stays, so syncing resumes if access returns.
+ */
+async function mayStillSync(userId: string) {
+  const connected = await prisma.googleCalendarSync.findUnique({ where: { userId }, select: { user: { select: { clerkUserId: true } } } });
+  if (!connected) return false;
+  return (await googleCalendarAccess(connected.user.clerkUserId)) === "allowed";
 }
 
 /** After the user grants access: start (or resume) syncing and run the first sync. */
@@ -427,6 +440,12 @@ export async function syncDueConnections(now = new Date(), budgetMs = 50_000) {
   const results: Array<{ userId: string; status: string }> = [];
   for (const { userId } of due) {
     if (Date.now() - started > budgetMs) break;
+    if (!(await mayStillSync(userId))) {
+      // Leave the queue until the user syncs again with access (opening the calendar does).
+      await prisma.googleCalendarSync.updateMany({ where: { userId }, data: { status: "paused" } });
+      results.push({ userId, status: "paused" });
+      continue;
+    }
     const result = await syncGoogleCalendar(userId);
     results.push({ userId, status: result.status });
   }

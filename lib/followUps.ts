@@ -10,7 +10,6 @@ import { completeTask, getTask } from "@/lib/tasks";
  * nudge. Mate-E drafts and reminds; it never sends anything itself.
  */
 
-export const FOLLOW_UP_LIMITS = { free: 3, premium: Infinity } as const;
 export const FOLLOW_UP_CHANNELS = ["email", "phone", "message", "other"] as const;
 const ACTIVE = ["WAITING", "DUE"];
 
@@ -57,10 +56,9 @@ export function followUpForClient(item: FollowUpRecord, now = new Date()) {
 }
 
 async function followUpLimit(userId: string) {
-  const { hasPremiumAccess } = await import("@/lib/billing");
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true, stripeSubscriptionStatus: true, stripeCurrentPeriodEnd: true } });
-  const premium = user?.plan === "PREMIUM" || hasPremiumAccess(user?.stripeSubscriptionStatus ?? null, user?.stripeCurrentPeriodEnd ?? null);
-  return premium ? FOLLOW_UP_LIMITS.premium : FOLLOW_UP_LIMITS.free;
+  const { entitlementsFor } = await import("@/lib/entitlements");
+  const { premium, plan } = await entitlementsFor(userId);
+  return { limit: plan.features.followUps ?? Infinity, premium };
 }
 
 function cleanEmail(value: unknown) {
@@ -104,12 +102,17 @@ export async function createFollowUp(userId: string, input: {
 
   const existing = await prisma.followUp.findFirst({ where: { userId, taskId: task.id, deletedAt: null, status: { in: ACTIVE } }, select: { id: true } });
   if (!existing) {
-    const [limit, active] = await Promise.all([
+    const [{ limit, premium }, active] = await Promise.all([
       followUpLimit(userId),
       prisma.followUp.count({ where: { userId, deletedAt: null, status: { in: ACTIVE } } }),
     ]);
     if (active >= limit) {
-      throw new FollowUpError(`The Free plan tracks ${limit} follow-ups at a time. Close one, or upgrade to Premium for unlimited follow-ups.`, 403);
+      throw new FollowUpError(
+        premium
+          ? `You can track ${limit} follow-ups at a time. Close one first.`
+          : `The Free plan tracks ${limit} follow-ups at a time. Close one, or upgrade to Premium for more.`,
+        403
+      );
     }
   }
 

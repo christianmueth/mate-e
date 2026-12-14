@@ -2,12 +2,13 @@ import { NextResponse, after } from "next/server";
 import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { prisma, getUserBillingState } from "@/lib/db";
-import { getAppUrl, getStripe, getStripePremiumPriceId, isStripeCheckoutConfigured } from "@/lib/stripe";
+import { getAppUrl, getStripe, getStripePriceId, isAnnualBillingConfigured, isStripeCheckoutConfigured, type BillingInterval } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function POST() {
+// POST /api/billing/checkout — { interval?: "month" | "year" } opens Stripe Checkout for Premium.
+export async function POST(request: Request) {
   try {
     const { userId: clerkUserId } = await auth();
     if (!clerkUserId) {
@@ -16,6 +17,12 @@ export async function POST() {
 
     if (!isStripeCheckoutConfigured()) {
       return NextResponse.json({ ok: false, error: "Stripe checkout is not configured." }, { status: 503 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as { interval?: unknown };
+    const interval: BillingInterval = body.interval === "year" ? "year" : "month";
+    if (interval === "year" && !isAnnualBillingConfigured()) {
+      return NextResponse.json({ ok: false, error: "Annual billing isn't available yet." }, { status: 400 });
     }
 
     const billingState = await getUserBillingState(clerkUserId);
@@ -53,7 +60,7 @@ export async function POST() {
       allow_promotion_codes: true,
       line_items: [
         {
-          price: getStripePremiumPriceId(),
+          price: getStripePriceId(interval),
           quantity: 1,
         },
       ],
@@ -61,6 +68,7 @@ export async function POST() {
         clerkUserId,
         userId: billingState.userId,
         plan: "premium",
+        interval,
       },
       subscription_data: {
         metadata: {
@@ -78,7 +86,7 @@ export async function POST() {
     }
 
     const userId = billingState.userId;
-    after(() => track(userId, "checkout_started", { properties: { sessionId: session.id } }));
+    after(() => track(userId, "checkout_started", { properties: { sessionId: session.id, interval } }));
     return NextResponse.json({ ok: true, url: session.url });
   } catch (error) {
     console.error("[BillingCheckout] POST failed:", error);

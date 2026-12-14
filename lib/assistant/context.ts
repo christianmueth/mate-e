@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { formatLocal, describeNow } from "@/lib/assistant/time";
+import { memoryCutoff } from "@/lib/entitlements";
 
 const MAX_TASKS = 40;
 const MAX_MEMORIES = 10;
@@ -11,6 +12,8 @@ const MAX_MEMORIES = 10;
  */
 export async function buildAssistantContext(userId: string, projectId: string, timeZone: string, now = new Date()) {
   const horizon = new Date(now.getTime() + 14 * 86_400_000);
+  // The plan decides how far back memory reaches (Free: the last 7 days).
+  const cutoff = await memoryCutoff(userId, now);
   const [project, tasks, events, memories, followUps] = await Promise.all([
     prisma.workspaceProject.findUnique({
       where: { id: projectId },
@@ -29,7 +32,7 @@ export async function buildAssistantContext(userId: string, projectId: string, t
       select: { id: true, title: true, startsAt: true, endsAt: true, projectId: true },
     }),
     prisma.projectMemory.findMany({
-      where: { userId, deletedAt: null, OR: [{ projectId }, { projectId: null }] },
+      where: { userId, deletedAt: null, OR: [{ projectId }, { projectId: null }], ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
       orderBy: { createdAt: "desc" },
       take: MAX_MEMORIES,
       select: { id: true, kind: true, content: true, projectId: true },

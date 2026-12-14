@@ -54,3 +54,42 @@ export function getStripe() {
 
   return global.stripeClient;
 }
+
+export type BillingInterval = "month" | "year";
+
+/** Annual billing is offered when STRIPE_PREMIUM_ANNUAL_PRICE_ID is set (a yearly recurring price). */
+export function getStripePriceId(interval: BillingInterval) {
+  if (interval === "year") {
+    const annual = readEnv("STRIPE_PREMIUM_ANNUAL_PRICE_ID");
+    if (!annual) throw new Error("Annual billing is not configured.");
+    return annual;
+  }
+  return getStripePremiumPriceId();
+}
+
+export function isAnnualBillingConfigured() {
+  return isStripeCheckoutConfigured() && Boolean(readEnv("STRIPE_PREMIUM_ANNUAL_PRICE_ID"));
+}
+
+export type DisplayPrice = { amount: number; currency: string; interval: BillingInterval };
+
+let priceCache: { at: number; prices: Partial<Record<BillingInterval, DisplayPrice>> } | null = null;
+
+/** Premium's monthly and yearly prices from Stripe, for display. Cached for 10 minutes. */
+export async function getPremiumDisplayPrices(): Promise<Partial<Record<BillingInterval, DisplayPrice>>> {
+  if (priceCache && Date.now() - priceCache.at < 600_000) return priceCache.prices;
+  const prices: Partial<Record<BillingInterval, DisplayPrice>> = {};
+  if (!isStripeCheckoutConfigured()) return prices;
+  const ids: Array<[BillingInterval, string]> = [["month", readEnv("STRIPE_PREMIUM_PRICE_ID")]];
+  if (readEnv("STRIPE_PREMIUM_ANNUAL_PRICE_ID")) ids.push(["year", readEnv("STRIPE_PREMIUM_ANNUAL_PRICE_ID")]);
+  await Promise.all(ids.map(async ([interval, id]) => {
+    try {
+      const price = await getStripe().prices.retrieve(id);
+      if (typeof price.unit_amount === "number") prices[interval] = { amount: price.unit_amount, currency: price.currency, interval };
+    } catch (error) {
+      console.warn("[stripe] price lookup failed:", error instanceof Error ? error.message : error);
+    }
+  }));
+  priceCache = { at: Date.now(), prices };
+  return prices;
+}
