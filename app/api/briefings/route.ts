@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { can } from "@/lib/entitlements";
 import { customInstructionLimit, ensureBriefingInstruction, instructionForClient, runForClient } from "@/lib/scheduledRuns";
 
 export const runtime = "nodejs";
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
       }),
       customInstructionLimit(userId),
     ]);
+    const dailyBriefing = await can(userId, "dailyBriefing");
     // Only the newest briefing matters, and only while it is from the last day.
     const latestBriefing = runs.find((run) => run.kind === "briefing" && Date.now() - run.createdAt.getTime() < 20 * 3_600_000);
     const others = runs.filter((run) => run.kind !== "briefing").slice(0, 5);
@@ -34,6 +36,8 @@ export async function GET(request: Request) {
       briefing: instructionForClient(briefing),
       instructions: instructions.map(instructionForClient),
       limit,
+      // "weekly": the plan sends the briefing on Mondays only.
+      briefingFrequency: dailyBriefing ? "daily" : "weekly",
       runs: [...(latestBriefing ? [latestBriefing] : []), ...others].map(runForClient),
     });
   } catch (error) {

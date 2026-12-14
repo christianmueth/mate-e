@@ -1,5 +1,6 @@
 import { hasPremiumAccess } from "@/lib/billing";
 import { getUserBillingState, prisma } from "@/lib/db";
+import { getPlans, remainingAi } from "@/lib/entitlements";
 
 export const FREE_TUTOR_CHAT_DAILY_LIMIT = 5;
 export const FREE_PRESENTATION_PLAN_DAILY_LIMIT = 2;
@@ -24,12 +25,38 @@ type UsageEntitlementOptions = {
   featureLabel: string;
 };
 
+/**
+ * The plan's daily AI requests (build guide, billing): the assistant, project guidance and
+ * plan building share one allowance from the Plan table, counted by `remainingAi`.
+ */
 export async function getTutorChatEntitlement(clerkUserId: string): Promise<TutorChatEntitlement> {
-  return getUsageEntitlement(clerkUserId, {
-    mode: "tutor_chat",
-    freeDailyLimit: FREE_TUTOR_CHAT_DAILY_LIMIT,
-    featureLabel: "guided AI requests",
-  });
+  const user = await prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } }).catch(() => null);
+  if (!user) {
+    return {
+      plan: "free",
+      premiumActive: false,
+      dailyCount: 0,
+      dailyLimit: FREE_TUTOR_CHAT_DAILY_LIMIT,
+      remaining: FREE_TUTOR_CHAT_DAILY_LIMIT,
+      locked: false,
+      message: `Free plan includes ${FREE_TUTOR_CHAT_DAILY_LIMIT} AI requests per day.`,
+    };
+  }
+  const allowance = await remainingAi(user.id);
+  const label = `AI request${allowance.limit === 1 ? "" : "s"}`;
+  return {
+    plan: allowance.premium ? "premium" : "free",
+    premiumActive: allowance.premium,
+    dailyCount: allowance.used,
+    dailyLimit: allowance.limit,
+    remaining: allowance.remaining,
+    locked: allowance.remaining <= 0,
+    message: allowance.remaining > 0
+      ? `${allowance.remaining} of ${allowance.limit} ${label} left today.`
+      : allowance.premium
+        ? `You've used today's ${allowance.limit} ${label}. They reset at midnight UTC.`
+        : `Free plan limit reached (${allowance.limit} a day). Upgrade to Premium for ${(await getPlans()).premium.aiRequestsPerDay} a day.`,
+  };
 }
 
 export async function getPresentationPlanEntitlement(clerkUserId: string): Promise<UsageEntitlement> {

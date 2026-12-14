@@ -121,6 +121,7 @@ export default function ScheduledInstructionsCard() {
             <p className="text-sm font-semibold text-slate-950">Morning briefing</p>
             <p className="text-xs text-slate-600">
               {briefing.enabled ? `${briefing.description} (${briefing.timeZone.replace(/_/g, " ")})` : "Off"} · Top 3 priorities placed on your day
+              {briefing.enabled && payload.briefingFrequency === "weekly" ? " · Free plan: sent on Mondays only" : ""}
             </p>
           </div>
           <Toggle label="Morning briefing on" checked={briefing.enabled} disabled={busy === briefing.id} onChange={(value) => void patch(briefing, { enabled: value })} />

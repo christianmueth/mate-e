@@ -7,6 +7,7 @@ import { buildBriefing, type BriefingData } from "@/lib/briefing";
 import type { ReviewData } from "@/lib/weeklyReview";
 import { describeSchedule, formatSchedule, isDaytime, nextRunAt, parseSchedule } from "@/lib/schedule";
 import { getAppUrl } from "@/lib/stripe";
+import { localDay } from "@/lib/assistant/time";
 
 /**
  * Scheduled instructions (build guide, Feature 3): a general scheduler whose first
@@ -16,7 +17,6 @@ import { getAppUrl } from "@/lib/stripe";
  */
 
 export const DEFAULT_BRIEFING_SCHEDULE = "30 7 * * *";
-export const CUSTOM_INSTRUCTION_LIMITS = { free: 1, premium: 10 } as const;
 /** A run claimed this long after its time is too stale for a morning briefing. */
 const STALE_BRIEFING_MS = 3 * 3_600_000;
 
@@ -82,11 +82,11 @@ export async function ensureBriefingInstruction(userId: string, timeZone?: strin
   return existing;
 }
 
+/** Custom scheduled instructions the user's plan allows (the briefing and weekly review aren't counted). */
 export async function customInstructionLimit(userId: string) {
-  const { hasPremiumAccess } = await import("@/lib/billing");
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { plan: true, stripeSubscriptionStatus: true, stripeCurrentPeriodEnd: true } });
-  const premium = user?.plan === "PREMIUM" || hasPremiumAccess(user?.stripeSubscriptionStatus ?? null, user?.stripeCurrentPeriodEnd ?? null);
-  return premium ? CUSTOM_INSTRUCTION_LIMITS.premium : CUSTOM_INSTRUCTION_LIMITS.free;
+  const { entitlementsFor } = await import("@/lib/entitlements");
+  const { plan } = await entitlementsFor(userId);
+  return plan.features.scheduledInstructions ?? 1000;
 }
 
 export class InstructionError extends Error {
@@ -108,15 +108,18 @@ export async function createCustomInstruction(input: {
   if (instruction.length < 4) throw new InstructionError("Say what Mate-E should do.");
   const parsed = parseSchedule(input.schedule);
   if (!parsed || !parsed.days.length) throw new InstructionError("Pick at least one day and a time.");
-  const [limit, active] = await Promise.all([
-    customInstructionLimit(input.userId),
+  const { entitlementsFor, getPlans } = await import("@/lib/entitlements");
+  const [{ premium, plan }, active] = await Promise.all([
+    entitlementsFor(input.userId),
     prisma.scheduledInstruction.count({ where: { userId: input.userId, kind: "custom", deletedAt: null } }),
   ]);
-  if (active >= limit) {
+  const limit = plan.features.scheduledInstructions;
+  if (limit !== null && active >= limit) {
+    const premiumLimit = (await getPlans()).premium.features.scheduledInstructions;
     throw new InstructionError(
-      limit === CUSTOM_INSTRUCTION_LIMITS.free
-        ? `The Free plan includes ${limit} scheduled instruction besides the briefing. Upgrade to Premium for up to ${CUSTOM_INSTRUCTION_LIMITS.premium}, or remove one first.`
-        : `You can have up to ${limit} scheduled instructions. Remove one first.`,
+      premium
+        ? `You can have up to ${limit} scheduled instructions. Remove one first.`
+        : `The Free plan includes ${limit} scheduled instruction${limit === 1 ? "" : "s"} besides the briefing. Upgrade to Premium for ${premiumLimit === null ? "unlimited" : `up to ${premiumLimit}`}, or remove one first.`,
       403
     );
   }
@@ -239,6 +242,20 @@ export async function runInstruction(instruction: Instruction, now = new Date(),
   return { runId: run.id, status, emailed };
 }
 
+/** Weekday (0 = Sunday) in the user's time zone. */
+export function localWeekday(date: Date, timeZone: string) {
+  return localDay(date, timeZone).weekday;
+}
+
+export const WEEKLY_BRIEFING_DAY = 1; // Monday
+
+/** Daily briefings every day; a weekly digest only on Mondays. */
+export async function briefingDueToday(userId: string, timeZone: string, now: Date) {
+  const { can } = await import("@/lib/entitlements");
+  if (await can(userId, "dailyBriefing")) return true;
+  return localWeekday(now, timeZone) === WEEKLY_BRIEFING_DAY;
+}
+
 /** Claim and run every due instruction, oldest first, within a time budget. */
 export async function processDueInstructions(now = new Date(), budgetMs = 45_000) {
   const started = Date.now();
@@ -264,6 +281,11 @@ export async function processDueInstructions(now = new Date(), budgetMs = 45_000
     if (!claim.count) continue;
     if (instruction.kind === "briefing" && now.getTime() - scheduledFor.getTime() > STALE_BRIEFING_MS) {
       summary.stale++;
+      continue;
+    }
+    // On a plan with a weekly digest, the briefing goes out on Mondays only.
+    if (instruction.kind === "briefing" && !(await briefingDueToday(instruction.userId, instruction.timeZone, now))) {
+      summary.skipped++;
       continue;
     }
     const outcome = await runInstruction(instruction, now);

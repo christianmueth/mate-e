@@ -44,7 +44,7 @@ type RunView = {
   } | null;
 };
 
-export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; runs: RunView[] };
+export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; runs: RunView[]; briefingFrequency?: "daily" | "weekly" };
 
 export function browserTimeZone() {
   try {
@@ -234,8 +234,15 @@ export default function BriefingCard() {
       ) : payload.briefing.enabled ? (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
           <p className="text-sm text-slate-700">
-            <span className="font-medium text-slate-950">Morning briefing</span> · {payload.briefing.description}
-            {payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.
+            <span className="font-medium text-slate-950">Morning briefing</span> ·{" "}
+            {payload.briefingFrequency === "weekly" ? (
+              <>
+                Mondays on the Free plan{payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.{" "}
+                <a href="/billing" className="font-medium text-teal-800 hover:underline">Get it every day with Premium</a>.
+              </>
+            ) : (
+              <>{payload.briefing.description}{payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.</>
+            )}
           </p>
           <button
             type="button"

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { memoryCutoff } from "@/lib/entitlements";
 import { callLLMResult } from "@/lib/aiClient";
 import { runAfterResponse } from "@/lib/analytics";
 
@@ -184,9 +185,10 @@ export async function refreshProjectSummary(userId: string, projectId: string, t
 
   const since = project.summaryUpdatedAt ?? new Date(0);
   const recent = new Date(Math.max(since.getTime(), Date.now() - 30 * 86_400_000));
+  const cutoff = await memoryCutoff(userId);
   const [memories, openTasks, doneTasks] = await Promise.all([
     prisma.projectMemory.findMany({
-      where: { userId, deletedAt: null, OR: [{ projectId }, { projectId: null }] },
+      where: { userId, deletedAt: null, OR: [{ projectId }, { projectId: null }], ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
       orderBy: { createdAt: "desc" },
       take: 30,
       select: { kind: true, content: true, createdAt: true },
@@ -299,13 +301,14 @@ Return JSON: {"lines": ["...", "...", "..."]}`;
 
 /** Three-line "welcome back" recap for a project untouched since `since`. */
 export async function buildWelcomeBack(userId: string, projectId: string, since: Date) {
+  const cutoff = await memoryCutoff(userId);
   const [project, memories, openTasks, doneSince, addedSince, upcoming] = await Promise.all([
     prisma.workspaceProject.findFirst({
       where: { id: projectId, userId, deletedAt: null },
       select: { title: true, goal: true, targetDate: true, summary: true },
     }),
     prisma.projectMemory.findMany({
-      where: { userId, deletedAt: null, projectId },
+      where: { userId, deletedAt: null, projectId, ...(cutoff ? { createdAt: { gte: cutoff } } : {}) },
       orderBy: { createdAt: "desc" },
       take: 8,
       select: { kind: true, content: true },
