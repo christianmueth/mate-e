@@ -30,7 +30,7 @@ export async function exportUserData(userId: string) {
   const take = EXPORT_LIMIT;
   const [
     projects, tasks, events, availability, proposals, calendarShares, followUps, memories,
-    assistantActions, scheduledInstructions, scheduledRuns, goals, decks, reasoningRuns, studentState, aiRuns, agentJobs, gmailConnection,
+    assistantActions, scheduledInstructions, scheduledRuns, goals, decks, reasoningRuns, studentState, aiRuns, agentJobs, gmailConnection, outgoingEmails,
   ] = await Promise.all([
     prisma.workspaceProject.findMany({ where, orderBy: { createdAt: "asc" }, take }),
     prisma.planTask.findMany({ where, orderBy: { createdAt: "asc" }, take }),
@@ -61,6 +61,12 @@ export async function exportUserData(userId: string) {
       select: { id: true, projectId: true, goalId: true, instruction: true, status: true, summary: true, deckId: true, proposals: true, steps: true, createdAt: true, finishedAt: true },
     }),
     prisma.gmailConnection.findUnique({ where, select: { account: true, status: true, lastCheckedAt: true, createdAt: true } }),
+    prisma.outgoingEmail.findMany({
+      where,
+      orderBy: { createdAt: "asc" },
+      take,
+      select: { to: true, subject: true, body: true, status: true, sendAt: true, sentAt: true, followUpId: true, deckId: true, createdAt: true },
+    }),
   ]);
 
   return {
@@ -84,6 +90,7 @@ export async function exportUserData(userId: string) {
     aiUsage: aiRuns,
     backgroundJobs: agentJobs,
     gmail: gmailConnection,
+    emailsSentFromMateE: outgoingEmails,
   };
 }
 

@@ -39,6 +39,9 @@ export const ANALYTICS_EVENTS = [
   "gmail_connected",
   "follow_up_auto_replied",
   "gmail_draft_saved",
+  "email_sent",
+  "email_scheduled",
+  "follow_up_rescheduled",
   "gmail_thread_summarized",
   // Progress
   "task_completed",

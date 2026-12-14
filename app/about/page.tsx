@@ -48,7 +48,8 @@ const CALENDAR_USES = [
 const GMAIL_USES = [
   "Notice when someone you're waiting on replies, and close that follow-up for you (you can reopen it).",
   "Summarize your email thread with that person when you ask.",
-  "Use that thread to draft your follow-up, and save the draft to your Gmail drafts when you ask. You send it yourself.",
+  "Use that thread to draft your follow-up, and save the draft to your Gmail drafts when you ask.",
+  "Send a follow-up or a drafted email from your Gmail after you review it and press Send, or at a time you pick. You can cancel a scheduled email until it goes out.",
 ];
 
 export default function AboutPage() {
@@ -117,14 +118,14 @@ export default function AboutPage() {
           <h2 id="gmail" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Gmail</h2>
           <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
             You can connect Gmail so Mate-E keeps track of the people you&rsquo;re waiting on. Connecting is optional. If you connect,
-            Mate-E asks to <strong>read your email and create drafts</strong>, and uses that access only for the follow-ups you set up, to:
+            Mate-E asks to <strong>read your email, create drafts and send email</strong>, and uses that access only for the follow-ups you set up and the emails it drafts for you, to:
           </p>
           <ul className="mt-3 list-disc space-y-1.5 pl-6 text-sm leading-7 text-slate-700 sm:text-base">
             {GMAIL_USES.map((use) => <li key={use}>{use}</li>)}
           </ul>
           <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
-            Mate-E only looks for messages with the people in your follow-ups. It never sends, deletes or labels email, and it does not
-            store the content of your email. It never sells your data, never uses it for advertising, and does not use it to train AI
+            Mate-E only looks for messages with the people in your follow-ups. It sends only emails you reviewed and chose to send, it
+            never deletes or labels email, and it does not store the content of your email. It never sells your data, never uses it for advertising, and does not use it to train AI
             models. You can disconnect at any time. Mate-E&rsquo;s use of information received from Google APIs adheres to the{" "}
             <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-4">
               Google API Services User Data Policy

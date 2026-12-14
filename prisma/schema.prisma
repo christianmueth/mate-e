@@ -51,6 +51,7 @@ model User {
   followUps     FollowUp[]
   googleCalendarSync GoogleCalendarSync?
   gmailConnection GmailConnection?
+  outgoingEmails  OutgoingEmail[]
   scheduledRuns ScheduledRun[]
   agentJobs     AgentJob[]
 }
@@ -253,6 +254,8 @@ model FollowUp {
   replySeenAt   DateTime?
   /// Gmail thread with this person, once found (cleared when Gmail is disconnected).
   gmailThreadId String?
+  /// Nudges sent so far; later nudges are firmer.
+  nudgeCount    Int       @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
@@ -521,6 +524,40 @@ model GmailConnection {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status, lastCheckedAt])
+}
+
+// An email the user chose to send through Gmail: now, or at a time they picked. Mate-E
+// sends only what the user pressed Send or Schedule on. The body is kept only until it is
+// sent or canceled.
+model OutgoingEmail {
+  id             String    @id @default(cuid())
+  userId         String
+  /// The follow-up this nudges, or the goal a "Draft this" email belongs to.
+  followUpId     String?
+  taskId         String?
+  deckId         String?
+  to             String
+  subject        String
+  body           String?
+  /// Gmail thread to reply in, and the message it answers.
+  threadId       String?
+  inReplyTo      String?
+  sendAt         DateTime
+  /// scheduled | sending | sent | failed | canceled
+  status         String    @default("scheduled")
+  /// After sending: wait this many days for a reply (nudge the follow-up, or start one for the goal).
+  checkBackDays  Int?
+  contactName    String?
+  sentAt         DateTime?
+  gmailMessageId String?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, sendAt])
+  @@index([userId, followUpId])
+  @@index([userId, deckId])
 }
 
 model GoogleCalendarSync {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dismissGmailReply, FollowUpError, followUpForClient, reopenFollowUp, resolveFollowUp, restoreFollowUp, type FollowUpOutcome } from "@/lib/followUps";
+import { dismissGmailReply, FollowUpError, followUpForClient, reopenFollowUp, rescheduleFollowUp, resolveFollowUp, restoreFollowUp, type FollowUpOutcome } from "@/lib/followUps";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 
 export const runtime = "nodejs";
@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 const OUTCOMES: FollowUpOutcome[] = ["replied", "nudge", "drop"];
 
-// PATCH /api/follow-ups/:id — { action: "replied" | "nudge" | "drop", days? }, { action: "undo", before },
+// PATCH /api/follow-ups/:id — { action: "replied" | "nudge" | "drop", days?, waitUntil? }, { action: "undo", before },
+// { action: "reschedule", waitUntil? | days? } (remind me at another time),
 // or for replies found in Gmail { action: "dismiss" } (seen it) / { action: "reopen" } (not a reply).
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -23,13 +24,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       await dismissGmailReply(userId, id);
       return NextResponse.json({ ok: true });
     }
+    if (body.action === "reschedule") {
+      const { followUp, before } = await rescheduleFollowUp(userId, id, { waitUntil: body.waitUntil, waitDays: body.days });
+      return NextResponse.json({ ok: true, followUp: followUpForClient(followUp), before });
+    }
     if (body.action === "reopen") {
       const followUp = await reopenFollowUp(userId, id, Number(body.days) || 3);
       return NextResponse.json({ ok: true, followUp: followUpForClient(followUp) });
     }
     const action = OUTCOMES.includes(body.action as FollowUpOutcome) ? (body.action as FollowUpOutcome) : null;
     if (!action) return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
-    const { followUp, before } = await resolveFollowUp(userId, id, action, Number(body.days) || 3);
+    const { followUp, before } = await resolveFollowUp(userId, id, action, Number(body.days) || 3, body.waitUntil);
     return NextResponse.json({ ok: true, followUp: followUpForClient(followUp), before });
   } catch (error) {
     if (error instanceof FollowUpError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });

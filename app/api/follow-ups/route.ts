@@ -3,11 +3,13 @@ import { prisma } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { createFollowUp, FollowUpError, followUpForClient, followUpSelect, unseenGmailReplies } from "@/lib/followUps";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { pendingForFollowUps } from "@/lib/outbox";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// GET /api/follow-ups?scope=project|all — open follow-ups, due ones first, plus replies found in Gmail not yet seen.
+// GET /api/follow-ups?scope=project|all — open follow-ups, due ones first (each with any nudge scheduled to send),
+// plus replies found in Gmail not yet seen.
 export async function GET(request: Request) {
   try {
     const userId = await getRouteUserId();
@@ -20,9 +22,13 @@ export async function GET(request: Request) {
       take: 100,
       select: followUpSelect,
     });
-    const replies = await unseenGmailReplies(userId, projectId);
+    const [replies, pending] = await Promise.all([unseenGmailReplies(userId, projectId), pendingForFollowUps(userId, items.map((item) => item.id))]);
     const now = new Date();
-    return NextResponse.json({ ok: true, followUps: items.map((item) => followUpForClient(item, now)), replies: replies.map((item) => followUpForClient(item, now)) });
+    return NextResponse.json({
+      ok: true,
+      followUps: items.map((item) => ({ ...followUpForClient(item, now), outgoing: pending.get(item.id) ?? null })),
+      replies: replies.map((item) => followUpForClient(item, now)),
+    });
   } catch (error) {
     console.error("[FollowUps] GET failed:", error);
     return NextResponse.json({ ok: false, error: "Unable to load follow-ups." }, { status: 500 });

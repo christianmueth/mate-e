@@ -571,7 +571,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "wait_on",
-      description: "Track that the user is waiting on someone for a goal (sent a proposal, asked a question). Puts the goal in Waiting; Mate-E brings it back with a drafted nudge after the wait. Mate-E never sends messages itself.",
+      description: "Track that the user is waiting on someone for a goal (sent a proposal, asked a question). Puts the goal in Waiting; Mate-E brings it back with a drafted nudge after the wait. You can't send messages: the user sends nudges from the Waiting on list.",
       parameters: {
         type: "object",
         properties: {
@@ -580,6 +580,7 @@ const tools: Record<string, ToolSpec> = {
           contact_email: { type: "string" },
           channel: { type: "string", enum: ["email", "phone", "message", "other"] },
           wait_days: { type: "integer", description: "Days to wait before following up (default 3)." },
+          check_back: { type: "string", description: "Exact local date or date-time to follow up instead of wait_days, e.g. 2026-12-18 or 2026-12-18T09:00 (if they said they'd answer by then, use the day after)." },
         },
         required: ["task_id", "contact_name"],
         additionalProperties: false,
@@ -595,6 +596,7 @@ const tools: Record<string, ToolSpec> = {
           contactEmail: args.contact_email,
           channel: args.channel,
           waitDays: args.wait_days ?? 3,
+          waitUntil: localDate(ctx, args.check_back, "check_back", 9)?.toISOString(),
           via: "assistant",
         });
         return {
@@ -621,13 +623,14 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "resolve_follow_up",
-      description: "Update a follow-up from the Waiting on list: replied (they answered; closes it and the goal), nudge (the user nudged them; wait more days), or drop (stop waiting).",
+      description: "Update a follow-up from the Waiting on list: replied (they answered; closes it and the goal), nudge (the user nudged them themselves; wait again), or drop (stop waiting). To only change when to be reminded, use reschedule_follow_up.",
       parameters: {
         type: "object",
         properties: {
           follow_up_id: { type: "string" },
           outcome: { type: "string", enum: ["replied", "nudge", "drop"] },
           wait_days: { type: "integer", description: "For nudge: days to wait again (default 3)." },
+          check_back: { type: "string", description: "For nudge: exact local date or date-time to check back instead of wait_days." },
         },
         required: ["follow_up_id", "outcome"],
         additionalProperties: false,
@@ -638,13 +641,55 @@ const tools: Record<string, ToolSpec> = {
       const outcome = ["replied", "nudge", "drop"].includes(String(args.outcome)) ? (String(args.outcome) as "replied" | "nudge" | "drop") : null;
       if (!outcome) throw new ToolInputError("outcome must be replied, nudge or drop.");
       try {
-        const { followUp, before } = await resolveFollowUp(ctx.userId, requiredId(args, "follow_up_id"), outcome, Number(args.wait_days) || 3);
+        const { followUp, before } = await resolveFollowUp(ctx.userId, requiredId(args, "follow_up_id"), outcome, Number(args.wait_days) || 3, localDate(ctx, args.check_back, "check_back", 9)?.toISOString());
         const summary = outcome === "replied"
           ? `${followUp.contactName} replied about "${followUp.task.title}"`
           : outcome === "nudge"
             ? `Nudged ${followUp.contactName}; checking back ${formatLocal(followUp.waitUntil, ctx.timeZone).slice(0, 10)}`
             : `Stopped waiting on ${followUp.contactName}`;
         return { kind: "applied", result: { status: followUp.status }, summary, before: { followUpId: followUp.id, ...before }, after: null };
+      } catch (error) {
+        if (error instanceof FollowUpError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, before) {
+      const record = (before ?? {}) as { followUpId?: string };
+      if (!record.followUpId) return;
+      const { restoreFollowUp } = await import("@/lib/followUps");
+      await restoreFollowUp(ctx.userId, record.followUpId, record as Record<string, string>);
+    },
+  },
+
+  reschedule_follow_up: {
+    kind: "write",
+    definition: {
+      name: "reschedule_follow_up",
+      description: "Change when Mate-E reminds the user about a follow-up (snooze it, or move the check-back date), without recording a nudge. E.g. \"remind me about Dana on Friday morning\".",
+      parameters: {
+        type: "object",
+        properties: {
+          follow_up_id: { type: "string" },
+          check_back: { type: "string", description: "Local date or date-time, e.g. 2026-12-18 or 2026-12-18T09:00 (a date alone means 9:00)." },
+          wait_days: { type: "integer", description: "Instead of check_back: days from now." },
+        },
+        required: ["follow_up_id"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const { rescheduleFollowUp, FollowUpError } = await import("@/lib/followUps");
+      const waitUntil = localDate(ctx, args.check_back, "check_back", 9);
+      if (!waitUntil && args.wait_days === undefined) throw new ToolInputError("Give check_back or wait_days.");
+      try {
+        const { followUp, before } = await rescheduleFollowUp(ctx.userId, requiredId(args, "follow_up_id"), { waitUntil: waitUntil?.toISOString(), waitDays: args.wait_days });
+        return {
+          kind: "applied",
+          result: { check_back: formatLocal(followUp.waitUntil, ctx.timeZone) },
+          summary: `Reminder about ${followUp.contactName} moved to ${formatLocal(followUp.waitUntil, ctx.timeZone).replace("T", " ")}`,
+          before: { followUpId: followUp.id, ...before },
+          after: null,
+        };
       } catch (error) {
         if (error instanceof FollowUpError) throw new ToolInputError(error.message);
         throw error;
