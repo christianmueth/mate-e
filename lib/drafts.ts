@@ -22,7 +22,7 @@ export const DRAFT_TEMPLATES = {
   },
   email: {
     label: "Email",
-    guide: "An email: a subject line (\"Subject: ...\"), then a short, friendly, specific message with one clear ask. No more than 180 words.",
+    guide: "An email, ready to send: after the \"#\" title, one line \"Subject: ...\", then the message itself as plain paragraphs (a greeting such as \"Hi [Name],\", no headings, bold or lists unless the content needs a list). Direct and specific: the first paragraph says what you want, with one clear ask and a reply-by date if it helps. Sign off with \"Thanks,\" and no name. No more than 180 words.",
   },
   checklist: {
     label: "Checklist",

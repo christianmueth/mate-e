@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           <li><strong>Account information:</strong> your name, email address and profile picture, and sign-in identifiers from our authentication provider (including Google, if you sign in with Google).</li>
           <li><strong>Content you create:</strong> projects, tasks, plans, notes, calendar events, scheduled instructions, follow-ups, documents, whiteboards, uploads and your conversations with the assistant.</li>
           <li><strong>Google Calendar data, if you connect it:</strong> your calendars and the events on them (titles, times, descriptions and links). See &ldquo;Google user data&rdquo; below.</li>
-          <li><strong>Gmail data, if you connect it:</strong> messages with the people you are waiting on in your follow-ups. Mate-E stores only which email thread belongs to a follow-up and when a reply arrived, not the content of your email. See &ldquo;Google user data&rdquo; below.</li>
+          <li><strong>Gmail data, if you connect it:</strong> messages with the people you are waiting on in your follow-ups, and emails you choose to send from Mate-E. Mate-E stores which email thread belongs to a follow-up and when a reply arrived, not the content of your email; a message you schedule is kept only until it is sent or you cancel it. See &ldquo;Google user data&rdquo; below.</li>
           <li><strong>Payment information:</strong> if you subscribe, our payment processor (Stripe) collects your card details. We receive only your subscription status and billing identifiers, never your full card number.</li>
           <li><strong>Usage and device information:</strong> pages and features used, emails opened or clicked, browser type, time zone, and logs and diagnostics used to keep the service working and secure.</li>
         </ul>
@@ -63,18 +63,22 @@ export default function PrivacyPage() {
         </p>
         <p>
           If you choose to connect Gmail, Mate-E asks Google for permission to read your email (<code>gmail.readonly</code>) and to
-          create drafts (<code>gmail.compose</code>). We use this access only for your follow-ups, the people you have told Mate-E you
-          are waiting on, and only for features you can see in Mate-E:
+          create drafts and send email (<code>gmail.compose</code>). We use this access only for your follow-ups, the people you have
+          told Mate-E you are waiting on, and emails Mate-E drafted for you, and only for features you can see in Mate-E:
         </p>
         <ul>
           <li>noticing when someone you are waiting on replies, and closing that follow-up (you can reopen it);</li>
           <li>summarizing your email thread with that person when you ask;</li>
-          <li>using that thread to draft your follow-up message, and saving the draft to your Gmail drafts when you ask.</li>
+          <li>using that thread to draft your follow-up message, and saving the draft to your Gmail drafts when you ask;</li>
+          <li>sending an email Mate-E drafted (a follow-up or a &ldquo;Draft this&rdquo; email) from your Gmail, but only after you review it and press Send, or at a time you chose with Send later.</li>
         </ul>
         <p>
-          Mate-E searches only for messages to or from the email addresses in your follow-ups. It never sends email, deletes email or
-          changes labels; drafts stay in your Gmail until you send or delete them. Email content is read when needed and is not stored
-          by Mate-E. We keep only the thread&rsquo;s ID and when the reply arrived.
+          Mate-E searches only for messages to or from the email addresses in your follow-ups. It never sends an email you have not
+          reviewed and chosen to send, and it never deletes email or changes labels; drafts stay in your Gmail until you send or delete
+          them. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled follow-up on its own if the person
+          replies first. Email content you receive is read when needed and is not stored by Mate-E. We keep the thread&rsquo;s ID, when the
+          reply arrived, and for emails sent from Mate-E the recipient, subject and time sent. The text of a scheduled email is
+          kept only until it is sent or canceled.
         </p>
         <p>
           To create plans, event titles and times may be sent to our AI provider to process your request. To summarize a thread or draft a
@@ -91,7 +95,8 @@ export default function PrivacyPage() {
           , including the Limited Use requirements.
         </p>
         <p>
-          You can disconnect Gmail in Mate-E at any time; we stop reading your email and delete the thread IDs we kept.
+          You can disconnect Gmail in Mate-E at any time; we stop reading your email, cancel any scheduled emails and delete the
+          thread IDs we kept.
           You can disconnect Google Calendar in Mate-E at any time. When you do, we stop syncing and delete the copies of your Google
           events stored by Mate-E. Events Mate-E already added to your Google Calendar stay there, and you can delete them in Google.
           You can also revoke Mate-E&rsquo;s access in your Google Account&rsquo;s{" "}

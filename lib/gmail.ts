@@ -11,8 +11,9 @@ import { completeTask } from "@/lib/tasks";
  * Gmail for follow-ups (build guide: email integration). With the user's permission Mate-E:
  * - notices when the person a follow-up waits on writes back, and closes the follow-up;
  * - summarizes the email thread with that person, on request;
- * - saves a drafted nudge to Gmail drafts, in the thread, for the user to send.
- * It never sends mail, and stores no mail content: only the thread id and when the reply came.
+ * - saves a drafted email to Gmail drafts, or sends it when the user presses Send (or at the
+ *   time they scheduled; see lib/outbox.ts). Nothing is sent without the user asking.
+ * Reading stores no mail content: only the thread id and when the reply came.
  *
  * Reading and composing are Google "restricted" scopes: until the app passes Google's
  * security assessment only Google test users (the calendar allowlist) can grant them.
@@ -95,6 +96,7 @@ export async function connectGmail(userId: string, clerkUserId: string) {
 export async function disconnectGmail(userId: string) {
   await prisma.$transaction([
     prisma.followUp.updateMany({ where: { userId, gmailThreadId: { not: null } }, data: { gmailThreadId: null } }),
+    prisma.outgoingEmail.updateMany({ where: { userId, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "Gmail was disconnected." } }),
     prisma.gmailConnection.deleteMany({ where: { userId } }),
   ]);
 }
@@ -106,7 +108,7 @@ type Header = { name: string; value: string };
 type Part = { mimeType?: string; filename?: string; headers?: Header[]; body?: { data?: string; size?: number }; parts?: Part[] };
 type Message = { id: string; threadId: string; internalDate?: string; snippet?: string; payload?: Part; labelIds?: string[] };
 
-async function gmailRequest<T>(token: string, method: "GET" | "POST", path: string, options: { params?: Record<string, string | string[]>; body?: unknown } = {}): Promise<T> {
+export async function gmailRequest<T>(token: string, method: "GET" | "POST", path: string, options: { params?: Record<string, string | string[]>; body?: unknown } = {}): Promise<T> {
   const url = new URL(`${GMAIL_API}${path}`);
   for (const [key, value] of Object.entries(options.params ?? {})) {
     for (const item of Array.isArray(value) ? value : [value]) url.searchParams.append(key, item);
@@ -126,7 +128,7 @@ async function gmailRequest<T>(token: string, method: "GET" | "POST", path: stri
   return (await response.json()) as T;
 }
 
-function isAuthError(error: unknown) {
+export function isAuthError(error: unknown) {
   return error instanceof GoogleApiError && (error.status === 401 || (error.status === 403 && /insufficient|scope|permission/i.test(`${error.reason} ${error.message}`) && !/accessNotConfigured|SERVICE_DISABLED/i.test(error.reason)));
 }
 
@@ -145,7 +147,7 @@ export function searchableEmail(value: string | null | undefined) {
   return EMAIL_PATTERN.test(email) && email.length <= 200 ? email : null;
 }
 
-async function token(clerkUserId: string, scope: string) {
+export async function token(clerkUserId: string, scope: string) {
   const auth = await googleAccessToken(clerkUserId, scope);
   if (auth.status !== "ok") throw new GmailError(auth.status === "not_connected" ? "Connect Gmail first." : "Mate-E needs your permission for Gmail again.", 409);
   return auth;
@@ -203,6 +205,8 @@ export async function checkGmailReplies(userId: string, clerkUserId?: string | n
       });
       if (!marked.count) continue;
       replies++;
+      // They answered: a nudge still waiting to go out would cross their reply.
+      await prisma.outgoingEmail.updateMany({ where: { userId, followUpId: followUp.id, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "They replied first." } });
       await completeTask(userId, followUp.taskId).catch(() => null);
       void track(userId, "follow_up_auto_replied", { projectId: followUp.task.projectId }).catch(() => undefined);
     }
@@ -334,18 +338,37 @@ async function gmailFollowUp(userId: string, id: string) {
   return { followUp, clerkUserId: followUp.user.clerkUserId };
 }
 
-/** The thread for a follow-up's context (draft prompts), or null when Gmail isn't usable. */
-export async function followUpThreadText(userId: string, id: string) {
+export function replySubject(subject: string) {
+  const clean = subject.replace(/[\r\n]+/g, " ").trim();
+  return clean ? (/^re:/i.test(clean) ? clean : `Re: ${clean}`) : "";
+}
+
+/**
+ * The follow-up's email thread for drafting and replying: its text, the "Re:" subject that
+ * keeps a reply in the thread, and the message being answered. Null when Gmail isn't usable.
+ */
+export async function followUpThread(userId: string, id: string) {
   try {
     const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
     if ((await gmailAccess(clerkUserId, userId)) !== "allowed") return null;
     const auth = await googleAccessToken(clerkUserId, GMAIL_READONLY_SCOPE);
     if (auth.status !== "ok") return null;
     const thread = await threadFor(auth.token, followUp);
-    return thread?.messages.length ? threadAsText(thread).slice(0, 5000) : null;
+    if (!thread?.messages.length) return null;
+    return {
+      threadId: thread.id,
+      subject: replySubject(thread.subject),
+      inReplyTo: thread.messages[thread.messages.length - 1]?.messageId || null,
+      text: threadAsText(thread).slice(0, 5000),
+    };
   } catch {
     return null;
   }
+}
+
+/** The thread for a follow-up's context (draft prompts), or null when Gmail isn't usable. */
+export async function followUpThreadText(userId: string, id: string) {
+  return (await followUpThread(userId, id))?.text ?? null;
 }
 
 const SUMMARY_PROMPT = `Summarize an email thread for the user, who is waiting on the other person about a task.
@@ -378,6 +401,7 @@ function encodeHeader(value: string) {
 
 /** An RFC 2822 message for Gmail's drafts.create, base64url-encoded. */
 export function buildRawEmail(input: { to: string; subject: string; body: string; inReplyTo?: string | null }) {
+  if (!searchableEmail(input.to)) throw new GmailError("That email address doesn't look right.");
   const replyHeaders = input.inReplyTo && /^<[^\s<>]+>$/.test(input.inReplyTo.trim()) ? [`In-Reply-To: ${input.inReplyTo.trim()}`, `References: ${input.inReplyTo.trim()}`] : [];
   const body = Buffer.from(input.body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64").replace(/.{1,76}/g, "$&\r\n");
   const lines = [
@@ -393,29 +417,45 @@ export function buildRawEmail(input: { to: string; subject: string; body: string
   return Buffer.from(lines.join("\r\n"), "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+export type OutgoingMessage = { to: string; subject: string; body: string; threadId?: string | null; inReplyTo?: string | null };
+
+/** Save a message to the user's Gmail drafts (in its thread when given). Does not send it. */
+export async function createGmailDraft(clerkUserId: string, message: OutgoingMessage) {
+  const auth = await token(clerkUserId, GMAIL_COMPOSE_SCOPE);
+  const raw = buildRawEmail(message);
+  const draft = await gmailRequest<{ id: string; message?: { id: string; threadId?: string } }>(auth.token, "POST", "/drafts", {
+    body: { message: { raw, ...(message.threadId ? { threadId: message.threadId } : {}) } },
+  }).catch((error) => {
+    if (isAuthError(error)) throw new GmailError("Mate-E needs your permission for Gmail again.", 409);
+    throw error;
+  });
+  const messageId = draft.message?.id ?? draft.id;
+  return { draftId: draft.id, url: `https://mail.google.com/mail/${auth.account ? `?authuser=${encodeURIComponent(auth.account)}` : ""}#drafts?compose=${messageId}` };
+}
+
+/** Send a message from the user's Gmail. Only called for a message the user chose to send. */
+export async function sendGmailMessage(clerkUserId: string, message: OutgoingMessage) {
+  const auth = await token(clerkUserId, GMAIL_COMPOSE_SCOPE);
+  const raw = buildRawEmail(message);
+  const sent = await gmailRequest<{ id: string; threadId: string }>(auth.token, "POST", "/messages/send", {
+    body: { raw, ...(message.threadId ? { threadId: message.threadId } : {}) },
+  }).catch((error) => {
+    if (isAuthError(error)) throw new GmailError("Mate-E needs your permission for Gmail again.", 409);
+    throw error;
+  });
+  return { messageId: sent.id, threadId: sent.threadId, account: auth.account };
+}
+
 /** Save the user's (edited) nudge as a Gmail draft, in the thread when there is one. Never sends. */
 export async function saveFollowUpDraft(userId: string, id: string, input: { subject?: unknown; message?: unknown }) {
   const message = typeof input.message === "string" ? input.message.trim().slice(0, 5000) : "";
   if (!message) throw new GmailError("Write the message first.");
   const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
-  const auth = await token(clerkUserId, GMAIL_COMPOSE_SCOPE);
-  const read = await googleAccessToken(clerkUserId, GMAIL_READONLY_SCOPE);
-  const thread = read.status === "ok" ? await threadFor(read.token, followUp).catch(() => null) : null;
-  const last = thread?.messages[thread.messages.length - 1];
-  let subject = typeof input.subject === "string" ? input.subject.trim().slice(0, 200) : "";
-  if (!subject) subject = thread?.subject ? (/^re:/i.test(thread.subject) ? thread.subject : `Re: ${thread.subject}`) : `Following up: ${followUp.task.title}`;
-  const raw = buildRawEmail({ to: searchableEmail(followUp.contactEmail)!, subject, body: message, inReplyTo: last?.messageId });
-  const draft = await gmailRequest<{ id: string; message?: { id: string; threadId?: string } }>(auth.token, "POST", "/drafts", {
-    body: { message: { raw, ...(thread ? { threadId: thread.id } : {}) } },
-  }).catch((error) => {
-    if (isAuthError(error)) throw new GmailError("Mate-E needs your permission for Gmail again.", 409);
-    throw error;
-  });
+  const thread = await followUpThread(userId, id);
+  // In a thread, the "Re:" subject keeps the reply in it.
+  const typed = typeof input.subject === "string" ? input.subject.trim().slice(0, 200) : "";
+  const subject = thread?.subject || typed || `Following up: ${followUp.task.title}`;
+  const draft = await createGmailDraft(clerkUserId, { to: searchableEmail(followUp.contactEmail)!, subject, body: message, threadId: thread?.threadId, inReplyTo: thread?.inReplyTo });
   void track(userId, "gmail_draft_saved", { projectId: followUp.task.projectId, properties: { inThread: Boolean(thread) } }).catch(() => undefined);
-  const messageId = draft.message?.id ?? draft.id;
-  return {
-    draftId: draft.id,
-    inThread: Boolean(thread),
-    url: `https://mail.google.com/mail/${auth.account ? `?authuser=${encodeURIComponent(auth.account)}` : ""}#drafts?compose=${messageId}`,
-  };
+  return { ...draft, inThread: Boolean(thread) };
 }

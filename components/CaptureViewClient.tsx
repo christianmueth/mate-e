@@ -13,6 +13,7 @@ import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/capt
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
 import { EXPORT_FORMATS, type ExportFormat } from "@/lib/captureExport";
 import { captureHref } from "@/lib/routes";
+import CaptureEmailPanel from "@/components/CaptureEmailPanel";
 
 // The editor is only needed once someone clicks Edit.
 const CaptureEditor = dynamic(() => import("@/components/CaptureEditor"), {
@@ -249,6 +250,8 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
             </div>
           ) : null}
         </div>
+
+        {briefing?.deckId && briefing.source === "draft" && !editing ? <CaptureEmailPanel deckId={briefing.deckId} notes={briefing.notes} /> : null}
 
         {loading || !briefing ? (
           <div className="animate-pulse space-y-4 rounded-[1.5rem] border border-slate-200 bg-white p-6">
