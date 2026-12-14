@@ -299,7 +299,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           <div className="absolute bottom-full right-0 z-20 mb-2 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 shadow-lg" role="menu">
             {([
               ["plan", "Make a plan from this conversation", "Opens in Plan after you check the draft"],
-              ["capture", "Capture a briefing from this conversation", "Saved to Capture after you check the draft"],
+              ["capture", "Make a capture briefing from this conversation", "Saved to Capture briefings after you check the draft"],
             ] as const).map(([type, title, detail]) => (
               <button
                 key={type}

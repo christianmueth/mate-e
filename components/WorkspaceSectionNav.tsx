@@ -6,19 +6,16 @@ const items = [
     href: "/do",
     label: "Do",
     matches: ["/do"],
-    priority: "primary",
   },
   {
     href: "/plan",
     label: "Plan",
     matches: ["/plan", "/plan/presentations"],
-    priority: "primary",
   },
   {
     href: "/capture",
     label: "Capture",
     matches: ["/capture"],
-    priority: "secondary",
   },
 ];
 
@@ -43,9 +40,7 @@ export default function WorkspaceSectionNav({
                 href={item.href}
                 className={active
                   ? "rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white"
-                  : item.priority === "secondary"
-                    ? "rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-900"
-                    : "rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+                  : "rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
                 }
               >
                 {item.label}

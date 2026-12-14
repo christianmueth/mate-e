@@ -285,13 +285,13 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
                 <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
               </p>
             ) : null}
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture briefing</p>
             {editing ? (
               <input
                 value={draftTitle}
                 onChange={(event) => setDraftTitle(event.target.value)}
                 maxLength={160}
-                aria-label="Capture title"
+                aria-label="Capture briefing title"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-1 text-3xl font-semibold tracking-tight text-slate-950 outline-none focus:border-slate-900"
               />
             ) : (

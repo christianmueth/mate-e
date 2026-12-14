@@ -5,8 +5,11 @@ import { prisma } from "@/lib/db";
 import { findCaptureByKey } from "@/lib/captures";
 import { captureHref } from "@/lib/routes";
 import CaptureViewClient from "@/components/CaptureViewClient";
+import type { Metadata } from "next";
 
-/** A saved briefing (capture) at /briefings/<slug>. Old id addresses redirect to the slug. */
+export const metadata: Metadata = { title: "Capture briefing · Mate-E" };
+
+/** A saved capture briefing at /briefings/<slug>. Old id addresses redirect to the slug. */
 export default async function BriefingPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug: rawKey } = await params;
   const key = decodeURIComponent(rawKey);

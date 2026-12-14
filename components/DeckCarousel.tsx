@@ -33,7 +33,7 @@ export default async function DeckCarousel({ userId }: { userId: string }) {
                 className="min-w-[240px] snap-start rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white"
               >
                 <div className="font-medium truncate">{d.title}</div>
-                <div className="mt-1 text-xs text-gray-500">{briefingDeck ? "briefing document" : `${d._count.cards} workspace item${d._count.cards === 1 ? "" : "s"}`}</div>
+                <div className="mt-1 text-xs text-gray-500">{briefingDeck ? "capture briefing" : `${d._count.cards} workspace item${d._count.cards === 1 ? "" : "s"}`}</div>
               </Link>
                 );
               })()
