@@ -36,6 +36,10 @@ export const ANALYTICS_EVENTS = [
   "web_research",
   "agent_job_started",
   "agent_job_finished",
+  "gmail_connected",
+  "follow_up_auto_replied",
+  "gmail_draft_saved",
+  "gmail_thread_summarized",
   // Progress
   "task_completed",
   "scheduling_proposal_created",

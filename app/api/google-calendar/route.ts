@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/db";
 import { googleCalendarAccess } from "@/lib/googleCalendar";
+import { GMAIL_SCOPES } from "@/lib/googleScopes";
 import { googleCalendarUser } from "@/lib/googleCalendarApi";
 import { disconnectGoogleCalendar, googleCalendarStatus } from "@/lib/googleCalendarSync";
 
@@ -15,9 +16,13 @@ export async function GET() {
   const access = await googleCalendarAccess(clerkUserId);
   if (access === "unavailable") return NextResponse.json({ ok: true, available: false });
   const user = await prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } });
-  const connection = user ? await googleCalendarStatus(user.id) : null;
+  const [connection, gmail] = user
+    ? await Promise.all([googleCalendarStatus(user.id), prisma.gmailConnection.findUnique({ where: { userId: user.id }, select: { id: true } })])
+    : [null, null];
+  // Scopes of other Google features, asked for again so connecting the calendar keeps them.
+  const keepScopes = gmail ? GMAIL_SCOPES : [];
   // "upgrade": the plan doesn't include sync; the panel offers Premium (and disconnecting).
-  return NextResponse.json({ ok: true, available: access === "allowed", upgrade: access === "upgrade", connection }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ok: true, available: access === "allowed", upgrade: access === "upgrade", connection, keepScopes }, { headers: { "Cache-Control": "no-store" } });
 }
 
 // PATCH /api/google-calendar { pushEnabled?, pullEnabled? }

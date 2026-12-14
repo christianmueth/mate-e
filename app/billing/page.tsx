@@ -221,6 +221,7 @@ function PlanComparison({ free, premium, currentPremium, premiumPrice }: {
     { label: "Project memory", free: memoryText(free.features.memoryDays), premium: memoryText(premium.features.memoryDays) },
     { label: "Morning briefing", free: briefingText(free.features.briefing), premium: briefingText(premium.features.briefing) },
     { label: "Google Calendar sync", free: free.features.calendarSync ? "Two-way" : "Not included", premium: premium.features.calendarSync ? "Two-way" : "Not included" },
+    { label: "Gmail for follow-ups", free: free.features.gmail ? "Included" : "Not included", premium: premium.features.gmail ? "Included" : "Not included" },
     { label: "Follow-ups", free: followUpText(free.features.followUps), premium: followUpText(premium.features.followUps) },
     {
       label: "Scheduled instructions",

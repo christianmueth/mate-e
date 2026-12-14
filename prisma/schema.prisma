@@ -50,6 +50,7 @@ model User {
   aiRuns        AiRun[]
   followUps     FollowUp[]
   googleCalendarSync GoogleCalendarSync?
+  gmailConnection GmailConnection?
   scheduledRuns ScheduledRun[]
   agentJobs     AgentJob[]
 }
@@ -245,6 +246,13 @@ model FollowUp {
   lastContactAt DateTime?
   waitUntil     DateTime
   status        String    @default("WAITING") // WAITING, DUE, REPLIED, DROPPED
+  /// When the reply came, and how Mate-E learned of it: "user" (Got a reply) or "gmail".
+  repliedAt     DateTime?
+  replySource   String?
+  /// The user has seen a reply Mate-E found in Gmail.
+  replySeenAt   DateTime?
+  /// Gmail thread with this person, once found (cleared when Gmail is disconnected).
+  gmailThreadId String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
@@ -496,6 +504,25 @@ model StudentState {
 
 /// Two-way sync between a user's Mate-E calendar and their Google primary calendar.
 /// OAuth tokens are held by Clerk, never here.
+// Gmail for follow-ups (build guide: email integration): notice replies, summarize threads,
+// save drafts. Tokens stay with Clerk; no mail content is stored.
+model GmailConnection {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  account       String?
+  /// active | needs_auth | error | paused
+  status        String    @default("active")
+  lastError     String?
+  lastCheckedAt DateTime?
+  /// Lock so two checks for one user never run at once.
+  checkingUntil DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, lastCheckedAt])
+}
+
 model GoogleCalendarSync {
   id            String    @id @default(cuid())
   userId        String    @unique
