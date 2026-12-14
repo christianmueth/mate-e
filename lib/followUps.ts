@@ -32,6 +32,9 @@ export const followUpSelect = {
   repliedAt: true,
   replySource: true,
   nudgeCount: true,
+  replyKind: true,
+  replyNote: true,
+  expectedBy: true,
   createdAt: true,
   task: { select: { title: true, projectId: true, description: true, project: { select: { title: true } } } },
 } as const;
@@ -40,6 +43,7 @@ type FollowUpRecord = {
   id: string; taskId: string; contactName: string; contactEmail: string | null; channel: string;
   lastContactAt: Date | null; waitUntil: Date; status: string; createdAt: Date;
   repliedAt?: Date | null; replySource?: string | null; nudgeCount?: number;
+  replyKind?: string | null; replyNote?: string | null; expectedBy?: Date | null;
   task: { title: string; projectId: string; description: string | null; project: { title: string } };
 };
 
@@ -59,6 +63,9 @@ export function followUpForClient(item: FollowUpRecord, now = new Date()) {
     repliedAt: item.repliedAt?.toISOString() ?? null,
     replySource: item.replySource ?? null,
     nudgeCount: item.nudgeCount ?? 0,
+    replyKind: item.replyKind ?? null,
+    replyNote: item.replyNote ?? null,
+    expectedBy: item.expectedBy?.toISOString() ?? null,
     due: item.waitUntil <= now,
   };
 }
@@ -164,7 +171,7 @@ export async function resolveFollowUp(userId: string, id: string, outcome: Follo
 
   const updated = await prisma.followUp.update({
     where: { id },
-    data: outcome === "replied" ? { status: "REPLIED", repliedAt: now, replySource: "user" } : { status: "DROPPED" },
+    data: outcome === "replied" ? { status: "REPLIED", repliedAt: now, replySource: "user", replyKind: null, replyNote: null } : { status: "DROPPED" },
     select: followUpSelect,
   });
   // The user's part is finished either way; close the waiting task.
@@ -240,11 +247,39 @@ export async function reopenFollowUp(userId: string, id: string, days = 3) {
   const waitUntil = followUp.waitUntil > now ? followUp.waitUntil : new Date(now.getTime() + Math.min(90, Math.max(1, days)) * 86_400_000);
   const updated = await prisma.followUp.update({
     where: { id },
-    data: { status: waitUntil <= now ? "DUE" : "WAITING", waitUntil, lastContactAt: after, repliedAt: null, replySource: null, replySeenAt: null },
+    data: {
+      status: waitUntil <= now ? "DUE" : "WAITING", waitUntil, lastContactAt: after, replyCheckedThrough: after,
+      repliedAt: null, replySource: null, replySeenAt: null, replyKind: null, replyNote: null,
+    },
     select: followUpSelect,
   });
-  await prisma.planTask.updateMany({ where: { id: followUp.taskId, userId, status: "DONE" }, data: { status: "WAITING", completedAt: null } });
+  await prisma.planTask.updateMany({ where: { id: followUp.taskId, userId, status: { not: "WAITING" } }, data: { status: "WAITING", completedAt: null } });
   return updated;
+}
+
+async function gmailReply(userId: string, id: string) {
+  const followUp = await prisma.followUp.findFirst({ where: { id, userId, deletedAt: null, status: "REPLIED" }, select: followUpSelect });
+  if (!followUp) throw new FollowUpError("That reply is no longer open.", 404);
+  return followUp;
+}
+
+/** "Mark goal done": their reply settled it. Finishes the goal and clears the reply. */
+export async function completeFromReply(userId: string, id: string) {
+  const followUp = await gmailReply(userId, id);
+  const task = await getTask(userId, followUp.taskId);
+  if (task && task.status !== "DONE") await completeTask(userId, task.id);
+  await prisma.followUp.update({ where: { id }, data: { replySeenAt: new Date() } });
+  return { taskId: followUp.taskId, taskTitle: followUp.task.title };
+}
+
+/** "Add as task": what they asked the user to do becomes a task in the same project. */
+export async function taskFromReply(userId: string, id: string) {
+  const followUp = await gmailReply(userId, id);
+  const title = (followUp.replyNote || `Reply to ${followUp.contactName}`).replace(/\s+/g, " ").trim().slice(0, 160);
+  const { createTask } = await import("@/lib/tasks");
+  const task = await createTask(userId, followUp.task.projectId, { title, description: `${followUp.contactName} asked for this about "${followUp.task.title}".` });
+  await prisma.followUp.update({ where: { id }, data: { replySeenAt: new Date() } });
+  return { taskId: task.id, title };
 }
 
 /** Daily flag: waiting follow-ups past their date become DUE. Cheap; runs with the scheduler. */

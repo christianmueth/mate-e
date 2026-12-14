@@ -23,8 +23,13 @@ type FollowUp = {
   repliedAt?: string | null;
   nudgeCount?: number;
   outgoing?: OutgoingEmail | null;
+  replyKind?: string | null;
+  replyNote?: string | null;
+  expectedBy?: string | null;
   due: boolean;
 };
+
+type Suggestion = { id: string; contactName: string | null; contactEmail: string; subject: string | null; reason: string | null; sentAt: string; waitDays: number };
 
 type Tone = "direct" | "friendly" | "firm";
 const TONES: Array<{ tone: Tone; label: string }> = [
@@ -36,7 +41,7 @@ type Draft = { subject: string; message: string; mailto: string | null; tone: To
 type Summary = { summary: string | null; url: string | null; found: boolean };
 type GmailState = {
   access: "allowed" | "upgrade" | "unavailable";
-  connection: { status: string; account: string | null; lastCheckedAt: string | null; stale: boolean } | null;
+  connection: { status: string; account: string | null; lastCheckedAt: string | null; stale: boolean; suggest?: boolean } | null;
   scopes: string[];
 };
 const GMAIL_RETURN_PARAM = "gmail";
@@ -58,6 +63,7 @@ export default function FollowUpsCard() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [replies, setReplies] = useState<FollowUp[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [gmail, setGmail] = useState<GmailState | null>(null);
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
   const [picker, setPicker] = useState<{ id: string; kind: "remind" | "sent" } | null>(null);
@@ -66,10 +72,11 @@ export default function FollowUpsCard() {
   const load = useCallback(async () => {
     try {
       const response = await fetch("/api/follow-ups", { cache: "no-store" });
-      const data = (await response.json()) as { ok?: boolean; followUps?: FollowUp[]; replies?: FollowUp[] };
+      const data = (await response.json()) as { ok?: boolean; followUps?: FollowUp[]; replies?: FollowUp[]; suggestions?: Suggestion[] };
       if (data.ok) {
         setItems(data.followUps ?? []);
         setReplies(data.replies ?? []);
+        setSuggestions(data.suggestions ?? []);
       }
     } catch {
       setItems((current) => current ?? []);
@@ -112,8 +119,8 @@ export default function FollowUpsCard() {
       const state = await loadGmail();
       if (cancelled || !state?.connection?.stale) return;
       const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check" }) }).catch(() => null);
-      const data = (await response?.json().catch(() => null)) as { replies?: number } | null;
-      if (!cancelled && data?.replies) {
+      const data = (await response?.json().catch(() => null)) as { replies?: number; updates?: number } | null;
+      if (!cancelled && (data?.replies || data?.updates)) {
         await load();
         changed();
       }
@@ -166,15 +173,50 @@ export default function FollowUpsCard() {
     }
   }
 
-  async function replyAction(item: FollowUp, action: "dismiss" | "reopen") {
+  async function replyAction(item: FollowUp, action: "dismiss" | "reopen" | "complete_goal" | "add_task") {
     setBusy(`${action}:${item.id}`);
     try {
       const response = await fetch(`/api/follow-ups/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; title?: string } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't update that.");
       if (action === "reopen") toast.success(`Waiting on ${item.contactName} again.`);
+      if (action === "complete_goal") toast.success(`Done: ${item.taskTitle}.`);
+      if (action === "add_task") toast.success(`Added task: ${data.title ?? "reply"}.`);
       setReplies((all) => all.filter((reply) => reply.id !== item.id));
       changed();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update that.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function suggestionAction(item: Suggestion, action: "track" | "dismiss" | "mute") {
+    setBusy(`${action}:${item.id}`);
+    try {
+      const response = await fetch(`/api/follow-up-suggestions/${item.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't update that.");
+      const name = item.contactName || item.contactEmail;
+      toast.success(action === "track" ? `Waiting on ${name}. Mate-E will remind you if they don't reply.` : action === "mute" ? `Mate-E won't suggest ${name} again.` : "Dismissed.");
+      setSuggestions((all) => all.filter((entry) => entry.id !== item.id && (action !== "mute" || entry.contactEmail !== item.contactEmail)));
+      if (action === "track") changed();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update that.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function setSuggest(enabled: boolean, scanOnly = false) {
+    setBusy("suggest");
+    try {
+      const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(scanOnly ? { action: "scan" } : { action: "suggest", enabled }) });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; found?: number } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't update that.");
+      if (enabled) toast.success(data.found ? `Found ${data.found === 1 ? "an email" : `${data.found} emails`} that may need a reply.` : "Nothing in your recent sent mail looks like it needs tracking.");
+      else toast.success("Suggestions from sent mail are off.");
+      await Promise.all([load(), loadGmail()]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't update that.");
     } finally {
@@ -285,7 +327,7 @@ export default function FollowUpsCard() {
       : !gmailOn
         ? "Connect Gmail above to send or schedule this from Mate-E."
         : null;
-  if (!items?.length && !replies.length) return null;
+  if (!items?.length && !replies.length && !suggestions.length && !gmailOn) return null;
   const due = (items ?? []).filter((item) => item.due);
   const waiting = (items ?? []).filter((item) => !item.due);
 
@@ -335,6 +377,11 @@ export default function FollowUpsCard() {
             <Small label="Drop it" onClick={() => void resolve(item, "drop")} disabled={busy !== null} muted />
           </div>
         </div>
+        {(item.replyKind === "waiting" || item.replyKind === "auto_reply") && item.replyNote ? (
+          <p className="mt-1 text-xs text-indigo-900">
+            <span className="font-medium">{item.replyKind === "auto_reply" ? "Automatic reply" : `${item.contactName} wrote back`}:</span> {item.replyNote}
+          </p>
+        ) : null}
         {pending ? <PendingEmailNotice email={pending} onChanged={() => { void load(); changed(); }} /> : null}
         {picker?.id === item.id ? (
           <WhenPicker
@@ -411,7 +458,13 @@ export default function FollowUpsCard() {
         <h2 id="follow-ups-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Waiting on</h2>
         <span className="text-xs text-slate-500">{due.length ? `${due.length} to follow up` : items?.length ? `${items.length} waiting` : ""}</span>
       </div>
-      <GmailBar gmail={gmail} busy={busy === "gmail"} onConnect={() => void connectGmail()} onDisconnect={() => void disconnectGmail()} />
+      <GmailBar
+        gmail={gmail}
+        busy={busy === "gmail" || busy === "suggest"}
+        onConnect={() => void connectGmail()}
+        onDisconnect={() => void disconnectGmail()}
+        onSuggest={(enabled, scanOnly) => void setSuggest(enabled, scanOnly)}
+      />
       {replies.length ? (
         <div className="mt-3">
           <p className="text-xs font-semibold text-emerald-800">Replied</p>
@@ -419,13 +472,29 @@ export default function FollowUpsCard() {
             {replies.map((item) => (
               <li key={item.id} className="py-2.5">
                 <div className="flex flex-wrap items-start gap-2">
-                  <p className="min-w-0 flex-1 text-sm text-slate-950">
-                    <span className="font-medium">{item.contactName}</span> replied · {item.taskTitle}
+                  <p className="w-full min-w-0 text-sm text-slate-950">
+                    <span className="font-medium">{item.contactName}</span>
+                    {item.replyKind === "action" ? " asked you to: " : " replied"}
+                    {item.replyKind === "action" ? <span className="font-medium">{item.replyNote ?? "reply"}</span> : item.replyNote ? `: ${item.replyNote}` : ""}
+                    <span className="text-slate-500"> · {item.taskTitle}</span>
                     <span className="block text-xs text-slate-500">
-                      Seen in Gmail{item.repliedAt ? ` ${new Date(item.repliedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}` : ""}. The follow-up is closed.
+                      Seen in Gmail{item.repliedAt ? ` ${new Date(item.repliedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}` : ""}. The goal is back on your list until you mark it done.
                     </span>
                   </p>
                   <div className="flex shrink-0 flex-wrap gap-1">
+                    {item.replyKind === "action" ? (
+                      <button type="button" onClick={() => void replyAction(item, "add_task")} disabled={busy !== null} className="rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400">
+                        Add as task
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void replyAction(item, "complete_goal")}
+                      disabled={busy !== null}
+                      className={item.replyKind === "action" ? "rounded-full px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50" : "rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400"}
+                    >
+                      Mark goal done
+                    </button>
                     {gmailOn && !summaries[item.id] ? (
                       <Small label={busy === `summary:${item.id}` ? "Reading…" : "Summarize thread"} onClick={() => void summarize(item)} disabled={busy !== null} />
                     ) : null}
@@ -439,6 +508,32 @@ export default function FollowUpsCard() {
           </ul>
         </div>
       ) : null}
+      {suggestions.length ? (
+        <div className="mt-3">
+          <p className="text-xs font-semibold text-indigo-900">From your sent mail</p>
+          <ul className="mt-1 divide-y divide-slate-100">
+            {suggestions.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-start gap-2 py-2.5">
+                <p className="min-w-0 flex-1 text-sm text-slate-950">
+                  <span className="font-medium">{item.contactName || item.contactEmail}</span>
+                  {item.subject ? <> · &ldquo;{item.subject}&rdquo;</> : null}
+                  <span className="block text-xs text-slate-500">
+                    {item.reason ? `${item.reason}. ` : ""}Sent {new Date(item.sentAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, no reply yet.
+                  </span>
+                </p>
+                <div className="flex shrink-0 flex-wrap gap-1">
+                  <button type="button" onClick={() => void suggestionAction(item, "track")} disabled={busy !== null} className="rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400">
+                    {busy === `track:${item.id}` ? "Tracking…" : `Track, nudge in ${item.waitDays} days`}
+                  </button>
+                  <Small label="Dismiss" onClick={() => void suggestionAction(item, "dismiss")} disabled={busy !== null} />
+                  <Small label="Never suggest this person" onClick={() => void suggestionAction(item, "mute")} disabled={busy !== null} muted />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {!items?.length && !replies.length && !suggestions.length ? <p className="mt-3 text-sm text-slate-500">No one to wait on right now.</p> : null}
       {due.length ? <ul className="mt-2 divide-y divide-slate-100">{due.map(row)}</ul> : null}
       {waiting.length ? (
         <>
@@ -479,7 +574,7 @@ function ThreadSummary({ summary, name }: { summary: Summary | undefined; name: 
   );
 }
 
-function GmailBar({ gmail, busy, onConnect, onDisconnect }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void }) {
+function GmailBar({ gmail, busy, onConnect, onDisconnect, onSuggest }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void }) {
   if (!gmail || gmail.access !== "allowed") return null;
   const connection = gmail.connection;
   if (!connection || connection.status === "paused") {
@@ -503,9 +598,26 @@ function GmailBar({ gmail, busy, onConnect, onDisconnect }: { gmail: GmailState 
   }
   const checked = connection.lastCheckedAt ? new Date(connection.lastCheckedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null;
   return (
-    <p className="mt-1 text-xs text-slate-500">
-      Gmail{connection.account ? ` (${connection.account})` : ""}: watching for replies{checked ? `, last checked ${checked}` : ""}.{" "}
-      <button type="button" onClick={onDisconnect} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Disconnect</button>
-    </p>
+    <div className="mt-1 space-y-0.5 text-xs text-slate-500">
+      <p>
+        Gmail{connection.account ? ` (${connection.account})` : ""}: watching for replies{checked ? `, last checked ${checked}` : ""}.{" "}
+        <button type="button" onClick={onDisconnect} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Disconnect</button>
+      </p>
+      {connection.suggest ? (
+        <p>
+          Suggesting follow-ups from your sent mail (checked daily).{" "}
+          <button type="button" onClick={() => onSuggest(true, true)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Check now</button>
+          {" · "}
+          <button type="button" onClick={() => onSuggest(false)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Turn off</button>
+        </p>
+      ) : (
+        <p>
+          Want Mate-E to spot sent emails still waiting for an answer?{" "}
+          <button type="button" onClick={() => onSuggest(true)} disabled={busy} className="font-medium text-indigo-800 hover:underline disabled:opacity-50">
+            {busy ? "Looking…" : "Suggest follow-ups from my sent mail"}
+          </button>
+        </p>
+      )}
+    </div>
   );
 }

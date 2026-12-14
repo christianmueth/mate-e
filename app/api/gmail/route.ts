@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { safeUpsertUser } from "@/lib/db";
 import { checkGmailReplies, connectGmail, disconnectGmail, gmailAccess, gmailStatus } from "@/lib/gmail";
+import { discoverFollowUps, setDiscovery, SuggestionError } from "@/lib/gmailDiscovery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,14 +27,15 @@ export async function GET() {
   }
 }
 
-// POST /api/gmail: { action: "connect" } after Google's consent screen, or { action: "check" } for replies now.
+// POST /api/gmail: { action: "connect" } after Google's consent screen, { action: "check" } for replies now,
+// { action: "suggest", enabled } to turn suggestions from sent mail on or off, or { action: "scan" } to look now.
 export async function POST(request: Request) {
   const user = await routeUser();
   if (!user) return NextResponse.json({ ok: false, error: "Sign in to continue." }, { status: 401 });
   const access = await gmailAccess(user.clerkUserId, user.userId);
   if (access === "upgrade") return NextResponse.json({ ok: false, error: "Gmail for follow-ups is included with Premium." }, { status: 402 });
   if (access !== "allowed") return NextResponse.json({ ok: false, error: "Gmail isn't available for this account yet." }, { status: 403 });
-  const body = (await request.json().catch(() => ({}))) as { action?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { action?: unknown; enabled?: unknown };
   try {
     if (body.action === "connect") {
       const result = await connectGmail(user.userId, user.clerkUserId);
@@ -47,8 +49,11 @@ export async function POST(request: Request) {
       const result = await checkGmailReplies(user.userId, user.clerkUserId);
       return NextResponse.json({ ok: true, ...result });
     }
+    if (body.action === "suggest") return NextResponse.json({ ok: true, ...(await setDiscovery(user.userId, user.clerkUserId, body.enabled === true)) });
+    if (body.action === "scan") return NextResponse.json({ ok: true, found: await discoverFollowUps(user.userId, user.clerkUserId) });
     return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
   } catch (error) {
+    if (error instanceof SuggestionError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
     console.error("[Gmail] action failed:", error);
     return NextResponse.json({ ok: false, error: "Gmail didn't respond. Try again." }, { status: 502 });
   }

@@ -52,6 +52,7 @@ model User {
   googleCalendarSync GoogleCalendarSync?
   gmailConnection GmailConnection?
   outgoingEmails  OutgoingEmail[]
+  followUpSuggestions FollowUpSuggestion[]
   scheduledRuns ScheduledRun[]
   agentJobs     AgentJob[]
 }
@@ -256,6 +257,14 @@ model FollowUp {
   gmailThreadId String?
   /// Nudges sent so far; later nudges are firmer.
   nudgeCount    Int       @default(0)
+  /// What the latest email from them meant (Gmail): resolved | action | reply | waiting | auto_reply.
+  replyKind     String?
+  /// One line about it: what they asked for, or when they said they'd answer.
+  replyNote     String?
+  /// When they said they'd answer, or are back from leave.
+  expectedBy    DateTime?
+  /// Email up to this time has been read for this follow-up.
+  replyCheckedThrough DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
@@ -519,6 +528,9 @@ model GmailConnection {
   lastCheckedAt DateTime?
   /// Lock so two checks for one user never run at once.
   checkingUntil DateTime?
+  /// The user asked Mate-E to suggest follow-ups from their sent mail (off by default).
+  discoverSentMail Boolean  @default(false)
+  lastDiscoveredAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -634,4 +646,29 @@ model AgentJob {
 
   @@index([status, lockedUntil])
   @@index([userId, createdAt])
+}
+
+// A sent email Mate-E thinks deserves a reply, suggested as a follow-up (opt-in). The user
+// tracks it, dismisses it, or mutes the person. Dismissed rows keep only ids, for de-duplication.
+model FollowUpSuggestion {
+  id           String    @id @default(cuid())
+  userId       String
+  messageId    String
+  threadId     String
+  contactName  String?
+  contactEmail String
+  subject      String?
+  /// Why it was suggested, shown to the user.
+  reason       String?
+  sentAt       DateTime
+  waitDays     Int       @default(3)
+  /// pending | tracked | dismissed | muted (never suggest this person)
+  status       String    @default("pending")
+  followUpId   String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, messageId])
+  @@index([userId, status])
 }

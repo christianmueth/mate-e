@@ -4,12 +4,13 @@ import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { createFollowUp, FollowUpError, followUpForClient, followUpSelect, unseenGmailReplies } from "@/lib/followUps";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { pendingForFollowUps } from "@/lib/outbox";
+import { pendingSuggestions } from "@/lib/gmailDiscovery";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // GET /api/follow-ups?scope=project|all — open follow-ups, due ones first (each with any nudge scheduled to send),
-// plus replies found in Gmail not yet seen.
+// plus replies found in Gmail not yet seen and follow-ups suggested from sent mail.
 export async function GET(request: Request) {
   try {
     const userId = await getRouteUserId();
@@ -22,12 +23,17 @@ export async function GET(request: Request) {
       take: 100,
       select: followUpSelect,
     });
-    const [replies, pending] = await Promise.all([unseenGmailReplies(userId, projectId), pendingForFollowUps(userId, items.map((item) => item.id))]);
+    const [replies, pending, suggestions] = await Promise.all([
+      unseenGmailReplies(userId, projectId),
+      pendingForFollowUps(userId, items.map((item) => item.id)),
+      pendingSuggestions(userId),
+    ]);
     const now = new Date();
     return NextResponse.json({
       ok: true,
       followUps: items.map((item) => ({ ...followUpForClient(item, now), outgoing: pending.get(item.id) ?? null })),
       replies: replies.map((item) => followUpForClient(item, now)),
+      suggestions,
     });
   } catch (error) {
     console.error("[FollowUps] GET failed:", error);

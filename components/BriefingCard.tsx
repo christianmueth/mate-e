@@ -36,6 +36,7 @@ type RunView = {
     followUps?: Array<{ id: string; contactName: string; taskTitle: string }>;
     events?: Array<{ title: string; startsAt: string }>;
     reschedules?: RescheduleItem[];
+    email?: { replies: Array<{ id: string; contactName: string; taskTitle: string; kind: string | null; note: string | null }>; overdue: number; awaiting: number; scheduledToday: number };
     timeZone?: string;
     actions?: Array<{ id: string; summary: string; status: string }>;
     // Weekly review
@@ -247,7 +248,9 @@ export default function BriefingCard() {
               })}
             </ul>
           ) : null}
-          {briefingRun.data?.followUps?.length ? (
+          {briefingRun.data?.email ? (
+            <EmailSummary email={briefingRun.data.email} />
+          ) : briefingRun.data?.followUps?.length ? (
             <p className="mt-3 text-xs text-slate-600">
               Follow up with {briefingRun.data.followUps.map((item) => `${item.contactName} (${item.taskTitle})`).join(", ")}.{" "}
               <a href="#follow-ups-heading" className="font-medium text-teal-800 hover:underline">Draft the nudge</a>
@@ -366,5 +369,37 @@ function ActButton({ label, busy, onClick }: { label: string; busy: boolean; onC
     >
       {busy ? "…" : label}
     </button>
+  );
+}
+
+type EmailBriefingView = { replies: Array<{ id: string; contactName: string; taskTitle: string; kind: string | null; note: string | null }>; overdue: number; awaiting: number; scheduledToday: number };
+
+/** The briefing's email line: replies to deal with, nudges due, who's still to answer, what goes out today. */
+function EmailSummary({ email }: { email: EmailBriefingView }) {
+  const counts = [
+    email.replies.length ? `${email.replies.length} new ${email.replies.length === 1 ? "reply" : "replies"}` : null,
+    email.overdue ? `${email.overdue} to nudge` : null,
+    email.awaiting ? `${email.awaiting} awaiting a reply` : null,
+    email.scheduledToday ? `${email.scheduledToday} scheduled to send today` : null,
+  ].filter(Boolean);
+  return (
+    <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2">
+      <p className="text-xs text-slate-700">
+        <span className="font-semibold text-slate-900">Email</span> · {counts.join(" · ")}{" "}
+        <a href="#follow-ups-heading" className="font-medium text-teal-800 hover:underline">Open Waiting on</a>
+      </p>
+      {email.replies.length ? (
+        <ul className="mt-1 space-y-0.5 text-xs text-slate-700">
+          {email.replies.map((reply) => (
+            <li key={reply.id}>
+              <span className="font-medium text-slate-900">{reply.contactName}</span>
+              {reply.kind === "action" ? " asked you to: " : " replied"}
+              {reply.kind === "action" ? reply.note ?? "reply" : reply.note ? `: ${reply.note}` : ""}
+              <span className="text-slate-500"> · {reply.taskTitle}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
