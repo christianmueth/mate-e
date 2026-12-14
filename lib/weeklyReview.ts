@@ -5,15 +5,15 @@ import { describeGoalProgress, goalProgress, occurrencesOf, type GoalEvent } fro
 import { goalEventSelect } from "@/lib/projectGoals";
 
 /**
- * The weekly review (build guide, Feature 6): session progress per goal, what slipped
- * (sessions missed or not checked off this week), and one suggested adjustment for next
+ * The weekly review (build guide, Feature 6): event progress per goal, what slipped
+ * (events missed or not checked off this week), and one suggested adjustment for next
  * week. The facts come from code; the model only writes the words and picks the adjustment.
  */
 
 const DAY_MS = 86_400_000;
 
-/** on_track: sessions done this week · behind: sessions slipped this week · past_target: open past its date. */
-export type ReviewStatus = "on_track" | "behind" | "past_target" | "no_sessions" | "done";
+/** on_track: events done this week · behind: events slipped this week · past_target: open past its date. */
+export type ReviewStatus = "on_track" | "behind" | "past_target" | "no_events" | "done";
 
 export type ReviewGoal = {
   id: string;
@@ -30,7 +30,7 @@ export type ReviewGoal = {
 
 export type ReviewData = {
   goals: ReviewGoal[];
-  /** Sessions this week that were missed or never checked off. */
+  /** Events this week that were missed or never checked off. */
   slipped: Array<{ taskId: string; title: string; projectTitle: string; dueAt: string }>;
   completedThisWeek: number;
   adjustment: string;
@@ -109,7 +109,7 @@ export async function buildWeeklyReview(userId: string, timeZone: string, now = 
     for (const item of slippedHere) slipped.push({ taskId: goal.id, title: item.title, projectTitle: goal.project.title, dueAt: item.start.toISOString() });
     const status: ReviewStatus = goal.status === "DONE" ? "done"
       : goal.dueAt && goal.dueAt < now ? "past_target"
-      : !progress.planned ? "no_sessions"
+      : !progress.planned ? "no_events"
       : slippedHere.length > progress.doneThisWeek ? "behind"
       : "on_track";
     return {
@@ -152,30 +152,30 @@ export function suggestAdjustment(data: ReviewData) {
   const past = data.goals.find((goal) => goal.status === "past_target");
   if (past) return `"${past.title}" is past its target date. Pick a new date you can keep, or mark it achieved if it's done.`;
   const behind = data.goals.find((goal) => goal.status === "behind");
-  if (behind) return `"${behind.title}" had sessions slip this week. Book a shorter session early next week so it gets done.`;
-  const empty = data.goals.find((goal) => goal.status === "no_sessions");
-  if (empty) return `"${empty.title}" has no sessions on the calendar. Book its first one so progress can be tracked.`;
+  if (behind) return `"${behind.title}" had events slip this week. Book a shorter event early next week so it gets done.`;
+  const empty = data.goals.find((goal) => goal.status === "no_events");
+  if (empty) return `"${empty.title}" has no events on the calendar. Book its first one so progress can be tracked.`;
   return "Keep the same pace next week.";
 }
 
 function fallbackReview(data: ReviewData) {
-  const lines = [`You did ${data.completedThisWeek} session${data.completedThisWeek === 1 ? "" : "s"} this week.`];
+  const lines = [`You completed ${data.completedThisWeek} event${data.completedThisWeek === 1 ? "" : "s"} this week.`];
   for (const goal of data.goals) lines.push(`${goal.title}: ${goal.summary}.`);
   if (data.slipped.length) lines.push(`Slipped: ${[...new Set(data.slipped.map((item) => item.title))].join(", ")}.`);
   return lines.join(" ");
 }
 
-const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's Friday weekly review from the facts given. Goals are worked on through calendar sessions the user checks off.
-- "review": at most 120 words, plain text, no headings, no markdown, no bullet symbols. One line on the week overall, then each goal's progress in a short sentence (use the progress words given, like "3 of 5 sessions done"), then what slipped if anything.
+const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's Friday weekly review from the facts given. Goals are worked on through calendar events the user checks off.
+- "review": at most 120 words, plain text, no headings, no markdown, no bullet symbols. One line on the week overall, then each goal's progress in a short sentence (use the progress words given, like "3 of 5 events done"), then what slipped if anything.
 - "adjustment": exactly one concrete change for next week, one sentence, aimed at the goal most at risk or the biggest slip.
-- Use only the facts given. Never invent goals, sessions, numbers or dates.
+- Use only the facts given. Never invent goals, events, numbers or dates.
 Return JSON: {"review": "...", "adjustment": "..."}`;
 
 async function writeReview(userId: string, data: ReviewData, now: Date) {
   const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: data.timeZone, month: "short", day: "numeric" }).format(new Date(iso));
   const facts = [
     `Today: ${day(now.toISOString())}`,
-    `Sessions done this week, all goals: ${data.completedThisWeek}`,
+    `Events done this week, all goals: ${data.completedThisWeek}`,
     "Goals:",
     ...data.goals.map((goal) => [
       `- ${goal.title} [${goal.projectTitle}]: ${goal.summary}`,

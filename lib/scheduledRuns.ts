@@ -370,6 +370,12 @@ export function renderRunEmail(run: { id: string; kind: string; title: string; b
         <div style="font-size:12px;color:#64748b;margin:2px 0 8px">${escapeHtml(item.projectTitle)} · ${escapeHtml(item.reasons.join(", "))}${item.slotStart && item.slotEnd ? ` · ${escapeHtml(time(item.slotStart))}–${escapeHtml(time(item.slotEnd))}` : ""}</div>
         ${button("Done", `/do?briefing=${run.id}&task=${item.taskId}&act=done`)}${button("Snooze to tomorrow", `/do?briefing=${run.id}&task=${item.taskId}&act=snooze`)}${item.slotStart ? button("Add to calendar", `/do?briefing=${run.id}&task=${item.taskId}&act=calendar`) : ""}
       </div>`).join("");
+    const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(new Date(iso));
+    itemsHtml += (data.reschedules ?? []).map((item) => `
+      <div style="border:1px solid #fde68a;background:#fffbeb;border-radius:14px;padding:12px 14px;margin:0 0 10px">
+        <div style="font-size:14px;color:#78350f">${item.missed ? "Missed" : "Not checked off"}: <strong>${escapeHtml(item.title)}</strong>${item.title !== item.goalTitle ? ` · ${escapeHtml(item.goalTitle)}` : ""}</div>
+        <div style="margin-top:8px">${button(`Move to ${day(item.slotStart)}, ${time(item.slotStart)}`, `/do?briefing=${run.id}&event=${item.eventId}&act=reschedule`)}</div>
+      </div>`).join("");
   }
 
   if (run.kind === "weekly_review" && run.data && typeof run.data === "object") {

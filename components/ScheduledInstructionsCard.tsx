@@ -7,7 +7,7 @@ import { browserTimeZone, fetchBriefings, SCHEDULES_CHANGED_EVENT, type Briefing
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const EXAMPLES = [
-  { title: "Midweek check-in", instruction: "Check which of this week's goal sessions are at risk of slipping and suggest what to move or drop.", time: "12:00", days: [3] },
+  { title: "Midweek check-in", instruction: "Check which of this week's goal events are at risk of slipping and suggest what to move or drop.", time: "12:00", days: [3] },
   { title: "Evening wrap-up", instruction: "Summarize what I got done today and list what's left for tomorrow.", time: "18:00", days: [1, 2, 3, 4, 5] },
   { title: "Monday planning", instruction: "Look at this week's deadlines and suggest the three things I should focus on first.", time: "08:30", days: [1] },
 ];

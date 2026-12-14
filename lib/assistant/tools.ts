@@ -153,7 +153,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "read",
     definition: {
       name: "list_tasks",
-      description: "List the goals in the current project (stored as tasks; call them goals to the user), with each goal's session progress. Use filters to find goals due in a range. Times are local to the user.",
+      description: "List the goals in the current project (stored as tasks; call them goals to the user), with each goal's event progress. Use filters to find goals due in a range. Times are local to the user.",
       parameters: {
         type: "object",
         properties: {
@@ -191,7 +191,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "create_task",
-      description: "Create a goal in the current project: an outcome the user wants, worked on through calendar events (sessions). Give it a short, concrete title and a target date (due) when known. Then add its sessions with create_event and task_id.",
+      description: "Create a goal in the current project: an outcome the user wants, worked on through calendar events. Give it a short, concrete title and a target date (due) when known. Then add its events with create_event and task_id.",
       parameters: {
         type: "object",
         properties: {
@@ -423,9 +423,10 @@ const tools: Record<string, ToolSpec> = {
           title: { type: "string" },
           start: { type: "string", description: "Local start date-time, e.g. 2026-12-14T09:00." },
           end: { type: "string", description: "Local end date-time." },
-          task_id: { type: "string", description: "The goal this session works toward. Link sessions to goals so progress can be tracked." },
+          task_id: { type: "string", description: "The goal this event works toward. Link events to goals so progress can be tracked." },
           reminder_minutes: { type: "integer", enum: [5, 15, 60, 1440] },
           notes: { type: "string" },
+          allow_conflict: { type: "boolean", description: "Book it even though it overlaps another event. Only when the user says so." },
         },
         required: ["title", "start", "end"],
         additionalProperties: false,
@@ -440,7 +441,7 @@ const tools: Record<string, ToolSpec> = {
       const taskId = str(args.task_id, 120) || null;
       if (taskId) await ownedTask(ctx, taskId);
       const reminderMinutes = [5, 15, 60, 1440].includes(Number(args.reminder_minutes)) ? Number(args.reminder_minutes) : null;
-      const conflicts = await overlappingEvents(ctx, start, end);
+      if (args.allow_conflict !== true) await refuseConflict(ctx, start, end);
       const event = await prisma.calendarEvent.create({
         data: {
           userId: ctx.userId,
@@ -460,7 +461,6 @@ const tools: Record<string, ToolSpec> = {
         kind: "applied",
         result: {
           created: eventForModel(event, ctx),
-          ...(conflicts.length ? { warning: `Overlaps ${conflicts.map((c) => `"${c.title}"`).join(", ")}` } : {}),
           ...(reminderMinutes && !ctx.email ? { note: "No email on file, so no reminder was set." } : {}),
         },
         summary: `Added "${event.title}" on ${formatLocal(event.startsAt, ctx.timeZone).replace("T", " at ")}`,
@@ -481,7 +481,12 @@ const tools: Record<string, ToolSpec> = {
       description: "Move a calendar event to a new local start and end time.",
       parameters: {
         type: "object",
-        properties: { event_id: { type: "string" }, start: { type: "string" }, end: { type: "string" } },
+        properties: {
+          event_id: { type: "string" },
+          start: { type: "string" },
+          end: { type: "string" },
+          allow_conflict: { type: "boolean", description: "Move it even though it overlaps another event. Only when the user says so." },
+        },
         required: ["event_id", "start", "end"],
         additionalProperties: false,
       },
@@ -491,6 +496,7 @@ const tools: Record<string, ToolSpec> = {
       const start = localDate(ctx, args.start, "start", 9);
       const end = localDate(ctx, args.end, "end", 10);
       if (!start || !end || end <= start) throw new ToolInputError("end must be after start.");
+      if (args.allow_conflict !== true) await refuseConflict(ctx, start, end, event.id);
       const updated = await prisma.calendarEvent.update({ where: { id: event.id }, data: { startsAt: start, endsAt: end, reminderSentAt: null }, select: eventSelect });
       return {
         kind: "applied",
@@ -767,12 +773,12 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "check_off_event",
-      description: "Record whether the user did a session: mark one occurrence of a calendar event done or missed (or clear it). A goal's progress is its done sessions over its planned ones. Only sessions that have started can be checked off.",
+      description: "Record whether the user did what an event was for: mark one occurrence of a calendar event done or missed (or clear it). A goal's progress is its done events over its planned ones. Only events that have started can be checked off.",
       parameters: {
         type: "object",
         properties: {
           event_id: { type: "string" },
-          date: { type: "string", description: "The session's local date, YYYY-MM-DD (for repeating events, which occurrence)." },
+          date: { type: "string", description: "The event's local date, YYYY-MM-DD (for repeating events, which occurrence)." },
           outcome: { type: ["string", "null"], enum: ["done", "missed", null] },
         },
         required: ["event_id", "date", "outcome"],
@@ -905,12 +911,18 @@ export function getTool(name: string) {
 // ---------------------------------------------------------------------------
 // Calendar helpers
 
-async function overlappingEvents(ctx: ToolContext, start: Date, end: Date) {
-  return prisma.calendarEvent.findMany({
-    where: { userId: ctx.userId, deletedAt: null, startsAt: { lt: end }, endsAt: { gt: start }, recurrence: "NONE" },
-    select: { id: true, title: true },
-    take: 5,
-  });
+/**
+ * Conflict detection: an event is not booked on top of another. The model gets the overlaps
+ * and two free alternatives to offer the user, and may retry with allow_conflict.
+ */
+async function refuseConflict(ctx: ToolContext, start: Date, end: Date, excludeEventId?: string) {
+  const { checkEventTime } = await import("@/lib/eventConflicts");
+  const report = await checkEventTime(ctx.userId, ctx.timeZone, start, end, { excludeEventId });
+  if (!report.conflicts.length) return;
+  const local = (iso: string) => formatLocal(new Date(iso), ctx.timeZone).replace("T", " ");
+  const overlaps = report.conflicts.map((item) => `"${item.title}" (${local(item.start)}–${local(item.end).slice(11)})`).join(", ");
+  const options = report.alternatives.map((slot) => `${local(slot.start)}–${local(slot.end).slice(11)}`).join(" or ");
+  throw new ToolInputError(`Not booked: it overlaps ${overlaps}. ${options ? `Free instead: ${options}.` : "No free time found nearby."} Offer these to the user, or retry with allow_conflict: true if they want the overlap.`);
 }
 
 /**
@@ -919,13 +931,13 @@ async function overlappingEvents(ctx: ToolContext, start: Date, end: Date) {
  */
 export async function findFreeSlots(
   ctx: ToolContext,
-  options: { from: Date; to: Date; durationMinutes: number; count: number; extraBusy?: Array<{ start: Date; end: Date }> }
+  options: { from: Date; to: Date; durationMinutes: number; count: number; extraBusy?: Array<{ start: Date; end: Date }>; excludeEventId?: string }
 ) {
   const [availabilityRecord, events] = await Promise.all([
     prisma.calendarAvailability.findUnique({ where: { userId: ctx.userId } }),
     prisma.calendarEvent.findMany({
       // All-day events (holidays, out-of-office from Google) don't block working time.
-      where: { userId: ctx.userId, deletedAt: null, allDay: false, startsAt: { lte: options.to } },
+      where: { userId: ctx.userId, deletedAt: null, allDay: false, startsAt: { lte: options.to }, ...(options.excludeEventId ? { id: { not: options.excludeEventId } } : {}) },
       select: { startsAt: true, endsAt: true, recurrence: true, recurrenceUntil: true },
     }),
   ]);

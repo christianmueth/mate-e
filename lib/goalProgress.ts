@@ -110,6 +110,8 @@ export type GoalProgress = {
   share: number | null;
   next: { eventId: string; title: string; start: string; end: string } | null;
   doneThisWeek: number;
+  /** Habit streak: the most consecutive recent done occurrences of one repeating event. */
+  streak: number;
 };
 
 /**
@@ -143,7 +145,24 @@ export function goalProgress(events: GoalEvent[], now: Date): GoalProgress {
     }
   }
   const planned = done + missed + unchecked + upcoming;
-  return { planned, done, missed, unchecked, upcoming, share: planned ? done / planned : null, next, doneThisWeek };
+  const streak = Math.max(0, ...events.filter((event) => event.recurrence !== "NONE" && !event.allDay).map((event) => habitStreak(event, now)));
+  return { planned, done, missed, unchecked, upcoming, share: planned ? done / planned : null, next, doneThisWeek, streak };
+}
+
+/**
+ * Consecutive done occurrences of a repeating event, newest first (build guide, Feature 6:
+ * a habit is something recurring with a streak). The latest occurrence may still be
+ * unchecked for a day without breaking the streak.
+ */
+export function habitStreak(event: GoalEvent, now: Date) {
+  const ended = occurrencesOf(event, now).filter((occurrence) => occurrence.end <= now).reverse();
+  let streak = 0;
+  for (const [index, occurrence] of ended.entries()) {
+    if (occurrence.outcome === "done") streak++;
+    else if (index === 0 && !occurrence.outcome && now.getTime() - occurrence.end.getTime() < DAY_MS) continue;
+    else break;
+  }
+  return streak;
 }
 
 /** Ended occurrences not yet checked off, newest first, within `days`. */
@@ -160,8 +179,8 @@ export function uncheckedOccurrences(events: GoalEvent[], now: Date, days = 14) 
   return result.sort((a, b) => b.start.getTime() - a.start.getTime());
 }
 
-/** "3 of 5 sessions done" */
+/** "3 of 5 events done" */
 export function describeGoalProgress(progress: GoalProgress) {
-  if (!progress.planned) return "no sessions planned";
-  return `${progress.done} of ${progress.planned} session${progress.planned === 1 ? "" : "s"} done`;
+  if (!progress.planned) return "no events planned";
+  return `${progress.done} of ${progress.planned} event${progress.planned === 1 ? "" : "s"} done`;
 }

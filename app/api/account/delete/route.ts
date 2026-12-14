@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/db";
 import { deleteUserData } from "@/lib/account";
+import { revokeGoogleAccess } from "@/lib/googleCalendar";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const maxDuration = 60;
 const DELETE_CONFIRMATION = "DELETE";
 
 // POST /api/account/delete — { confirm: "DELETE" }. Cancels any subscription, deletes every
-// project, task, memory, capture and upload, then the sign-in itself. Cannot be undone.
+// project, goal, memory, capture and upload, revokes Google access, then the sign-in itself. Cannot be undone.
 export async function POST(request: Request) {
   const { userId: clerkUserId } = await auth();
   if (!clerkUserId) return NextResponse.json({ ok: false, error: "Sign in to continue." }, { status: 401 });
@@ -34,6 +35,10 @@ export async function POST(request: Request) {
     const message = error instanceof Error && /subscription|Billing/.test(error.message) ? error.message : "Unable to delete your account right now. Nothing was deleted.";
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
+
+  // Revoke connected-account tokens (build guide, Feature 2), so Google no longer lists
+  // Mate-E as having access. Deleting the sign-in below also drops Clerk's copy.
+  await revokeGoogleAccess(clerkUserId);
 
   try {
     const client = await clerkClient();

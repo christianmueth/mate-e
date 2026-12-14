@@ -187,8 +187,11 @@ function capIntervals(intervals: Array<{ start: Date; end: Date }>, maxMinutes: 
 /**
  * Book totalMinutes of focused time before the deadline. The whole amount goes in one
  * block when any free stretch is long enough (earliest first). Otherwise it uses the
- * longest free stretches, so the work is split into as few blocks as possible.
+ * longest free stretches, so the work is split into as few blocks as possible. Blocks are
+ * at most 2 hours unless the user chose another maximum (build guide, Feature 4).
  */
+export const DEFAULT_MAX_BLOCK_MINUTES = 120;
+
 export function buildConflictFreeProposal({
   title,
   deadline,
@@ -219,7 +222,7 @@ export function buildConflictFreeProposal({
     const [year, month, day] = preferences.notBefore.split("-").map(Number);
     from = new Date(Math.max(now.getTime(), zonedTimeToUtc(year, month, day, 0, 0, timeZone).getTime()));
   }
-  const free = capIntervals(freeIntervals({ availability: hours, events, from, to: deadline, timeZone, extraBusy: avoid }), preferences.maxBlockMinutes);
+  const free = capIntervals(freeIntervals({ availability: hours, events, from, to: deadline, timeZone, extraBusy: avoid }), preferences.maxBlockMinutes ?? DEFAULT_MAX_BLOCK_MINUTES);
   const minutesOf = (interval: { start: Date; end: Date }) => Math.floor((interval.end.getTime() - interval.start.getTime()) / 60_000);
   const block = (start: Date, minutes: number): ProposedBlock => ({
     title,

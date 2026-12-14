@@ -122,6 +122,28 @@ export async function googleAccessToken(clerkUserId: string, requiredScope = CAL
   return { status: "ok", token: token.token, account };
 }
 
+/**
+ * Revoke the user's Google grant (all scopes Mate-E was given), for account deletion.
+ * Best effort: returns false when there is nothing to revoke or Google refuses.
+ */
+export async function revokeGoogleAccess(clerkUserId: string) {
+  try {
+    const clerk = await clerkClient();
+    const tokens = await clerk.users.getUserOauthAccessToken(clerkUserId, "google");
+    const token = tokens.data[0]?.token;
+    if (!token) return false;
+    const response = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export class GoogleApiError extends Error {
   constructor(readonly status: number, readonly reason: string, message: string) {
     super(message);
