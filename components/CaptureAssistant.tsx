@@ -81,9 +81,11 @@ export default function CaptureAssistant({
 
   const options = (() => {
     const list = captures.map((capture) => ({ id: capture.id, title: capture.title }));
-    if (currentId && !list.some((item) => item.id === currentId)) list.unshift({ id: currentId, title: currentTitle || "This capture" });
+    if (currentId && !list.some((item) => item.id === currentId)) list.unshift({ id: currentId, title: currentTitle || "Untitled capture briefing" });
     return list;
   })();
+  const currentOption = options.find((item) => item.id === currentId) ?? null;
+  const otherOptions = options.filter((item) => item.id !== currentId);
   const targetTitle = options.find((item) => item.id === targetId)?.title || "";
   const isCurrent = Boolean(targetId && targetId === currentId);
   const blocked = isCurrent && busy;
@@ -211,7 +213,7 @@ export default function CaptureAssistant({
       </div>
 
       <label className="mt-3 block text-xs font-medium text-slate-600" htmlFor="capture-assistant-target">
-        Capture to edit
+        Capture briefing to edit
       </label>
       <select
         id="capture-assistant-target"
@@ -219,16 +221,25 @@ export default function CaptureAssistant({
         onChange={(event) => setTargetId(event.target.value)}
         className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
       >
-        {!targetId ? <option value="">Choose a capture…</option> : null}
-        {options.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.id === currentId ? `This capture: ${item.title}` : item.title}
-          </option>
-        ))}
+        {!targetId ? <option value="">Choose a capture briefing…</option> : null}
+        {currentOption ? (
+          <optgroup label="Open now">
+            <option value={currentOption.id}>{currentOption.title}</option>
+          </optgroup>
+        ) : null}
+        {otherOptions.length ? (
+          <optgroup label={currentOption ? "Other capture briefings" : "Capture briefings"}>
+            {otherOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title}
+              </option>
+            ))}
+          </optgroup>
+        ) : null}
       </select>
       {targetId && !isCurrent ? (
         <p className="mt-1 text-xs text-slate-500">
-          Editing another capture ·{" "}
+          Editing a different capture briefing ·{" "}
           <Link href={captureHref(targetId)} className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-950">
             Open it
           </Link>
