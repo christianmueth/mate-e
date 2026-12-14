@@ -882,6 +882,49 @@ const tools: Record<string, ToolSpec> = {
     },
   },
 
+  start_background_job: {
+    kind: "write",
+    definition: {
+      name: "start_background_job",
+      description: "Start a longer research job that runs in the background (many web searches, then a written report with sources and suggested goals). Use when the user asks for something that needs more than a quick search, such as comparing many options. The user is emailed and sees it under Background jobs on the Do page when it's ready.",
+      parameters: {
+        type: "object",
+        properties: {
+          instruction: { type: "string", description: "What the job should find out and produce, in the user's words plus any details from the conversation." },
+          goal_id: { type: "string", description: "The goal it is for, if any." },
+        },
+        required: ["instruction"],
+        additionalProperties: false,
+      },
+    },
+    async run(ctx, args) {
+      const goalId = str(args.goal_id, 64) || null;
+      if (goalId) await ownedTask(ctx, goalId);
+      const { AgentError, runAgentJob, startAgentJob } = await import("@/lib/agents");
+      const { runAfterResponse } = await import("@/lib/analytics");
+      try {
+        const jobId = await startAgentJob(ctx.userId, { projectId: ctx.projectId, instruction: str(args.instruction, 1000), goalId, timeZone: ctx.timeZone });
+        runAfterResponse(() => runAgentJob(jobId, { budgetMs: 100_000 }));
+        return {
+          kind: "applied",
+          result: { jobId, status: "started", where: "Background jobs on the Do page; the user is emailed when it's ready" },
+          summary: "Started a background job",
+          before: null,
+          after: { jobId },
+        };
+      } catch (error) {
+        if (error instanceof AgentError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    },
+    async undo(ctx, _before, after) {
+      const jobId = (after as { jobId?: string } | null)?.jobId;
+      if (!jobId) return;
+      const { cancelAgentJob } = await import("@/lib/agents");
+      await cancelAgentJob(ctx.userId, jobId);
+    },
+  },
+
   remember: {
     kind: "write",
     definition: {
