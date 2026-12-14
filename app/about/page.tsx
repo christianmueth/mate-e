@@ -12,28 +12,28 @@ export const metadata: Metadata = {
 
 const FEATURES = [
   {
-    title: "Goals",
-    body: "Add goals in plain words, then put events for them on your calendar, or let Mate-E plan and book them in your free time. Check events off as you do them to see your progress. Mate-E also tracks what you're waiting on and reminds you when it's time to follow up."
-  },
-  {
-    title: "Projects",
-    body: "Keep each piece of work in its own project with its goals, notes and files. Mate-E remembers decisions and context per project, so you never have to re-explain.",
-  },
-  {
-    title: "Documents and capture briefings",
-    body: "Turn notes, PDFs, slides, links and videos into clear written capture briefings you can edit, export and come back to. Mate-E can also draft slide presentations.",
-  },
-  {
-    title: "Flashcards",
-    body: "Generate flashcard decks from your material and review them to keep what you learn.",
+    title: "Goals and plans",
+    body: "Add goals in plain words and Mate-E turns them into a plan with events on your calendar. Check events off as you go to see your progress and habit streaks.",
   },
   {
     title: "Scheduling",
-    body: "Mate-E books focused work blocks in the free gaps of your calendar, around your meetings and before your deadlines, and sends a short daily briefing of what matters today.",
+    body: "Mate-E books focused work in the free gaps of your calendar, around meetings and before deadlines, flags conflicts and moves what you missed. Each morning you get a short briefing of what matters today.",
   },
   {
-    title: "An assistant you control",
-    body: "Ask in your own words and Mate-E plans, schedules and updates your work. Every change can be reviewed and undone, and you can export or delete your data at any time.",
+    title: "Follow-ups",
+    body: "Track who you're waiting on and get a nudge when it's time to follow up. Mate-E drafts a direct message, notices replies, and sends from your Gmail only when you press Send.",
+  },
+  {
+    title: "Capture briefings and drafts",
+    body: "Turn notes, PDFs, slides, links and videos into capture briefings you can edit and export. Sketch on the capture board, and have Mate-E draft proposals, emails, checklists and slide presentations.",
+  },
+  {
+    title: "Research and background jobs",
+    body: "Ask Mate-E to research a question on the web, with sources cited. Hand off longer work as a background job and it lets you know when the result is ready.",
+  },
+  {
+    title: "Projects and an assistant you control",
+    body: "Each project keeps its own goals, notes and files, and Mate-E remembers its context so you never re-explain. Every change can be reviewed and undone, and you can export or delete your data at any time.",
   },
 ];
 
