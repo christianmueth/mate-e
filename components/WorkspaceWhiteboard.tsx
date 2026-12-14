@@ -231,6 +231,10 @@ const MIN_RECT_HEIGHT = 8;
 const DEFAULT_BOARD_IMAGE_WIDTH = 320;
 const DEFAULT_BOARD_IMAGE_HEIGHT = 220;
 const MIN_BOARD_IMAGE_WIDTH = 96;
+// Pasted and uploaded images are re-encoded so a full screenshot fits in browser storage and in a cloud save.
+const MAX_STORED_IMAGE_SIDE = 1600;
+const MAX_STORED_IMAGE_BYTES = 900_000;
+const KEEP_ORIGINAL_IMAGE_BYTES = 350_000;
 const MIN_BOARD_IMAGE_HEIGHT = 72;
 const HISTORY_LIMIT = 40;
 const MIN_ZOOM = 0.3;
@@ -326,6 +330,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   const pinchGestureRef = useRef<PinchGestureState | null>(null);
   const pdfDocumentRef = useRef<PdfDocumentLike | null>(null);
   const sourceObjectUrlRef = useRef<string | null>(null);
+  const localQuotaWarnedRef = useRef(false);
+  const [imageDropActive, setImageDropActive] = useState(false);
   const historyTimeoutRef = useRef<number | null>(null);
   const processedCommandRef = useRef<string | null>(null);
   const autoCollapsedForCompactRef = useRef(false);
@@ -657,7 +663,15 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   useEffect(() => {
     if (!hasHydratedLocalState) return;
     const snapshot = currentSnapshot();
-    window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
+      localQuotaWarnedRef.current = false;
+    } catch {
+      if (!localQuotaWarnedRef.current) {
+        localQuotaWarnedRef.current = true;
+        toast.warning("This board is too big to keep in this browser. Use Save to account so your images aren't lost.");
+      }
+    }
     if (projectId && ownsLegacyBoard) {
       // Migrated into this project's key; the shared copy would leak into new projects.
       window.localStorage.removeItem(WHITEBOARD_STORAGE_KEY);
@@ -871,9 +885,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     const context = canvas.getContext("2d");
     if (!context) return;
 
+    // Transparent, so images and frames placed under the ink layer stay visible.
     context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     for (const stroke of strokes) {
       drawStroke(context, stroke);
@@ -1057,20 +1070,23 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
 
   useEffect(() => {
     function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      if (!data) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
-        return;
-      }
+      const inTextField = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable));
 
-      const items = Array.from(event.clipboardData?.items || []);
-      const imageItem = items.find((item) => item.type.startsWith("image/"));
-      if (!imageItem) return;
-
-      const file = imageItem.getAsFile();
-      if (!file) return;
+      const files = clipboardImageFiles(data);
+      const htmlImage = files.length ? null : imageSourceFromHtml(data.getData("text/html"));
+      if (!files.length && !htmlImage) return;
+      // Text pasted into a field stays text; an image on its own always goes to the board.
+      if (inTextField && data.getData("text/plain").trim()) return;
 
       event.preventDefault();
-      void addBoardImageFromFile(file, file.name || "Pasted image");
+      if (files.length) {
+        void addBoardImages(files.map((file) => ({ file, name: pastedImageName(file) })));
+      } else if (htmlImage) {
+        void addBoardImageFromSource(htmlImage);
+      }
     }
 
     window.addEventListener("paste", onPaste);
@@ -1705,22 +1721,93 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     }
   }
 
-  async function addBoardImageFromFile(file: Blob, name: string) {
-    const dataUrl = await readBlobAsDataUrl(file);
-    await placeBoardImageFromUrl(dataUrl, name);
+  async function addBoardImageFromFile(file: Blob, name: string, at?: StrokePoint) {
+    const prepared = await prepareBoardImage(file);
+    placeBoardImage(prepared, name, at);
   }
 
-  async function placeBoardImageFromUrl(src: string, name: string) {
-    const image = await loadImage(src);
-    const { width, height } = getContainedSize(image.width, image.height, DEFAULT_BOARD_IMAGE_WIDTH, DEFAULT_BOARD_IMAGE_HEIGHT);
-    const viewportCenter = getBoardViewportCenter();
+  async function addBoardImages(entries: Array<{ file: Blob; name: string }>, at?: StrokePoint) {
+    let added = 0;
+    for (const [index, entry] of entries.entries()) {
+      try {
+        const point = at ? { x: at.x + index * 32, y: at.y + index * 32 } : undefined;
+        await addBoardImageFromFile(entry.file, entry.name, point);
+        added += 1;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "We couldn't add that image to the board.");
+      }
+    }
+    if (added) toast.success(added === 1 ? "Image added to the board." : `${added} images added to the board.`);
+  }
+
+  async function addBoardImageFromSource(source: string, at?: StrokePoint) {
+    try {
+      const response = await fetch(source);
+      if (!response.ok) throw new Error("fetch failed");
+      const blob = await response.blob();
+      if (!blob.type.startsWith("image/")) throw new Error("not an image");
+      await addBoardImages([{ file: blob, name: imageNameFromUrl(source) }], at);
+    } catch {
+      toast.error("That site doesn't let images be copied this way. Right-click the image, choose Copy image, then paste.");
+    }
+  }
+
+  function boardPointFromClient(clientX: number, clientY: number) {
+    const viewport = boardViewportRef.current;
+    if (!viewport) return undefined;
+    const rect = viewport.getBoundingClientRect();
+    return {
+      x: clamp((clientX - rect.left - viewportOffset.x) / viewportScale, 0, CANVAS_WIDTH),
+      y: clamp((clientY - rect.top - viewportOffset.y) / viewportScale, 0, CANVAS_HEIGHT),
+    };
+  }
+
+  function dragHasImage(event: React.DragEvent) {
+    const types = Array.from(event.dataTransfer?.types || []);
+    if (!types.includes("Files") && !types.includes("text/html")) return false;
+    const items = Array.from(event.dataTransfer?.items || []);
+    return !items.length || items.some((item) => item.type.startsWith("image/") || item.type === "text/html");
+  }
+
+  function handleBoardDragOver(event: React.DragEvent<HTMLDivElement>) {
+    if (!dragHasImage(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!imageDropActive) setImageDropActive(true);
+  }
+
+  function handleBoardDragLeave(event: React.DragEvent<HTMLDivElement>) {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setImageDropActive(false);
+  }
+
+  function handleBoardDrop(event: React.DragEvent<HTMLDivElement>) {
+    setImageDropActive(false);
+    const files = Array.from(event.dataTransfer?.files || []).filter((file) => file.type.startsWith("image/"));
+    const htmlImage = files.length ? null : imageSourceFromHtml(event.dataTransfer?.getData("text/html") || "");
+    if (!files.length && !htmlImage) return;
+    event.preventDefault();
+    const at = boardPointFromClient(event.clientX, event.clientY);
+    if (files.length) void addBoardImages(files.map((file) => ({ file, name: file.name || "Dropped image" })), at);
+    else if (htmlImage) void addBoardImageFromSource(htmlImage, at);
+  }
+
+  /** Fits the image to most of what's on screen (never past its own size), centred on the view or the drop point. */
+  function placeBoardImage(prepared: PreparedBoardImage, name: string, at?: StrokePoint) {
+    const viewport = boardViewportRef.current;
+    const visibleWidth = viewport ? viewport.getBoundingClientRect().width / viewportScale : CANVAS_WIDTH / 2;
+    const visibleHeight = viewport ? viewport.getBoundingClientRect().height / viewportScale : CANVAS_HEIGHT / 2;
+    const maxWidth = clamp(visibleWidth * 0.8, DEFAULT_BOARD_IMAGE_WIDTH, CANVAS_WIDTH);
+    const maxHeight = clamp(visibleHeight * 0.8, DEFAULT_BOARD_IMAGE_HEIGHT, CANVAS_HEIGHT);
+    const { width, height } = getContainedSize(prepared.width, prepared.height, maxWidth, maxHeight);
+    const center = at ?? getBoardViewportCenter();
     const nextImage: BoardImage = {
       id: `image-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      x: clamp(viewportCenter.x - width / 2, 0, CANVAS_WIDTH - width),
-      y: clamp(viewportCenter.y - height / 2, 0, CANVAS_HEIGHT - height),
+      x: clamp(center.x - width / 2, 0, CANVAS_WIDTH - width),
+      y: clamp(center.y - height / 2, 0, CANVAS_HEIGHT - height),
       width,
       height,
-      src,
+      src: prepared.src,
       name,
     };
     setBoardImages((current) => [...current, nextImage]);
@@ -2325,7 +2412,18 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
         </div>
 
         <div className="flex flex-col lg:flex-row">
-          <div ref={boardViewportRef} className={isCompactViewport ? "relative h-[62vh] min-h-[420px] flex-1 overflow-hidden bg-white" : "relative h-[72vh] min-h-[480px] flex-1 overflow-hidden bg-white"}>
+          <div
+            ref={boardViewportRef}
+            onDragOver={handleBoardDragOver}
+            onDragLeave={handleBoardDragLeave}
+            onDrop={handleBoardDrop}
+            className={isCompactViewport ? "relative h-[62vh] min-h-[420px] flex-1 overflow-hidden bg-white" : "relative h-[72vh] min-h-[480px] flex-1 overflow-hidden bg-white"}
+          >
+            {imageDropActive ? (
+              <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-sky-400 bg-sky-50/70 text-sm font-semibold text-sky-700">
+                Drop the image to add it to the board
+              </div>
+            ) : null}
             <div className="absolute left-0 top-0" style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT, transform: boardTransform, transformOrigin: "top left" }}>
               {sourceAttachmentUrl && (sourceOverlayKind === "image" || sourceOverlayKind === "pdf") ? (
                 <img src={sourceAttachmentUrl} alt="workspace source overlay" className="pointer-events-none absolute inset-0 h-full w-full object-contain opacity-25" />
@@ -2377,7 +2475,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                 ref={canvasRef}
                 width={CANVAS_WIDTH}
                 height={CANVAS_HEIGHT}
-                className="absolute inset-0 h-full w-full touch-none bg-white"
+                className="absolute inset-0 h-full w-full touch-none"
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishPointerAction}
@@ -3866,6 +3964,93 @@ function renderImageHandles(image: BoardImage, onStartResize: (image: BoardImage
       onPointerDown={(event) => onStartResize(image, item.handle, event)}
     />
   ));
+}
+
+type PreparedBoardImage = { src: string; width: number; height: number };
+
+/**
+ * Reads an image and, when it is large, scales it to at most MAX_STORED_IMAGE_SIDE and re-encodes it,
+ * so a full-screen screenshot stays small enough for browser storage and a cloud save.
+ */
+async function prepareBoardImage(file: Blob): Promise<PreparedBoardImage> {
+  if (file.type && !file.type.startsWith("image/")) throw new Error("That file isn't an image.");
+  const original = await readBlobAsDataUrl(file);
+  let image: HTMLImageElement;
+  try {
+    image = await loadImage(original);
+  } catch {
+    throw new Error("We couldn't read that image. Try a PNG, JPEG, GIF or WebP.");
+  }
+  const naturalWidth = image.naturalWidth || image.width;
+  const naturalHeight = image.naturalHeight || image.height;
+  const fitsAsIs = Math.max(naturalWidth, naturalHeight) <= MAX_STORED_IMAGE_SIDE;
+  if ((fitsAsIs && file.size <= KEEP_ORIGINAL_IMAGE_BYTES) || file.type === "image/svg+xml") {
+    return { src: original, width: naturalWidth, height: naturalHeight };
+  }
+
+  let side = MAX_STORED_IMAGE_SIDE;
+  let quality = 0.86;
+  let best: PreparedBoardImage | null = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const scale = Math.min(1, side / Math.max(naturalWidth, naturalHeight));
+    const width = Math.max(1, Math.round(naturalWidth * scale));
+    const height = Math.max(1, Math.round(naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) break;
+    context.drawImage(image, 0, 0, width, height);
+    let src = canvas.toDataURL("image/webp", quality);
+    if (!src.startsWith("data:image/webp")) src = canvas.toDataURL("image/jpeg", quality);
+    best = { src, width, height };
+    if (dataUrlBytes(src) <= MAX_STORED_IMAGE_BYTES) break;
+    side = Math.round(side * 0.8);
+    quality = Math.max(0.6, quality - 0.08);
+  }
+  if (!best) return { src: original, width: naturalWidth, height: naturalHeight };
+  // Keep the original if re-encoding didn't help (it's already small and compact).
+  if (fitsAsIs && dataUrlBytes(original) <= dataUrlBytes(best.src)) return { src: original, width: naturalWidth, height: naturalHeight };
+  return best;
+}
+
+function dataUrlBytes(dataUrl: string) {
+  const comma = dataUrl.indexOf(",");
+  return Math.floor(((dataUrl.length - comma - 1) * 3) / 4);
+}
+
+function clipboardImageFiles(data: DataTransfer) {
+  const fromFiles = Array.from(data.files || []).filter((file) => file.type.startsWith("image/"));
+  if (fromFiles.length) return fromFiles;
+  return Array.from(data.items || [])
+    .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => Boolean(file));
+}
+
+/** The first image in pasted or dragged HTML (e.g. a selection copied from a web page). */
+function imageSourceFromHtml(html: string) {
+  if (!html || !html.includes("<img")) return null;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const src = doc.querySelector("img")?.getAttribute("src")?.trim();
+  if (!src) return null;
+  if (src.startsWith("data:image/") || /^https?:\/\//i.test(src)) return src;
+  return null;
+}
+
+function pastedImageName(file: File) {
+  const name = file.name?.trim();
+  return name && !/^image\.(png|jpe?g|gif|webp)$/i.test(name) ? name : "Pasted image";
+}
+
+function imageNameFromUrl(source: string) {
+  if (source.startsWith("data:")) return "Pasted image";
+  try {
+    const last = new URL(source).pathname.split("/").filter(Boolean).pop();
+    return last ? decodeURIComponent(last).slice(0, 120) : "Pasted image";
+  } catch {
+    return "Pasted image";
+  }
 }
 
 function readBlobAsDataUrl(file: Blob) {
