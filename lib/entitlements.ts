@@ -17,6 +17,8 @@ export type PlanFeatures = {
   /** Morning briefing: every day, or a weekly digest on Mondays. */
   briefing: "daily" | "weekly";
   calendarSync: boolean;
+  /** Gmail for follow-ups (reply detection, thread summaries, drafts). */
+  gmail: boolean;
   /** Active follow-ups at a time; null = unlimited. */
   followUps: number | null;
   /** Custom scheduled instructions besides the briefing and weekly review. */
@@ -42,7 +44,7 @@ export const DEFAULT_PLANS: Record<PlanId, PlanDefinition> = {
     priceCents: 0,
     annualPriceCents: 0,
     aiRequestsPerDay: 5,
-    features: { projects: 2, memoryDays: 7, briefing: "weekly", calendarSync: false, followUps: 3, scheduledInstructions: 1, agentJobsPerDay: 1 },
+    features: { projects: 2, memoryDays: 7, briefing: "weekly", calendarSync: false, gmail: false, followUps: 3, scheduledInstructions: 1, agentJobsPerDay: 1 },
   },
   premium: {
     id: "premium",
@@ -50,7 +52,7 @@ export const DEFAULT_PLANS: Record<PlanId, PlanDefinition> = {
     priceCents: null,
     annualPriceCents: null,
     aiRequestsPerDay: 100,
-    features: { projects: null, memoryDays: null, briefing: "daily", calendarSync: true, followUps: null, scheduledInstructions: 10, agentJobsPerDay: 10 },
+    features: { projects: null, memoryDays: null, briefing: "daily", calendarSync: true, gmail: true, followUps: null, scheduledInstructions: 10, agentJobsPerDay: 10 },
   },
 };
 
@@ -72,6 +74,7 @@ export function sanitizePlan(id: PlanId, row: { name?: unknown; priceCents?: unk
     memoryDays: "memoryDays" in raw ? limitValue(raw.memoryDays, base.features.memoryDays) : base.features.memoryDays,
     briefing: raw.briefing === "daily" || raw.briefing === "weekly" ? raw.briefing : base.features.briefing,
     calendarSync: typeof raw.calendarSync === "boolean" ? raw.calendarSync : base.features.calendarSync,
+    gmail: typeof raw.gmail === "boolean" ? raw.gmail : base.features.gmail,
     followUps: "followUps" in raw ? limitValue(raw.followUps, base.features.followUps) : base.features.followUps,
     scheduledInstructions: "scheduledInstructions" in raw ? limitValue(raw.scheduledInstructions, base.features.scheduledInstructions) : base.features.scheduledInstructions,
     agentJobsPerDay: "agentJobsPerDay" in raw ? limitValue(raw.agentJobsPerDay, base.features.agentJobsPerDay) : base.features.agentJobsPerDay,
@@ -127,7 +130,7 @@ export async function entitlementsFor(userId: string): Promise<Entitlements> {
   return { userId, planId, premium: planId === "premium", internal, plan: plans[planId] };
 }
 
-export type BooleanFeature = "calendarSync" | "dailyBriefing";
+export type BooleanFeature = "calendarSync" | "gmail" | "dailyBriefing";
 export type LimitFeature = "projects" | "memoryDays" | "followUps" | "scheduledInstructions" | "agentJobsPerDay";
 
 /** Whether the user's plan includes a feature. */

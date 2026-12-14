@@ -79,6 +79,11 @@ export async function canUseGoogleCalendar(clerkUserId: string | null | undefine
   return (await googleCalendarAccess(clerkUserId)) === "allowed";
 }
 
+/** Google test users (the allowlist above); they can use Google features before Google's review. */
+export async function isGoogleTestUser(clerkUserId: string | null | undefined) {
+  return isAllowlisted(clerkUserId);
+}
+
 async function isAllowlisted(clerkUserId: string | null | undefined) {
   if (!clerkUserId) return false;
   const list = (value: string | undefined) => (value ?? "").split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);

@@ -24,6 +24,7 @@ export default function PrivacyPage() {
           <li><strong>Account information:</strong> your name, email address and profile picture, and sign-in identifiers from our authentication provider (including Google, if you sign in with Google).</li>
           <li><strong>Content you create:</strong> projects, tasks, plans, notes, calendar events, scheduled instructions, follow-ups, documents, whiteboards, uploads and your conversations with the assistant.</li>
           <li><strong>Google Calendar data, if you connect it:</strong> your calendars and the events on them (titles, times, descriptions and links). See &ldquo;Google user data&rdquo; below.</li>
+          <li><strong>Gmail data, if you connect it:</strong> messages with the people you are waiting on in your follow-ups. Mate-E stores only which email thread belongs to a follow-up and when a reply arrived, not the content of your email. See &ldquo;Google user data&rdquo; below.</li>
           <li><strong>Payment information:</strong> if you subscribe, our payment processor (Stripe) collects your card details. We receive only your subscription status and billing identifiers, never your full card number.</li>
           <li><strong>Usage and device information:</strong> pages and features used, emails opened or clicked, browser type, time zone, and logs and diagnostics used to keep the service working and secure.</li>
         </ul>
@@ -61,8 +62,24 @@ export default function PrivacyPage() {
           changed or deleted in Mate-E. You can turn off either direction of syncing at any time.
         </p>
         <p>
-          To create plans, event titles and times may be sent to our AI provider to process your request. They are not used to train
-          AI models. We do not sell Google user data, use it for advertising, or use it to build profiles of you for any other purpose.
+          If you choose to connect Gmail, Mate-E asks Google for permission to read your email (<code>gmail.readonly</code>) and to
+          create drafts (<code>gmail.compose</code>). We use this access only for your follow-ups, the people you have told Mate-E you
+          are waiting on, and only for features you can see in Mate-E:
+        </p>
+        <ul>
+          <li>noticing when someone you are waiting on replies, and closing that follow-up (you can reopen it);</li>
+          <li>summarizing your email thread with that person when you ask;</li>
+          <li>using that thread to draft your follow-up message, and saving the draft to your Gmail drafts when you ask.</li>
+        </ul>
+        <p>
+          Mate-E searches only for messages to or from the email addresses in your follow-ups. It never sends email, deletes email or
+          changes labels; drafts stay in your Gmail until you send or delete them. Email content is read when needed and is not stored
+          by Mate-E. We keep only the thread&rsquo;s ID and when the reply arrived.
+        </p>
+        <p>
+          To create plans, event titles and times may be sent to our AI provider to process your request. To summarize a thread or draft a
+          follow-up, the text of the emails in that thread is sent to our AI provider for that request only. None of this is used to
+          train AI models. We do not sell Google user data, use it for advertising, or use it to build profiles of you for any other purpose.
           People at Mate-E do not read your Google data unless you ask us to (for example, for support), it is needed for security or to
           comply with the law, or it has been aggregated and anonymized for internal operations.
         </p>
@@ -74,11 +91,12 @@ export default function PrivacyPage() {
           , including the Limited Use requirements.
         </p>
         <p>
+          You can disconnect Gmail in Mate-E at any time; we stop reading your email and delete the thread IDs we kept.
           You can disconnect Google Calendar in Mate-E at any time. When you do, we stop syncing and delete the copies of your Google
           events stored by Mate-E. Events Mate-E already added to your Google Calendar stay there, and you can delete them in Google.
           You can also revoke Mate-E&rsquo;s access in your Google Account&rsquo;s{" "}
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">third-party access settings</a>;
-          syncing then stops.
+          syncing and Gmail access then stop.
         </p>
       </section>
 

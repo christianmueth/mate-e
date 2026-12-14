@@ -36,15 +36,17 @@ export default function GoogleCalendarPanel({ onChanged }: { onChanged: () => vo
   const [busy, setBusy] = useState<null | "connect" | "sync" | "disconnect" | "settings">(null);
   const [showSettings, setShowSettings] = useState(false);
   const [, setTick] = useState(0);
+  const [keepScopes, setKeepScopes] = useState<string[]>([]);
   const autoSynced = useRef(false);
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/google-calendar", { cache: "no-store" });
-    const data = (await response.json().catch(() => null)) as { ok?: boolean; available?: boolean; upgrade?: boolean; connection?: Connection } | null;
+    const data = (await response.json().catch(() => null)) as { ok?: boolean; available?: boolean; upgrade?: boolean; connection?: Connection; keepScopes?: string[] } | null;
     if (!response.ok || !data?.ok) return null;
     setAvailable(Boolean(data.available));
     setUpgrade(Boolean(data.upgrade));
     setConnection(data.connection ?? null);
+    setKeepScopes(data.keepScopes ?? []);
     setLoaded(true);
     return data;
   }, []);
@@ -116,7 +118,7 @@ export default function GoogleCalendarPanel({ onChanged }: { onChanged: () => vo
     setBusy("connect");
     try {
       const path = `${window.location.pathname}${window.location.search ? `${window.location.search}&` : "?"}${RETURN_PARAM}=connected`;
-      await startGoogleConsent(user, CALENDAR_SCOPES, path);
+      await startGoogleConsent(user, [...CALENDAR_SCOPES, ...keepScopes], path);
     } catch (error) {
       toast.error(clerkErrorText(error));
       setBusy(null);
