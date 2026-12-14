@@ -87,6 +87,9 @@ TUTORING_ADAPTIVE_RERANK_ENABLED=0
 RESEND_API_KEY=re_...
 RESEND_FROM_EMAIL=Mate-E <reminders@example.com>
 CRON_SECRET=use-a-long-random-secret
+# Optional: model for cited web research (OpenAI web_search tool; default gpt-4.1-mini).
+# Research needs OpenAI's own API; with a different OPENAI_BASE_URL, set OPENAI_RESEARCH_BASE_URL.
+OPENAI_RESEARCH_MODEL=gpt-4.1-mini
 ```
 
 Notes:

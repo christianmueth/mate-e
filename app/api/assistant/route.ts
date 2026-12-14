@@ -10,7 +10,7 @@ import { getTutorChatEntitlement } from "@/lib/subscriptionAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // Assistant turns are stored as ReasoningRun rows with mode "tutor_chat", so they share
 // the existing daily AI limit and history with the Do page guidance.
