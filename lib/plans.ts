@@ -548,18 +548,19 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
   const eventIds: string[] = [];
   let parentId: string | null = null;
   let parentTitle: string | null = null;
+  let skipped: string[] = [];
   try {
     if (input.parent && "id" in input.parent) {
       const existing = await prisma.planTask.findFirst({
         where: { id: input.parent.id, userId: ctx.userId, projectId: ctx.projectId, deletedAt: null },
         select: { id: true, title: true },
       });
-      if (!existing) throw new PlanError("That task is no longer in this project.", 404);
+      if (!existing) throw new PlanError("That goal is no longer in this project.", 404);
       parentId = existing.id;
       parentTitle = existing.title;
     } else if (input.parent && "title" in input.parent) {
       const title = str(input.parent.title, 160);
-      if (!title) throw new PlanError("Name the task first.");
+      if (!title) throw new PlanError("Name the goal first.");
       const created = await createTask(ctx.userId, ctx.projectId, {
         title,
         description: input.parent.notes ? input.parent.notes.slice(0, 2000) : undefined,
@@ -569,38 +570,44 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
       parentId = created.id;
       parentTitle = created.title;
     }
+    const unbooked: string[] = [];
     for (const task of cleaned) {
-      const parent = await createTask(ctx.userId, ctx.projectId, {
-        title: task.title,
-        description: task.notes || undefined,
-        priority: task.priority,
-        dueAt: task.dueAt,
-        estimateMinutes: task.estimateMinutes,
-        ...(parentId ? { parentId } : {}),
-      }, "ai");
-      taskIds.push(parent.id);
-      // Steps of a task plan have no sub-steps.
-      for (const sub of parentId ? [] : task.subtasks) {
-        const child = await createTask(ctx.userId, ctx.projectId, { title: sub.title, estimateMinutes: sub.estimateMinutes, parentId: parent.id }, "ai");
-        taskIds.push(child.id);
+      // Planning a goal: each step is a session on the calendar for that goal. A step with no
+      // time found isn't added (there is nothing to check off), and is reported instead.
+      let goalId = parentId;
+      if (!goalId) {
+        // Planning a project: each item is a goal; its steps go in the goal's notes.
+        const steps = task.subtasks.map((sub) => `- ${sub.title}`).join("\n");
+        const goal = await createTask(ctx.userId, ctx.projectId, {
+          title: task.title,
+          description: [task.notes, steps ? `Steps:\n${steps}` : ""].filter(Boolean).join("\n\n").slice(0, 2000) || undefined,
+          priority: task.priority,
+          dueAt: task.dueAt,
+          estimateMinutes: task.estimateMinutes,
+        }, "ai");
+        taskIds.push(goal.id);
+        goalId = goal.id;
       }
-      if (task.block) {
-        const event = await prisma.calendarEvent.create({
-          data: {
-            userId: ctx.userId,
-            projectId: ctx.projectId,
-            title: task.title,
-            description: "Work block from your Mate-E plan.",
-            startsAt: task.block.start,
-            endsAt: task.block.end,
-            timezone: ctx.timeZone,
-            taskId: parent.id,
-          },
-          select: { id: true },
-        });
-        eventIds.push(event.id);
+      if (!task.block) {
+        if (parentId) unbooked.push(task.title);
+        continue;
       }
+      const event = await prisma.calendarEvent.create({
+        data: {
+          userId: ctx.userId,
+          projectId: ctx.projectId,
+          title: task.title,
+          description: [task.notes, parentTitle ? `Session for your goal "${parentTitle}".` : "Session from your Mate-E plan."].filter(Boolean).join("\n\n").slice(0, 2000),
+          startsAt: task.block.start,
+          endsAt: task.block.end,
+          timezone: ctx.timeZone,
+          taskId: goalId,
+        },
+        select: { id: true },
+      });
+      eventIds.push(event.id);
     }
+    skipped = unbooked.filter((item) => !dropped.includes(item));
   } catch (error) {
     // Leave nothing half-applied.
     const removedAt = new Date();
@@ -610,18 +617,21 @@ export async function applyPlan(ctx: ToolContext, input: PlanApplyInput) {
     throw error;
   }
 
+  if (!taskIds.length && !eventIds.length) throw new PlanError("Nothing to add yet: give the steps a time on your calendar first.");
+
   const topLevel = cleaned.length;
-  const subCount = parentId ? 0 : taskIds.length - topLevel;
+  const goalCount = parentId ? 0 : topLevel;
   const title = str(input.title, 80) || "your plan";
-  const blocksText = eventIds.length ? ` and ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : "";
+  const sessionsText = `${eventIds.length} session${eventIds.length === 1 ? "" : "s"}`;
   const quote = (titles: string[]) => titles.map((item) => `"${item}"`).join(", ");
   const notes = [
     moved.length ? `moved ${quote(moved)} to the next free time before ${moved.length === 1 ? "it's" : "they're"} due, since the chosen time clashed or was too late` : "",
     dropped.length ? `couldn't book ${quote(dropped)}: no free time before ${dropped.length === 1 ? "it's" : "they're"} due` : "",
+    skipped.length ? `skipped ${quote(skipped)}: no time chosen` : "",
   ].filter(Boolean).join("; ");
   const summary = (parentId
-    ? `Planned "${parentTitle}": ${topLevel} step${topLevel === 1 ? "" : "s"}${blocksText}`
-    : `Added "${title}": ${topLevel} task${topLevel === 1 ? "" : "s"}${subCount ? `, ${subCount} subtask${subCount === 1 ? "" : "s"}` : ""}${eventIds.length ? `, ${eventIds.length} time block${eventIds.length === 1 ? "" : "s"}` : ""}`) + (notes ? ` (${notes})` : "");
+    ? `Planned "${parentTitle}": ${sessionsText} on your calendar`
+    : `Added "${title}": ${goalCount} goal${goalCount === 1 ? "" : "s"}${eventIds.length ? `, ${sessionsText}` : ""}`) + (notes ? ` (${notes})` : "");
 
   const runId = typeof input.runId === "string" && input.runId
     ? (await prisma.aiRun.findFirst({ where: { id: input.runId, userId: ctx.userId }, select: { id: true } }))?.id ?? null

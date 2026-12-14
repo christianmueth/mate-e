@@ -171,11 +171,11 @@ export default function TimeGrid({
                       style={{ top, height, left: `calc(${(column / columns) * 100}% + 2px)`, width: `calc(${100 / columns}% - 4px)` }}
                       title={`${occurrence.event.title} · ${formatTime(occurrence.start)}–${formatTime(occurrence.end)}`}
                     >
-                      <span className={`block truncate font-semibold ${short ? "inline" : ""}`}>{occurrence.event.title}</span>
+                      <span className={`block truncate font-semibold ${short ? "inline" : ""}`}>{occurrence.event.outcomes?.[occurrence.dateKey] === "done" ? <span aria-label="Done">✓ </span> : null}{occurrence.event.title}</span>
                       <span className={`${short ? "ml-1 inline" : "block"} truncate opacity-75`}>
                         {formatTime(occurrence.start)}–{formatTime(occurrence.end)}
                       </span>
-                      {!short && occurrence.event.task ? <span className="block truncate opacity-75">Task: {occurrence.event.task.title}</span> : null}
+                      {!short && occurrence.event.task ? <span className="block truncate opacity-75">Goal: {occurrence.event.task.title}</span> : null}
                     </button>
                   );
                 })}

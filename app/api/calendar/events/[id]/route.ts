@@ -22,7 +22,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     if (input.data.taskId) {
       const task = await prisma.planTask.findFirst({ where: { id: input.data.taskId, userId: user, projectId: existing.projectId, deletedAt: null }, select: { id: true } });
-      if (!task) return NextResponse.json({ ok: false, error: "Choose a task from this event's project." }, { status: 400 });
+      if (!task) return NextResponse.json({ ok: false, error: "Choose a goal from this event's project." }, { status: 400 });
     }
 
     const result = await prisma.calendarEvent.updateMany({

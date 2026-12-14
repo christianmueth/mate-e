@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
 export const SCHEDULES_CHANGED_EVENT = "mate-e:schedules-changed";
 
@@ -290,7 +290,7 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
   }, [run.id]);
   const goals = run.data?.goals ?? [];
   const tone = (status: string) =>
-    status === "behind" || status === "past_target" ? "text-amber-800" : status === "ahead" || status === "done" ? "text-emerald-700" : "text-slate-600";
+    status === "behind" || status === "past_target" ? "text-amber-800" : status === "done" ? "text-emerald-700" : "text-slate-600";
   return (
     <section aria-labelledby={`review-${run.id}`} className="rounded-[1.75rem] border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-6 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -309,7 +309,7 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
               <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3">
                 <p className="text-sm font-medium text-slate-950">{goal.title}</p>
                 <p className={`mt-0.5 text-xs ${tone(goal.status)}`}>
-                  {goal.summary}{percent === null ? "" : ` · ${percent}% of ${goal.total} tasks`} · {goal.completedThisWeek} this week
+                  {goal.summary}{percent === null ? "" : ` · ${percent}%`} · {goal.completedThisWeek} done this week
                 </p>
                 {percent !== null ? (
                   <div className="mt-2 h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>

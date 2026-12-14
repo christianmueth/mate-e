@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
 import { clearHandoffDraft, readHandoffDraft } from "@/components/HandoffSheet";
-import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import type { PlanProposal, PlanTask } from "@/lib/plans";
 
 /**
  * Plan page: pick a task in the current project (switch projects with the project switcher)
  * or name a new one, and
- * Mate-E drafts tasks and books work blocks in your free time. Everything in the draft can
+ * Mate-E drafts the steps toward a goal and books each as a session in your free time. Everything in the draft can
  * be edited, reordered, removed or added to, or Mate-E can be asked to change it. Nothing is
  * saved until "Add to …", and the whole plan can be undone in one click.
  */
@@ -124,12 +124,12 @@ function blockProblem(task: DraftTask, deadline: string) {
   const sameDayNoTime = task.due?.length === 10 && task.due === deadline.slice(0, 10);
   if (due && end && due > end && !sameDayNoTime) return "This step is due after the deadline.";
   if (!task.includeBlock) return null;
-  if (!task.blockDate) return "Pick a date for the time block.";
-  if (!task.blockStart || !task.blockEnd || toMinutes(task.blockEnd) <= toMinutes(task.blockStart)) return "The block has to end after it starts.";
+  if (!task.blockDate) return "Pick a date for the session.";
+  if (!task.blockStart || !task.blockEnd || toMinutes(task.blockEnd) <= toMinutes(task.blockStart)) return "The session has to end after it starts.";
   const blockEnd = `${task.blockDate}T${task.blockEnd}`;
-  if (end && blockEnd > end) return `This block ends after the deadline (${describeDue(deadline)}).`;
-  if (due && blockEnd > due) return `This block ends after the step is due (${describeDue(task.due!)}).`;
-  if (`${task.blockDate}T${task.blockStart}` < nowKey()) return "This block is in the past.";
+  if (end && blockEnd > end) return `This session ends after the deadline (${describeDue(deadline)}).`;
+  if (due && blockEnd > due) return `This session ends after the step is due (${describeDue(task.due!)}).`;
+  if (`${task.blockDate}T${task.blockStart}` < nowKey()) return "This session is in the past.";
   return null;
 }
 
@@ -143,9 +143,7 @@ function today() {
 
 const PRIORITY_LABEL: Record<number, string> = { 1: "High", 2: "Normal", 3: "Low" };
 
-export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "", handoffDraftId = "", goalId = "" }: {
-  /** Planning a goal's milestone: the saved plan's project is linked to this goal. */
-  goalId?: string;
+export default function PlanBuilder({ initialObjective = "", initialNotes = "", initialDeadline = "", autoStart = false, focusTaskId = "", handoffDraftId = "" }: {
   /** A draft made from the Do conversation (sessionStorage id): fill in and build. */
   handoffDraftId?: string;
   /** A task to open ready to schedule (the Plan link on a task). */
@@ -201,7 +199,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         setTaskChoice((current) => {
           if (current === NEW_TASK) return current;
           if (current && list.some((task) => task.id === current)) return current;
-          if (current && current === focusTaskId) toast.error("That task isn't open in this project anymore.");
+          if (current && current === focusTaskId) toast.error("That goal isn't open in this project anymore.");
           return list.length ? "" : NEW_TASK;
         });
       })
@@ -278,7 +276,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const keptTasks = draft.filter((task) => task.title.trim());
   const keptBlocks = keptTasks.filter((task) => task.includeBlock).length;
   const problems = keptTasks.map((task) => blockProblem(task, deadline)).filter(Boolean);
-  const canApply = keptTasks.length > 0 && Boolean(taskName) && !problems.length && !booking.size;
+  const canApply = keptBlocks > 0 && Boolean(taskName) && !problems.length && !booking.size;
 
   async function generate(change?: string) {
     if (!canBuild || generating) return;
@@ -339,7 +337,6 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           timeZone: browserTimeZone(),
           goal: taskName,
           deadline: deadline || null,
-          ...(goalId ? { goalId } : {}),
           ...(planningNewTask ? { newTaskTitle: taskName, newTaskNotes: showNotes ? notes : "" } : { taskId: taskChoice }),
           tasks: keptTasks.map((task) => ({
             title: task.title,
@@ -365,7 +362,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       setTasksVersion((version) => version + 1);
       setCalendarKey((key) => key + 1);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
-      toast.success("Plan added to your tasks and calendar.");
+      toast.success("Sessions added to your calendar. Check them off as you go.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save the plan.");
     } finally {
@@ -497,33 +494,33 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           </p>
         ) : null}
         <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
-        <p className="mt-1 text-sm text-slate-600">Pick a task, or name a new one. Mate-E breaks it into steps and books time for them in the free gaps of your calendar. You can change anything before it’s added.</p>
+        <p className="mt-1 text-sm text-slate-600">Pick a goal, or name a new one. Mate-E breaks it into steps and books each one as a session in the free gaps of your calendar. Check sessions off as you do them to track progress. You can change anything before it’s added.</p>
 
         <div className="mt-5 grid gap-4">
           <div className="flex flex-wrap items-end gap-3">
             <label className="block min-w-[16rem] flex-1 text-sm font-medium text-slate-800">
-              Task to plan
+              Goal to plan
               <select
                 value={taskChoice}
                 onChange={(event) => setTaskChoice(event.target.value)}
                 disabled={projectTasks === null || Boolean(plan)}
                 className="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
               >
-                {projectTasks === null ? <option value={taskChoice}>Loading tasks…</option> : null}
-                {projectTasks?.length && !taskChoice ? <option value="">Choose a task…</option> : null}
+                {projectTasks === null ? <option value={taskChoice}>Loading goals…</option> : null}
+                {projectTasks?.length && !taskChoice ? <option value="">Choose a goal…</option> : null}
                 {(projectTasks ?? []).map((task) => (
                   <option key={task.id} value={task.id}>
                     {task.title}{task.dueAt ? ` · due ${new Date(task.dueAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
                   </option>
                 ))}
-                <option value={NEW_TASK}>+ New task…</option>
+                <option value={NEW_TASK}>+ New goal…</option>
               </select>
             </label>
           </div>
 
           {planningNewTask ? (
             <label className="block text-sm font-medium text-slate-800">
-              New task
+              New goal
               <input
                 value={objective}
                 onChange={(event) => setObjective(event.target.value)}
@@ -603,7 +600,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
           <div className={applied.undone ? "mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4" : "mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4"}>
             <p className="text-sm font-medium text-slate-900">
               {applied.undone
-                ? "Plan removed. Nothing from it is left on your calendar or task list."
+                ? "Plan removed. Nothing from it is left on your calendar or goals."
                 : `${applied.summary}.`}
             </p>
             {applied.undone ? null : (
@@ -629,7 +626,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-800">Review and edit the steps</p>
             <h3 className="mt-1 px-1 text-lg font-semibold text-slate-950">{taskName}</h3>
             {plan.summary ? <p className="mt-1 px-1 text-sm leading-6 text-slate-700">{plan.summary}</p> : null}
-            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove steps, or ask Mate-E for changes below. Steps are saved under the task.</p>
+            <p className="mt-2 px-1 text-xs text-slate-500">Click any text to edit it. Change dates, times and estimates, reorder or remove steps, or ask Mate-E for changes below. Each step with a time becomes a session for the goal on your calendar; steps without one aren’t added.</p>
 
             <ol className="mt-4 space-y-3">
               {draft.map((task, index) => {
@@ -638,20 +635,20 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                   <li key={task.key} className="rounded-2xl border border-slate-200 bg-white p-3">
                     <div className="flex items-start gap-2">
                       <div className="flex shrink-0 flex-col items-center pt-1 text-slate-400">
-                        <button type="button" onClick={() => moveTask(index, -1)} disabled={index === 0} aria-label={`Move ${task.title || "task"} up`} className="rounded px-1 leading-none hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30">▲</button>
+                        <button type="button" onClick={() => moveTask(index, -1)} disabled={index === 0} aria-label={`Move ${task.title || "step"} up`} className="rounded px-1 leading-none hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30">▲</button>
                         <span className="text-xs font-semibold">{index + 1}</span>
-                        <button type="button" onClick={() => moveTask(index, 1)} disabled={index === draft.length - 1} aria-label={`Move ${task.title || "task"} down`} className="rounded px-1 leading-none hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30">▼</button>
+                        <button type="button" onClick={() => moveTask(index, 1)} disabled={index === draft.length - 1} aria-label={`Move ${task.title || "step"} down`} className="rounded px-1 leading-none hover:bg-slate-100 hover:text-slate-800 disabled:opacity-30">▼</button>
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start gap-2">
                           <input
                             value={task.title}
                             onChange={(event) => updateTask(task.key, { title: event.target.value })}
-                            placeholder="Task name"
+                            placeholder="Step"
                             autoFocus={!task.title && task.key.includes("-new-")}
                             className="w-full rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold text-slate-950 outline-none hover:border-slate-200 focus:border-slate-400"
                           />
-                          <button type="button" onClick={() => removeTask(task.key)} aria-label={`Remove ${task.title || "task"}`} title="Remove task" className="shrink-0 rounded-full px-2 py-1 text-sm text-slate-400 hover:bg-rose-50 hover:text-rose-700">✕</button>
+                          <button type="button" onClick={() => removeTask(task.key)} aria-label={`Remove ${task.title || "step"}`} title="Remove step" className="shrink-0 rounded-full px-2 py-1 text-sm text-slate-400 hover:bg-rose-50 hover:text-rose-700">✕</button>
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1.5 text-xs text-slate-600">
@@ -694,11 +691,11 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                             <p className="text-xs text-cyan-800">Finding a free time on your calendar…</p>
                           ) : task.includeBlock ? (
                             <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-cyan-50 px-2 py-1.5 text-xs text-cyan-950">
-                              <span className="font-medium">Time block</span>
-                              <input type="date" value={task.blockDate} onChange={(event) => updateTask(task.key, { blockDate: event.target.value })} aria-label="Block date" className={smallInput} />
-                              <input type="time" value={task.blockStart} step={900} onChange={(event) => setBlockStart(task, event.target.value)} aria-label="Block start" className={smallInput} />
+                              <span className="font-medium">Session</span>
+                              <input type="date" value={task.blockDate} onChange={(event) => updateTask(task.key, { blockDate: event.target.value })} aria-label="Session date" className={smallInput} />
+                              <input type="time" value={task.blockStart} step={900} onChange={(event) => setBlockStart(task, event.target.value)} aria-label="Session start" className={smallInput} />
                               <span>to</span>
-                              <input type="time" value={task.blockEnd} step={900} onChange={(event) => updateTask(task.key, { blockEnd: event.target.value })} aria-label="Block end" className={smallInput} />
+                              <input type="time" value={task.blockEnd} step={900} onChange={(event) => updateTask(task.key, { blockEnd: event.target.value })} aria-label="Session end" className={smallInput} />
                               {!problem && task.blockStart && task.blockEnd ? <span className="text-cyan-800">({formatMinutes(toMinutes(task.blockEnd) - toMinutes(task.blockStart))})</span> : null}
                               <button type="button" onClick={() => updateTask(task.key, { includeBlock: false })} className="ml-auto rounded-full px-2 py-0.5 font-medium text-cyan-900 hover:bg-cyan-100">Don’t book</button>
                             </div>
@@ -710,7 +707,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                                 </span>
                               ) : null}
                               <button type="button" onClick={() => addBlock(task)} className="font-medium text-cyan-800 hover:text-cyan-950">
-                                {task.noSlot ? "Try again" : "+ Book time on the calendar"}
+                                {task.noSlot ? "Try again" : "+ Book a session"}
                               </button>
                               {task.noSlot ? (
                                 <button type="button" onClick={() => pickTime(task)} className="font-medium text-slate-600 hover:text-slate-900">Pick a time</button>
@@ -766,7 +763,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   {applying
                     ? "Adding…"
-                    : `Add ${keptTasks.length} step${keptTasks.length === 1 ? "" : "s"}${keptBlocks ? ` and ${keptBlocks} time block${keptBlocks === 1 ? "" : "s"}` : ""}`}
+                    : `Add ${keptBlocks} session${keptBlocks === 1 ? "" : "s"} to the calendar`}
                 </button>
                 <button
                   type="button"
@@ -775,7 +772,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                 >
                   Discard
                 </button>
-                {problems.length ? <p className="text-xs text-rose-700">Fix the time block marked above first.</p> : null}
+                {problems.length ? <p className="text-xs text-rose-700">Fix the session marked above first.</p> : null}
               </div>
             </div>
           </div>

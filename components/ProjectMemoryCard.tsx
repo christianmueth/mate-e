@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { TASKS_CHANGED_EVENT } from "@/components/TaskListCard";
+import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
 type MemoryKind = "decision" | "fact" | "preference" | "blocker";
 type MemoryItem = { id: string; kind: MemoryKind; content: string; aboutUser: boolean; source: string; createdAt: string };

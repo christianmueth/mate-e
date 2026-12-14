@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import CalendarPlanningAssistant, { type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import TimeGrid from "@/components/calendar/TimeGrid";
 import GoogleCalendarPanel from "@/components/calendar/GoogleCalendarPanel";
+import { describeGoalProgress, goalProgress, type GoalEvent } from "@/lib/goalProgress";
 import {
   addDays,
   colorFor,
@@ -68,7 +69,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
   const [taskFilter, setTaskFilter] = useState<string | null>(null);
   const [view, setView] = useState<CalendarView>("week");
   const [anchorDate, setAnchorDate] = useState(() => startOfDay(new Date()));
-  const [dialog, setDialog] = useState<null | { eventId: string | null }>(null);
+  const [dialog, setDialog] = useState<null | { eventId: string | null; session?: { date: string; start: Date } | null }>(null);
   const [form, setForm] = useState<EventForm>(emptyForm());
   const [draggedEvent, setDraggedEvent] = useState<CalendarEvent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,7 +143,30 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
       taskId: event.taskId || "",
       newTaskTitle: "",
     });
-    setDialog({ eventId: event.id });
+    // The session this dialog is about, for checking it off (a one-off event has one).
+    const session = occurrence ? { date: occurrence.dateKey, start: occurrence.start } : event.recurrence === "NONE" ? { date: toDateInput(start), start } : null;
+    setDialog({ eventId: event.id, session });
+  }
+
+  async function setOutcome(event: CalendarEvent, date: string, outcome: "done" | "missed" | null) {
+    const previous = event.outcomes ?? {};
+    const next = { ...previous };
+    if (outcome) next[date] = outcome;
+    else delete next[date];
+    setEvents((current) => current.map((item) => (item.id === event.id ? { ...item, outcomes: next } : item)));
+    try {
+      const response = await fetch(`/api/calendar/events/${event.id}/outcome`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date, outcome }),
+      });
+      const data = await response.json().catch(() => null) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save that.");
+      if (outcome) toast.success(outcome === "done" ? "Session done. It counts toward the goal." : "Marked as missed.");
+    } catch (error) {
+      setEvents((current) => current.map((item) => (item.id === event.id ? { ...item, outcomes: previous } : item)));
+      toast.error(error instanceof Error ? error.message : "Couldn't save that.");
+    }
   }
 
   async function submitEvent(submit: FormEvent<HTMLFormElement>) {
@@ -157,7 +181,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
           body: JSON.stringify({ title: form.newTaskTitle, dueAt: toLocalIso(form.date, form.end) }),
         });
         const taskData = await taskResponse.json() as { ok?: boolean; task?: CalendarTask; error?: string };
-        if (!taskResponse.ok || !taskData.ok || !taskData.task) throw new Error(taskData.error || "Unable to create the linked task.");
+        if (!taskResponse.ok || !taskData.ok || !taskData.task) throw new Error(taskData.error || "Unable to add the goal.");
         taskId = taskData.task.id;
       }
       // An event that ends after midnight ends on the next day.
@@ -261,7 +285,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     const task = tasks.find((item) => item.id === focusTaskId);
     if (task) scheduleTask(task);
-    else toast.error("That task isn't in this project anymore.");
+    else toast.error("That goal isn't in this project anymore.");
   }, [loading, focusTaskId, tasks]);
 
   const todayKey = toDateInput(new Date());
@@ -299,8 +323,8 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
           </div>
           {filteredTask ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-cyan-300 bg-cyan-50 py-1 pl-3 pr-1 text-xs font-medium text-cyan-900">
-              Task: {filteredTask.title}
-              <button type="button" onClick={() => setTaskFilter(null)} aria-label="Clear task filter" className="rounded-full px-1.5 hover:bg-cyan-100">×</button>
+              Goal: {filteredTask.title}
+              <button type="button" onClick={() => setTaskFilter(null)} aria-label="Clear goal filter" className="rounded-full px-1.5 hover:bg-cyan-100">×</button>
             </span>
           ) : null}
           {scope === "all" && !taskFilter && projects.length > 1 ? (
@@ -426,6 +450,13 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
                 {editingEvent.externalUrl ? <a href={editingEvent.externalUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-cyan-800 underline-offset-2 hover:underline">Open in Google Calendar</a> : null}
               </p>
             ) : null}
+            {editingEvent?.taskId && dialog.session && dialog.session.start <= new Date() ? (
+              <SessionCheck
+                goalTitle={editingEvent.task?.title ?? "this goal"}
+                outcome={editingEvent.outcomes?.[dialog.session.date] ?? null}
+                onChange={(outcome) => void setOutcome(editingEvent, dialog.session!.date, outcome)}
+              />
+            ) : null}
             {editingEvent?.allDay ? (
               <div className="mt-4 grid gap-3">
                 <p className="text-lg font-semibold text-slate-950">{editingEvent.title}</p>
@@ -452,13 +483,13 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
               </div>
               {editingOtherProject ? (
                 <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                  {editingEvent?.task ? <>Linked to task <span className="font-medium text-slate-900">{editingEvent.task.title}</span>. </> : null}
-                  This event belongs to {projectTitle(editingEvent!.projectId)}. Switch to that project to link a different task.
+                  {editingEvent?.task ? <>For the goal <span className="font-medium text-slate-900">{editingEvent.task.title}</span>. </> : null}
+                  This event belongs to {projectTitle(editingEvent!.projectId)}. Switch to that project to link a different goal.
                 </p>
               ) : (
                 <>
-                  <label className="text-sm font-medium text-slate-800">For task<select value={form.taskId} onChange={(event) => setForm({ ...form, taskId: event.target.value, newTaskTitle: "" })} className={inputClass}><option value="">No task</option>{tasks.filter((task) => task.status !== "DONE" || task.id === form.taskId).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-                  {!form.taskId ? <label className="text-sm font-medium text-slate-800">Or create a task for it<input value={form.newTaskTitle} onChange={(event) => setForm({ ...form, newTaskTitle: event.target.value })} placeholder="e.g. Prepare the client check-in" className={inputClass} /></label> : null}
+                  <label className="text-sm font-medium text-slate-800">For goal<select value={form.taskId} onChange={(event) => setForm({ ...form, taskId: event.target.value, newTaskTitle: "" })} className={inputClass}><option value="">No goal</option>{tasks.filter((task) => task.status !== "DONE" || task.id === form.taskId).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
+                  {!form.taskId ? <label className="text-sm font-medium text-slate-800">Or add a new goal for it<input value={form.newTaskTitle} onChange={(event) => setForm({ ...form, newTaskTitle: event.target.value })} placeholder="e.g. Win the Acme contract" className={inputClass} /></label> : null}
                 </>
               )}
               <details className="rounded-xl border border-slate-200 px-3 py-2">
@@ -518,7 +549,8 @@ function DayAgenda({
                 <span className="block truncate text-sm font-semibold text-slate-950">{occurrence.event.title}</span>
                 <span className="block truncate text-xs text-slate-500">
                   {projectTitle(occurrence.event.projectId)}
-                  {occurrence.event.task ? ` · Task: ${occurrence.event.task.title}` : ""}
+                  {occurrence.event.task ? ` · Goal: ${occurrence.event.task.title}` : ""}
+                  {occurrence.event.outcomes?.[occurrence.dateKey] === "done" ? " · ✓ Done" : occurrence.event.outcomes?.[occurrence.dateKey] === "missed" ? " · Missed" : ""}
                   {occurrence.event.recurrence !== "NONE" ? ` · Repeats ${occurrence.event.recurrence.toLowerCase()}` : ""}
                 </span>
               </span>
@@ -555,16 +587,16 @@ function ProjectTasksPanel({
     <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Tasks in {project?.title ?? "this project"}</p>
-          <h3 className="mt-1 text-lg font-semibold text-slate-950">Give your tasks time on the calendar</h3>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals in {project?.title ?? "this project"}</p>
+          <h3 className="mt-1 text-lg font-semibold text-slate-950">Put sessions for your goals on the calendar</h3>
         </div>
       </div>
       {tasks.length ? (
         <ul className="mt-4 divide-y divide-slate-100">
           {tasks.map((task) => {
             const linked = events.filter((event) => event.taskId === task.id).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-            const scheduled = linked.filter((event) => event.recurrence === "NONE").reduce((sum, event) => sum + minutesBetween(new Date(event.startsAt), new Date(event.endsAt)), 0);
-            const next = linked.find((event) => new Date(event.endsAt) > now);
+            const progress = goalProgress(linked.map(toGoalEvent), now);
+            const next = progress.next;
             const showing = activeFilter === task.id;
             return (
               <li key={task.id} className="py-3">
@@ -572,16 +604,14 @@ function ProjectTasksPanel({
                   <div className="min-w-0">
                     <p className="font-medium text-slate-900">{task.title}</p>
                     <p className="mt-0.5 text-xs text-slate-500">
-                      {task.dueAt ? `Due ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(task.dueAt))}` : "No due date"}
-                      {task.estimateMinutes ? ` · needs ~${formatDuration(task.estimateMinutes)}` : ""}
-                      {" · "}
-                      {linked.length ? `${formatDuration(scheduled)} scheduled in ${linked.length} block${linked.length === 1 ? "" : "s"}` : "not scheduled"}
-                      {next ? ` · next ${new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(next.startsAt))} ${formatTime(next.startsAt)}` : ""}
+                      {describeGoalProgress(progress).replace(/^no sessions planned$/, "No sessions yet")}
+                      {task.dueAt ? ` · target ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(task.dueAt))}` : ""}
+                      {next ? ` · next ${new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date(next.start))} ${formatTime(next.start)}` : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     <button type="button" onClick={() => onSchedule(task)} className="rounded-full bg-violet-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-800">Schedule with Mate-E</button>
-                    <button type="button" onClick={() => onAddEvent(task)} className={smallButton}>Add event</button>
+                    <button type="button" onClick={() => onAddEvent(task)} className={smallButton}>Add session</button>
                     {linked.length ? <button type="button" onClick={() => onShowEvents(task)} aria-pressed={showing} className={showing ? smallButtonActive : smallButton}>{showing ? "Showing on calendar" : "Show on calendar"}</button> : null}
                   </div>
                 </div>
@@ -601,7 +631,7 @@ function ProjectTasksPanel({
           })}
         </ul>
       ) : (
-        <p className="mt-3 text-sm text-slate-600">No open tasks in this project yet. Build a plan above, or add a task from an event.</p>
+        <p className="mt-3 text-sm text-slate-600">No goals in this project yet. Add one on the Do page, or link an event to a new goal.</p>
       )}
     </section>
   );
@@ -648,4 +678,34 @@ function formatIcsDate(value: Date) {
 
 function escapeIcs(value: string) {
   return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+}
+
+/** The calendar's event as the goal-progress helpers expect it. */
+function toGoalEvent(event: CalendarEvent): GoalEvent {
+  return {
+    id: event.id,
+    title: event.title,
+    taskId: event.taskId,
+    startsAt: new Date(event.startsAt),
+    endsAt: new Date(event.endsAt),
+    timezone: event.timezone,
+    recurrence: event.recurrence,
+    recurrenceUntil: event.recurrenceUntil ? new Date(event.recurrenceUntil) : null,
+    outcomes: event.outcomes ?? {},
+    allDay: event.allDay,
+  };
+}
+
+/** "Did you do this?" for a session of a goal that has started. Tap the chosen answer again to clear it. */
+function SessionCheck({ goalTitle, outcome, onChange }: { goalTitle: string; outcome: "done" | "missed" | null; onChange: (outcome: "done" | "missed" | null) => void }) {
+  const base = "rounded-full px-3 py-1.5 text-xs font-medium";
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2">
+      <p className="min-w-0 flex-1 text-sm text-emerald-950">
+        {outcome === "done" ? <>Done. It counts toward <span className="font-medium">{goalTitle}</span>.</> : outcome === "missed" ? "Marked as missed." : <>Did you do this session for <span className="font-medium">{goalTitle}</span>?</>}
+      </p>
+      <button type="button" aria-pressed={outcome === "done"} onClick={() => onChange(outcome === "done" ? null : "done")} className={`${base} ${outcome === "done" ? "bg-emerald-700 text-white" : "border border-emerald-300 bg-white text-emerald-900"}`}>Done</button>
+      <button type="button" aria-pressed={outcome === "missed"} onClick={() => onChange(outcome === "missed" ? null : "missed")} className={`${base} ${outcome === "missed" ? "bg-slate-700 text-white" : "border border-slate-300 bg-white text-slate-700"}`}>Missed</button>
+    </div>
+  );
 }

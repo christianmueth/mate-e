@@ -25,6 +25,8 @@ export type CalendarEvent = {
   taskId: string | null;
   projectId: string;
   task: { id: string; title: string; status: string; dueAt: string | null } | null;
+  /** Check-offs per occurrence date ("YYYY-MM-DD"), for events linked to a goal. */
+  outcomes?: Record<string, "done" | "missed">;
   /** All-day event (from Google Calendar): shown in the all-day row. */
   allDay?: boolean;
   /** "google" = came from Google Calendar; "mate-e" = made here and copied to Google. */

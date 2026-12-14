@@ -153,14 +153,14 @@ const tools: Record<string, ToolSpec> = {
     kind: "read",
     definition: {
       name: "list_tasks",
-      description: "List tasks in the current project. Use filters to find tasks due in a range. Times are local to the user.",
+      description: "List the goals in the current project (stored as tasks; call them goals to the user), with each goal's session progress. Use filters to find goals due in a range. Times are local to the user.",
       parameters: {
         type: "object",
         properties: {
-          status: { type: "string", enum: ["TODO", "DOING", "WAITING", "DONE"], description: "Only tasks with this status." },
-          due_from: { type: "string", description: "Only tasks due at or after this local date/time." },
-          due_to: { type: "string", description: "Only tasks due at or before this local date/time. A bare date includes the whole day." },
-          include_done: { type: "boolean", description: "Include completed tasks (default false)." },
+          status: { type: "string", enum: ["TODO", "DOING", "WAITING", "DONE"], description: "Only goals with this status." },
+          due_from: { type: "string", description: "Only goals due at or after this local date/time." },
+          due_to: { type: "string", description: "Only goals due at or before this local date/time. A bare date includes the whole day." },
+          include_done: { type: "boolean", description: "Include achieved goals (default false)." },
         },
         additionalProperties: false,
       },
@@ -191,18 +191,18 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "create_task",
-      description: "Create a task in the current project. Use concrete, verb-first titles a person can finish in one sitting.",
+      description: "Create a goal in the current project: an outcome the user wants, worked on through calendar events (sessions). Give it a short, concrete title and a target date (due) when known. Then add its sessions with create_event and task_id.",
       parameters: {
         type: "object",
         properties: {
           title: { type: "string" },
           notes: { type: "string" },
           priority: { type: "integer", enum: [1, 2, 3], description: "1 high, 2 normal, 3 low." },
-          due: { type: "string", description: "Local due date or date-time, e.g. 2026-12-18 or 2026-12-18T09:00." },
+          due: { type: "string", description: "Target date or date-time, e.g. 2026-12-18 or 2026-12-18T09:00." },
           estimate_minutes: { type: "integer" },
-          recurrence_rule: { type: "string", description: "RRULE for repeating tasks, e.g. FREQ=WEEKLY;BYDAY=FR." },
-          parent_task_id: { type: "string", description: "Make this a subtask of another task." },
-          depends_on: { type: "string", description: "Task id that must be finished first." },
+          recurrence_rule: { type: "string", description: "Rarely needed: for something that repeats, prefer a repeating event on the goal." },
+          parent_task_id: { type: "string", description: "Rarely needed." },
+          depends_on: { type: "string", description: "Goal id that must be achieved first." },
         },
         required: ["title"],
         additionalProperties: false,
@@ -223,7 +223,7 @@ const tools: Record<string, ToolSpec> = {
       return {
         kind: "applied",
         result: { created: taskForModel(task, ctx) },
-        summary: `Created task "${task.title}"${due}`,
+        summary: `Added goal "${task.title}"${due}`,
         before: null,
         after: { taskId: task.id },
       };
@@ -238,7 +238,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "update_tasks",
-      description: "Change one or more tasks at once (reschedule, rename, reprioritize, change status). Use this for bulk moves like 'move everything due Friday to next week'. Set status DONE only via complete_task.",
+      description: "Change one or more goals at once (target date, rename, priority, status). Use this for bulk moves like 'move everything due Friday to next week'. Set status DONE only via complete_task.",
       parameters: {
         type: "object",
         properties: {
@@ -311,7 +311,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "complete_task",
-      description: "Mark a task done. A repeating task automatically gets its next instance.",
+      description: "Mark a goal achieved.",
       parameters: { type: "object", properties: { task_id: { type: "string" } }, required: ["task_id"], additionalProperties: false },
     },
     async run(ctx, args) {
@@ -320,7 +320,7 @@ const tools: Record<string, ToolSpec> = {
       return {
         kind: "applied",
         result: { completed: taskForModel(done, ctx), ...(next ? { next_instance: taskForModel(next, ctx) } : {}) },
-        summary: `Completed "${done.title}"${next?.dueAt ? `; next one due ${formatLocal(next.dueAt, ctx.timeZone).slice(0, 10)}` : ""}`,
+        summary: `Achieved "${done.title}"${next?.dueAt ? `; next one due ${formatLocal(next.dueAt, ctx.timeZone).slice(0, 10)}` : ""}`,
         before: taskSnapshot(task),
         after: { taskId: done.id, nextTaskId: next?.id ?? null },
       };
@@ -337,7 +337,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "consequential",
     definition: {
       name: "delete_task",
-      description: "Propose deleting a task (and its subtasks). The user must approve before it happens.",
+      description: "Propose deleting a goal. The user must approve before it happens. Its events stay on the calendar.",
       parameters: {
         type: "object",
         properties: { task_id: { type: "string" }, reason: { type: "string" } },
@@ -347,12 +347,12 @@ const tools: Record<string, ToolSpec> = {
     },
     async run(ctx, args) {
       const task = await ownedTask(ctx, requiredId(args, "task_id"));
-      return { kind: "proposed", summary: `Delete task "${task.title}"` };
+      return { kind: "proposed", summary: `Delete goal "${task.title}"` };
     },
     async apply(ctx, args) {
       const task = await ownedTask(ctx, requiredId(args, "task_id"));
       const { deletedIds } = await deleteTask(ctx.userId, task.id).catch(wrapTaskError);
-      return { result: { deleted: deletedIds.length }, summary: `Deleted task "${task.title}"`, before: { deletedIds }, after: null };
+      return { result: { deleted: deletedIds.length }, summary: `Deleted goal "${task.title}"`, before: { deletedIds }, after: null };
     },
     async undo(ctx, before) {
       const ids = (before as { deletedIds?: string[] } | null)?.deletedIds ?? [];
@@ -423,7 +423,7 @@ const tools: Record<string, ToolSpec> = {
           title: { type: "string" },
           start: { type: "string", description: "Local start date-time, e.g. 2026-12-14T09:00." },
           end: { type: "string", description: "Local end date-time." },
-          task_id: { type: "string", description: "Link the block to a task." },
+          task_id: { type: "string", description: "The goal this session works toward. Link sessions to goals so progress can be tracked." },
           reminder_minutes: { type: "integer", enum: [5, 15, 60, 1440] },
           notes: { type: "string" },
         },
@@ -532,7 +532,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "read",
     definition: {
       name: "suggest_tasks",
-      description: "Offer next-step tasks the user can add with one tap. Creates nothing. Use after brainstorming or giving advice, instead of create_task, unless the user asked you to add tasks.",
+      description: "Offer goals the user can add with one tap. Creates nothing. Use after brainstorming or giving advice, instead of create_task, unless the user asked you to add goals.",
       parameters: {
         type: "object",
         properties: {
@@ -565,11 +565,11 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "wait_on",
-      description: "Track that the user is waiting on someone for a task (sent a proposal, asked a question). Puts the task in Waiting; Mate-E brings it back with a drafted nudge after the wait. Mate-E never sends messages itself.",
+      description: "Track that the user is waiting on someone for a goal (sent a proposal, asked a question). Puts the goal in Waiting; Mate-E brings it back with a drafted nudge after the wait. Mate-E never sends messages itself.",
       parameters: {
         type: "object",
         properties: {
-          task_id: { type: "string", description: "The task they did, e.g. 'Send proposal'. Create it first if it does not exist." },
+          task_id: { type: "string", description: "The goal it is about, e.g. 'Win the Acme contract'. Create it first if it does not exist." },
           contact_name: { type: "string" },
           contact_email: { type: "string" },
           channel: { type: "string", enum: ["email", "phone", "message", "other"] },
@@ -615,7 +615,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "resolve_follow_up",
-      description: "Update a follow-up from the Waiting on list: replied (they answered; closes it and the task), nudge (the user nudged them; wait more days), or drop (stop waiting).",
+      description: "Update a follow-up from the Waiting on list: replied (they answered; closes it and the goal), nudge (the user nudged them; wait more days), or drop (stop waiting).",
       parameters: {
         type: "object",
         properties: {
@@ -656,7 +656,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "schedule_instruction",
-      description: "Set up a recurring instruction Mate-E runs on its own, e.g. \"Every Friday at 4pm, summarize my progress\". Each run's result appears on the Do page and by email. Not for one-off reminders (use a task) or calendar events.",
+      description: "Set up a recurring instruction Mate-E runs on its own, e.g. \"Every Friday at 4pm, summarize my progress\". Each run's result appears on the Do page and by email. Not for one-off reminders (use an event) or calendar events.",
       parameters: {
         type: "object",
         properties: {
@@ -763,179 +763,45 @@ const tools: Record<string, ToolSpec> = {
     },
   },
 
-  list_goals: {
-    kind: "read",
-    definition: {
-      name: "list_goals",
-      description: "List the user's goals with progress computed from their linked projects: share of tasks done, tasks per week, days ahead or behind the target date, habit streaks.",
-      parameters: { type: "object", properties: { include_closed: { type: "boolean", description: "Also list achieved and dropped goals." } }, additionalProperties: false },
-    },
-    async run(ctx, args) {
-      const { describeProgress, listGoals } = await import("@/lib/goals");
-      const goals = await listGoals(ctx.userId, { includeClosed: args.include_closed === true });
-      return {
-        kind: "read",
-        result: goals.map((goal) => ({
-          id: goal.id,
-          title: goal.title,
-          status: goal.status,
-          ...(goal.why ? { why: goal.why } : {}),
-          ...(goal.metric ? { measure: goal.metric } : {}),
-          target: goal.targetDate ? goal.targetDate.slice(0, 10) : null,
-          progress: describeProgress(goal.progress),
-          tasks_done: `${goal.progress.done}/${goal.progress.total}`,
-          per_week: goal.progress.perWeek,
-          projects: goal.projects.map((project) => ({ id: project.id, title: project.title, current: project.id === ctx.projectId })),
-          ...(goal.progress.habits.length ? { habits: goal.progress.habits.map((habit) => `${habit.title}: ${habit.streak} in a row`) } : {}),
-        })),
-      };
-    },
-  },
-
-  create_goal: {
+  check_off_event: {
     kind: "write",
     definition: {
-      name: "create_goal",
-      description: "Create a goal: something the user wants to achieve, above projects, with a why, a target date and a measure. Its linked projects are its milestones; progress is measured from their tasks. Links the current project unless told otherwise. To break the goal into tasks, add tasks to the linked project.",
+      name: "check_off_event",
+      description: "Record whether the user did a session: mark one occurrence of a calendar event done or missed (or clear it). A goal's progress is its done sessions over its planned ones. Only sessions that have started can be checked off.",
       parameters: {
         type: "object",
         properties: {
-          title: { type: "string", description: "The goal, short and outcome-focused." },
-          why: { type: "string", description: "Why it matters to the user, if they said." },
-          target_date: { type: "string", description: "YYYY-MM-DD." },
-          measure: { type: "string", description: "How success is measured, e.g. \"10 paying customers\"." },
-          link_current_project: { type: "boolean", description: "Link the current project as a milestone (default true)." },
+          event_id: { type: "string" },
+          date: { type: "string", description: "The session's local date, YYYY-MM-DD (for repeating events, which occurrence)." },
+          outcome: { type: ["string", "null"], enum: ["done", "missed", null] },
         },
-        required: ["title"],
+        required: ["event_id", "date", "outcome"],
         additionalProperties: false,
       },
     },
     async run(ctx, args) {
-      const { createGoal, GoalError } = await import("@/lib/goals");
+      const { OutcomeError, setEventOutcome } = await import("@/lib/projectGoals");
+      const outcome = args.outcome === "done" || args.outcome === "missed" ? args.outcome : null;
       try {
-        const goal = await createGoal(
-          ctx.userId,
-          { title: args.title, why: args.why, targetDate: args.target_date, metric: args.measure, projectIds: args.link_current_project === false ? [] : [ctx.projectId] },
-          ctx.timeZone
-        );
+        const result = await setEventOutcome(ctx.userId, requiredId(args, "event_id"), str(args.date, 10), outcome);
+        const label = outcome === "done" ? "Done" : outcome === "missed" ? "Missed" : "Cleared";
         return {
           kind: "applied",
-          result: { goal_id: goal.id, linked_project: args.link_current_project === false ? null : ctx.projectId },
-          summary: `Set a goal: ${goal.title}`,
-          before: null,
-          after: { goalId: goal.id },
+          result: { event: result.eventId, date: result.date, outcome },
+          summary: `${label}: "${result.title}" on ${result.date}`,
+          before: { eventId: result.eventId, date: result.date, outcome: result.previous },
+          after: { eventId: result.eventId, date: result.date, outcome },
         };
       } catch (error) {
-        if (error instanceof GoalError) throw new ToolInputError(error.message);
-        throw error;
-      }
-    },
-    async undo(ctx, _before, after) {
-      const goalId = (after as { goalId?: string } | null)?.goalId;
-      if (!goalId) return;
-      await prisma.workspaceProject.updateMany({ where: { userId: ctx.userId, goalId }, data: { goalId: null } });
-      await prisma.goal.updateMany({ where: { id: goalId, userId: ctx.userId }, data: { deletedAt: new Date() } });
-    },
-  },
-
-  update_goal: {
-    kind: "write",
-    definition: {
-      name: "update_goal",
-      description: "Change a goal: rename it, change its why, target date or measure, or mark it achieved, dropped or active again.",
-      parameters: {
-        type: "object",
-        properties: {
-          goal_id: { type: "string" },
-          title: { type: "string" },
-          why: { type: "string" },
-          target_date: { type: ["string", "null"], description: "YYYY-MM-DD, or null to clear." },
-          measure: { type: "string" },
-          status: { type: "string", enum: ["active", "achieved", "dropped"] },
-        },
-        required: ["goal_id"],
-        additionalProperties: false,
-      },
-    },
-    async run(ctx, args) {
-      const { GoalError, updateGoal } = await import("@/lib/goals");
-      const goalId = requiredId(args, "goal_id");
-      try {
-        const { goal, before } = await updateGoal(ctx.userId, goalId, {
-          title: args.title,
-          why: args.why,
-          targetDate: args.target_date,
-          metric: args.measure,
-          status: args.status,
-        });
-        const snapshot = (value: typeof before) => ({
-          goalId,
-          title: value.title,
-          why: value.why,
-          targetDate: value.targetDate?.toISOString() ?? null,
-          metric: value.metric,
-          status: value.status,
-        });
-        const summary = goal.status !== before.status
-          ? goal.status === "ACHIEVED" ? `Marked achieved: ${goal.title}` : goal.status === "DROPPED" ? `Dropped goal: ${goal.title}` : `Reopened goal: ${goal.title}`
-          : `Updated goal: ${goal.title}`;
-        return { kind: "applied", result: { updated: goalId, status: goal.status }, summary, before: snapshot(before), after: snapshot(goal) };
-      } catch (error) {
-        if (error instanceof GoalError) throw new ToolInputError(error.message);
+        if (error instanceof OutcomeError) throw new ToolInputError(error.message);
         throw error;
       }
     },
     async undo(ctx, before) {
-      const record = (before ?? {}) as { goalId?: string; title?: string; why?: string | null; targetDate?: string | null; metric?: string | null; status?: string };
-      if (!record.goalId) return;
-      await prisma.goal.updateMany({
-        where: { id: record.goalId, userId: ctx.userId },
-        data: {
-          title: record.title,
-          why: record.why ?? null,
-          targetDate: record.targetDate ? new Date(record.targetDate) : null,
-          metric: record.metric ?? null,
-          status: record.status,
-        },
-      });
-    },
-  },
-
-  link_project_to_goal: {
-    kind: "write",
-    definition: {
-      name: "link_project_to_goal",
-      description: "Link the current project to a goal as one of its milestones (progress then counts this project's tasks), or unlink it with goal_id null.",
-      parameters: {
-        type: "object",
-        properties: { goal_id: { type: ["string", "null"] } },
-        required: ["goal_id"],
-        additionalProperties: false,
-      },
-    },
-    async run(ctx, args) {
-      const { GoalError, linkProjectToGoal } = await import("@/lib/goals");
-      const goalId = args.goal_id === null ? null : requiredId(args, "goal_id");
-      try {
-        const { previousGoalId } = await linkProjectToGoal(ctx.userId, ctx.projectId, goalId);
-        const goal = goalId ? await prisma.goal.findUnique({ where: { id: goalId }, select: { title: true } }) : null;
-        return {
-          kind: "applied",
-          result: { project: ctx.projectId, goal_id: goalId },
-          summary: goal ? `Linked ${ctx.projectTitle} to "${goal.title}"` : `Unlinked ${ctx.projectTitle} from its goal`,
-          before: { projectId: ctx.projectId, goalId: previousGoalId },
-          after: { projectId: ctx.projectId, goalId },
-        };
-      } catch (error) {
-        if (error instanceof GoalError) throw new ToolInputError(error.message);
-        throw error;
-      }
-    },
-    async undo(ctx, before) {
-      const record = (before ?? {}) as { projectId?: string; goalId?: string | null };
-      if (!record.projectId) return;
-      const goalId = record.goalId && (await prisma.goal.count({ where: { id: record.goalId, userId: ctx.userId, deletedAt: null } })) ? record.goalId : null;
-      await prisma.workspaceProject.updateMany({ where: { id: record.projectId, userId: ctx.userId }, data: { goalId } });
+      const record = (before ?? {}) as { eventId?: string; date?: string; outcome?: "done" | "missed" | null };
+      if (!record.eventId || !record.date) return;
+      const { setEventOutcome } = await import("@/lib/projectGoals");
+      await setEventOutcome(ctx.userId, record.eventId, record.date, record.outcome ?? null).catch(() => undefined);
     },
   },
 
@@ -943,7 +809,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "remember",
-      description: "Save something worth remembering about this project or the user: a decision, fact, preference or blocker. Keep it to one sentence. Do not save things already in tasks.",
+      description: "Save something worth remembering about this project or the user: a decision, fact, preference or blocker. Keep it to one sentence. Do not save things already in goals.",
       parameters: {
         type: "object",
         properties: {

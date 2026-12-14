@@ -12,12 +12,12 @@ export const metadata: Metadata = {
 
 const FEATURES = [
   {
-    title: "Tasks",
-    body: "Add tasks in plain words. Mate-E breaks big ones into steps, sets priorities and due dates, tracks what you're waiting on, and reminds you when it's time to follow up.",
+    title: "Goals",
+    body: "Add goals in plain words, then put sessions for them on your calendar, or let Mate-E plan and book them in your free time. Check sessions off as you do them to see your progress. Mate-E also tracks what you're waiting on and reminds you when it's time to follow up."
   },
   {
     title: "Projects",
-    body: "Keep each piece of work in its own project with its goal, tasks, notes and files. Mate-E remembers decisions and context per project, so you never have to re-explain.",
+    body: "Keep each piece of work in its own project with its goals, notes and files. Mate-E remembers decisions and context per project, so you never have to re-explain.",
   },
   {
     title: "Documents and briefings",
