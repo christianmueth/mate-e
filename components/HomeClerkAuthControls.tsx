@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { SignInButton, SignUpButton, SignedIn, SignedOut } from "@clerk/nextjs";
 
 export default function HomeClerkAuthControls({ nextTarget, startLabel = "Start with Mate-E" }: { nextTarget: string; startLabel?: string }) {
@@ -28,12 +27,13 @@ export default function HomeClerkAuthControls({ nextTarget, startLabel = "Start 
       </SignedOut>
 
       <SignedIn>
-        <Link
+        {/* Full page load so the server sees a freshly synced session. */}
+        <a
           href="/do"
           className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700"
         >
           Open current project
-        </Link>
+        </a>
       </SignedIn>
     </>
   );

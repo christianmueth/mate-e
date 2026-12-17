@@ -26,7 +26,13 @@ export default function AccountDataControls({ counts, hasSubscription }: { count
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; warnings?: string[] } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Unable to delete your account right now.");
       setDone(data.warnings ?? []);
-      window.setTimeout(() => void signOut({ redirectUrl: "/" }), (data.warnings?.length ? 6000 : 2500));
+      // The sign-in was deleted on the server, so signing out here can fail. Always finish with a
+      // full page load so no stale session is left behind for the next account in this browser.
+      window.setTimeout(() => {
+        void signOut()
+          .catch(() => undefined)
+          .finally(() => window.location.replace("/"));
+      }, data.warnings?.length ? 6000 : 2500);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to delete your account right now.");
       setDeleting(false);
