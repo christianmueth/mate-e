@@ -203,11 +203,24 @@ export async function setReplyAlerts(userId: string, enabled: boolean) {
 
 /** How many replies are waiting to be looked at in Mate-E (the badge in the top bar). */
 export async function unseenReplyCount(userId: string) {
-  return prisma.followUp.count({
-    where: {
-      userId, deletedAt: null, status: "REPLIED", replySource: "gmail", replySeenAt: null,
-      repliedAt: { gte: new Date(Date.now() - 14 * 86_400_000) },
-      task: { deletedAt: null },
-    },
+  return prisma.followUp.count({ where: unseenReplyWhere(userId) });
+}
+
+function unseenReplyWhere(userId: string) {
+  return {
+    userId, deletedAt: null, status: "REPLIED", replySource: "gmail", replySeenAt: null,
+    repliedAt: { gte: new Date(Date.now() - 14 * 86_400_000) },
+    task: { deletedAt: null },
+  };
+}
+
+/** The newest unseen replies, for the in-app notice ("Dana replied about …"). */
+export async function latestUnseenReplies(userId: string, take = 5) {
+  const items = await prisma.followUp.findMany({
+    where: unseenReplyWhere(userId),
+    orderBy: { repliedAt: "desc" },
+    take,
+    select: { id: true, contactName: true, replyKind: true, task: { select: { title: true } } },
   });
+  return items.map((item) => ({ id: item.id, contactName: item.contactName, kind: item.replyKind, taskTitle: item.task.title }));
 }

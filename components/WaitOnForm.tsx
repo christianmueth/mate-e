@@ -15,8 +15,11 @@ const WAITS = [
   { label: "2 weeks", days: 14 },
 ];
 
-/** "Waiting on someone": who, how to reach them, and how long to wait before a nudge. */
-export default function WaitOnForm({ taskId, taskTitle, onDone, onCancel }: { taskId: string; taskTitle: string; onDone?: () => void; onCancel: () => void }) {
+/**
+ * "Waiting on someone": who, how to reach them, and how long to wait before a nudge. A goal can
+ * wait on several people; `already` lists the ones it waits on now.
+ */
+export default function WaitOnForm({ taskId, taskTitle, already = [], onDone, onCancel }: { taskId: string; taskTitle: string; already?: string[]; onDone?: () => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [days, setDays] = useState<number | "custom">(3);
@@ -51,7 +54,10 @@ export default function WaitOnForm({ taskId, taskTitle, onDone, onCancel }: { ta
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   return (
     <form onSubmit={(event) => void save(event)} className="mt-2 space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3" aria-label={`Waiting on someone for ${taskTitle}`}>
-      <p className="text-xs font-medium text-amber-950">Waiting on someone for &ldquo;{taskTitle}&rdquo;?</p>
+      <p className="text-xs font-medium text-amber-950">
+        {already.length ? <>Who else are you waiting on for &ldquo;{taskTitle}&rdquo;?</> : <>Waiting on someone for &ldquo;{taskTitle}&rdquo;?</>}
+      </p>
+      {already.length ? <p className="text-xs text-amber-900/80">Already waiting on {already.join(", ")}.</p> : null}
       <div className="flex flex-wrap gap-2">
         <input
           value={name}
@@ -65,7 +71,7 @@ export default function WaitOnForm({ taskId, taskTitle, onDone, onCancel }: { ta
         <input
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          placeholder="Email (optional)"
+          placeholder="Email, to hear when they reply"
           aria-label="Their email (optional)"
           type="email"
           maxLength={200}

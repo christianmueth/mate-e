@@ -106,7 +106,7 @@ export type TokenResult =
   | { status: "not_connected" | "missing_scope" | "expired"; account: string | null };
 
 /** A fresh Google access token from Clerk, if the user granted `requiredScope`. */
-export async function googleAccessToken(clerkUserId: string, requiredScope = CALENDAR_READONLY_SCOPE): Promise<TokenResult> {
+export async function googleAccessToken(clerkUserId: string, requiredScope: string): Promise<TokenResult> {
   const clerk = await clerkClient();
   const user = await clerk.users.getUser(clerkUserId);
   const google = user.externalAccounts.find((account) => account.provider === "oauth_google" || account.provider === "google");
@@ -191,7 +191,7 @@ type GoogleEvent = { id: string; status?: string; summary?: string; start?: { da
 export async function getCalendarOverview(clerkUserId: string, now = new Date()): Promise<CalendarOverview> {
   let auth: TokenResult;
   try {
-    auth = await googleAccessToken(clerkUserId);
+    auth = await googleAccessToken(clerkUserId, CALENDAR_READONLY_SCOPE);
   } catch (error) {
     console.error("[GoogleCalendar] token lookup failed:", error);
     return { status: "error", message: "Couldn't reach the sign-in service. Try again in a moment." };
