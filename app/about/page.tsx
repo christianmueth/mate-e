@@ -47,6 +47,7 @@ const CALENDAR_USES = [
 
 const GMAIL_USES = [
   "Notice when someone you're waiting on replies and work out what it means: answered, asked you for something, will answer by a date, or out of office. You confirm before a goal is marked done.",
+  "Let you know when they reply, with a badge in Mate-E and a short email to you (not overnight). You can turn the emails off any time.",
   "If you turn it on, suggest follow-ups from your recent sent email that are still waiting for an answer, with the reason. You choose what to track.",
   "Summarize your email thread with that person when you ask.",
   "Use that thread to draft your follow-up, and save the draft to your Gmail drafts when you ask.",

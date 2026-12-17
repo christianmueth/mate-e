@@ -20,6 +20,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/cron(.*)",
   // Links in briefing emails; each checks a signed token.
   "/api/briefings/unsubscribe(.*)",
+  "/api/gmail/reply-alerts/unsubscribe(.*)",
   "/api/briefings/:id/open(.*)",
   "/api/briefings/:id/go(.*)",
   "/api/workspace/presentation-plan(.*)",

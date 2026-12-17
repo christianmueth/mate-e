@@ -63,7 +63,7 @@ export async function otherGoogleScopes(userId: string) {
 export async function gmailStatus(userId: string, clerkUserId: string) {
   const [access, connection, keepScopes] = await Promise.all([
     gmailAccess(clerkUserId, userId),
-    prisma.gmailConnection.findUnique({ where: { userId }, select: { status: true, account: true, lastCheckedAt: true, lastError: true, discoverSentMail: true } }),
+    prisma.gmailConnection.findUnique({ where: { userId }, select: { status: true, account: true, lastCheckedAt: true, lastError: true, discoverSentMail: true, notifyReplies: true } }),
     otherGoogleScopes(userId),
   ]);
   return {
@@ -75,6 +75,7 @@ export async function gmailStatus(userId: string, clerkUserId: string) {
           lastCheckedAt: connection.lastCheckedAt?.toISOString() ?? null,
           lastError: connection.lastError,
           suggest: connection.discoverSentMail,
+          alerts: connection.notifyReplies,
           stale: connection.status === "active" && (!connection.lastCheckedAt || Date.now() - connection.lastCheckedAt.getTime() > STALE_FOR_PAGE_MS),
         }
       : null,
@@ -93,7 +94,8 @@ export async function connectGmail(userId: string, clerkUserId: string) {
     update: { account: read.account, status: "active", lastError: null },
   });
   void track(userId, "gmail_connected", {}).catch(() => undefined);
-  const check = await checkGmailReplies(userId, clerkUserId);
+  // Replies found while connecting show on screen straight away: no alert email for them.
+  const check = await checkGmailReplies(userId, clerkUserId, new Date(), { onScreen: true });
   return { ok: true as const, account: read.account, check };
 }
 
@@ -242,8 +244,10 @@ type WatchedFollowUp = {
  * to the user, who confirms it's done; a promise to answer later or an out-of-office moves the
  * check-back date; anything else is only marked as read.
  */
-export async function applyReplyInsight(userId: string, followUp: WatchedFollowUp, reply: { threadId: string; at: Date }, insight: ReplyInsight, timeZone: string, now = new Date()) {
+export async function applyReplyInsight(userId: string, followUp: WatchedFollowUp, reply: { threadId: string; at: Date }, insight: ReplyInsight, timeZone: string, now = new Date(), options: { onScreen?: boolean } = {}) {
   const seen = { replyCheckedThrough: reply.at, gmailThreadId: followUp.gmailThreadId ?? reply.threadId };
+  // A new reply is announced once (lib/replyAlerts); one found while the user is looking needs no email.
+  const notified = { replyNotifiedAt: options.onScreen ? now : null };
   if (insight.kind === "unrelated") {
     await prisma.followUp.update({ where: { id: followUp.id }, data: seen });
     return "unrelated" as const;
@@ -255,7 +259,7 @@ export async function applyReplyInsight(userId: string, followUp: WatchedFollowU
     const waitUntil = after ?? fallback;
     await prisma.followUp.update({
       where: { id: followUp.id },
-      data: { ...seen, replyKind: insight.kind, replyNote: insight.note, expectedBy: expectedDate(insight.expectedBy), waitUntil, status: waitUntil <= now ? "DUE" : "WAITING" },
+      data: { ...seen, ...notified, replyKind: insight.kind, replyNote: insight.note, expectedBy: expectedDate(insight.expectedBy), waitUntil, status: waitUntil <= now ? "DUE" : "WAITING" },
     });
     if (insight.kind === "waiting") {
       await prisma.outgoingEmail.updateMany({ where: { userId, followUpId: followUp.id, status: { in: ["scheduled", "failed"] }, sendAt: { lt: waitUntil } }, data: { status: "canceled", body: null, lastError: "They said they'd answer later." } });
@@ -265,7 +269,7 @@ export async function applyReplyInsight(userId: string, followUp: WatchedFollowU
   const marked = await prisma.followUp.updateMany({
     where: { id: followUp.id, status: { in: ACTIVE } },
     data: {
-      ...seen, status: "REPLIED", repliedAt: reply.at, replySource: "gmail", replySeenAt: null,
+      ...seen, ...notified, status: "REPLIED", repliedAt: reply.at, replySource: "gmail", replySeenAt: null,
       replyKind: insight.kind, replyNote: insight.kind === "action" ? insight.ask ?? insight.note : insight.note, expectedBy: null,
     },
   });
@@ -282,7 +286,7 @@ export async function applyReplyInsight(userId: string, followUp: WatchedFollowU
  * Look for replies to the user's open email follow-ups and work out what each means
  * (applyReplyInsight). Closed ones show on the Do page until the user deals with them.
  */
-export async function checkGmailReplies(userId: string, clerkUserId?: string | null, now = new Date()) {
+export async function checkGmailReplies(userId: string, clerkUserId?: string | null, now = new Date(), options: { onScreen?: boolean } = {}) {
   const locked = await prisma.gmailConnection.updateMany({
     where: { userId, status: { in: ["active", "error"] }, OR: [{ checkingUntil: null }, { checkingUntil: { lt: now } }] },
     data: { checkingUntil: new Date(now.getTime() + LOCK_MS) },
@@ -322,7 +326,7 @@ export async function checkGmailReplies(userId: string, clerkUserId?: string | n
         userId, projectId: followUp.task.projectId, taskTitle: followUp.task.title, taskNotes: followUp.task.description, contactName: followUp.contactName,
         userMessage: found.userMessage, reply: found.reply, autoReply: isAutoReply(found.reply.headers, found.reply.subject), today: todayLabel(timeZone, now),
       });
-      const outcome = await applyReplyInsight(userId, followUp, found.reply, insight, timeZone, now);
+      const outcome = await applyReplyInsight(userId, followUp, found.reply, insight, timeZone, now, options);
       if (["resolved", "action", "reply"].includes(outcome)) replies++;
       else if (outcome === "waiting" || outcome === "auto_reply") updates++;
     }
@@ -356,6 +360,11 @@ export async function checkDueGmail(now = new Date(), budgetMs = 50_000) {
     }
     const result = await checkGmailReplies(userId, user.clerkUserId, now);
     results.push(result.status);
+    if (result.status === "active") {
+      // Also sends alerts held overnight, so it runs even when this check found nothing new.
+      const { sendReplyAlerts } = await import("@/lib/replyAlerts");
+      await sendReplyAlerts(userId, now).catch((error) => console.error("[Gmail] reply alert failed:", error instanceof Error ? error.message : error));
+    }
     if (result.status === "active" && Date.now() - started < budgetMs) {
       const { discoverIfDue } = await import("@/lib/gmailDiscovery");
       await discoverIfDue(userId, user.clerkUserId, now).catch((error) => console.error("[Gmail] discovery failed:", error instanceof Error ? error.message : error));

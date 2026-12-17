@@ -60,7 +60,7 @@ export async function exportUserData(userId: string) {
       take,
       select: { id: true, projectId: true, goalId: true, instruction: true, status: true, summary: true, deckId: true, proposals: true, steps: true, createdAt: true, finishedAt: true },
     }),
-    prisma.gmailConnection.findUnique({ where, select: { account: true, status: true, lastCheckedAt: true, discoverSentMail: true, createdAt: true } }),
+    prisma.gmailConnection.findUnique({ where, select: { account: true, status: true, lastCheckedAt: true, discoverSentMail: true, notifyReplies: true, createdAt: true } }),
     prisma.outgoingEmail.findMany({
       where,
       orderBy: { createdAt: "asc" },

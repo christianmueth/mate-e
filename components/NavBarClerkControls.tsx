@@ -4,10 +4,15 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { SignedIn, SignedOut, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import RepliesBadge from "@/components/RepliesBadge";
 
 export default function NavBarClerkControls() {
   return (
     <>
+      <SignedIn>
+        <RepliesBadge />
+      </SignedIn>
+
       <SignedIn>
         <Link href="/do" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50 md:hidden">
           Execute
