@@ -6,7 +6,7 @@ import { completeTask, getTask } from "@/lib/tasks";
 
 /**
  * Follow-ups (build guide, Feature 5): a task in the "waiting" state with a person and a
- * date. When the date passes, Mate-E brings it back (Do page, briefing) with a drafted
+ * date. A goal can wait on several people; it stays waiting until each has answered or been dropped. When the date passes, Mate-E brings it back (Do page, briefing) with a drafted
  * nudge. The user picks when to be reminded and when (or whether) a nudge goes out; with
  * Gmail connected it can be sent or scheduled from Mate-E (lib/outbox.ts).
  */
@@ -97,7 +97,15 @@ export function resolveWaitUntil(input: { waitDays?: unknown; waitUntil?: unknow
   return new Date(now.getTime() + Math.round(days) * 86_400_000);
 }
 
-/** Start waiting on someone for a task: saves the follow-up and puts the task in WAITING. */
+/** Other people the goal is still waiting on, besides `exceptId`. */
+export async function othersWaiting(taskId: string, exceptId: string) {
+  return prisma.followUp.count({ where: { taskId, id: { not: exceptId }, deletedAt: null, status: { in: ACTIVE } } });
+}
+
+/**
+ * Start waiting on someone for a task: saves the follow-up and puts the task in WAITING.
+ * Waiting on the same person again updates their follow-up; someone new gets their own.
+ */
 export async function createFollowUp(userId: string, input: {
   taskId: string;
   contactName: unknown;
@@ -115,7 +123,10 @@ export async function createFollowUp(userId: string, input: {
   const channel = FOLLOW_UP_CHANNELS.includes(input.channel as (typeof FOLLOW_UP_CHANNELS)[number]) ? String(input.channel) : contactEmail ? "email" : "message";
   const waitUntil = resolveWaitUntil(input);
 
-  const existing = await prisma.followUp.findFirst({ where: { userId, taskId: task.id, deletedAt: null, status: { in: ACTIVE } }, select: { id: true } });
+  const samePerson = contactEmail
+    ? { contactEmail: { equals: contactEmail, mode: "insensitive" as const } }
+    : { contactEmail: null, contactName: { equals: contactName, mode: "insensitive" as const } };
+  const existing = await prisma.followUp.findFirst({ where: { userId, taskId: task.id, deletedAt: null, status: { in: ACTIVE }, ...samePerson }, select: { id: true } });
   if (!existing) {
     const [{ limit, premium }, active] = await Promise.all([
       followUpLimit(userId),
@@ -174,9 +185,9 @@ export async function resolveFollowUp(userId: string, id: string, outcome: Follo
     data: outcome === "replied" ? { status: "REPLIED", repliedAt: now, replySource: "user", replyKind: null, replyNote: null } : { status: "DROPPED" },
     select: followUpSelect,
   });
-  // The user's part is finished either way; close the waiting task.
+  // The user's part is finished either way; close the waiting task once no one else is left to hear from.
   const task = await getTask(userId, followUp.taskId);
-  if (task && task.status !== "DONE") await completeTask(userId, task.id);
+  if (task && task.status !== "DONE" && !(await othersWaiting(task.id, id))) await completeTask(userId, task.id);
   runAfterResponse(() => track(userId, "follow_up_resolved", { projectId: followUp.task.projectId, properties: { outcome } }));
   return { followUp: updated, before: { ...before, taskStatus: task?.status ?? null } };
 }

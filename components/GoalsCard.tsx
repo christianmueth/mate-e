@@ -36,7 +36,7 @@ type Goal = {
 };
 
 type CheckIn = { eventId: string; goalId: string; goalTitle: string; title: string; date: string; start: string; end: string };
-type Waiting = { contactName: string; waitUntil: string; due: boolean };
+type Waiting = { id: string; taskId: string; contactName: string; contactEmail: string | null; waitUntil: string; due: boolean; replyKind?: string | null };
 type Payload = { project: { id: string; title: string }; goals: Goal[]; checkIns: CheckIn[]; research?: boolean };
 
 const LENGTHS = [30, 45, 60, 90, 120];
@@ -60,7 +60,8 @@ export function describeProgress(progress: Progress) {
 export default function GoalsCard() {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [failed, setFailed] = useState(false);
-  const [waiting, setWaiting] = useState<Record<string, Waiting>>({});
+  const [waiting, setWaiting] = useState<Record<string, Waiting[]>>({});
+  const [replied, setReplied] = useState<Record<string, Waiting[]>>({});
   const [adding, setAdding] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; panel: "event" | "edit" | "wait" | "draft" } | null>(null);
@@ -80,8 +81,11 @@ export default function GoalsCard() {
     }
     try {
       const response = await fetch("/api/follow-ups", { cache: "no-store" });
-      const data = (await response.json()) as { ok?: boolean; followUps?: Array<{ taskId: string } & Waiting> };
-      if (data.ok) setWaiting(Object.fromEntries((data.followUps ?? []).map((item) => [item.taskId, item])));
+      const data = (await response.json()) as { ok?: boolean; followUps?: Waiting[]; replies?: Waiting[] };
+      if (data.ok) {
+        setWaiting(byGoal(data.followUps ?? []));
+        setReplied(byGoal(data.replies ?? []));
+      }
     } catch {
       // goals still work without follow-up details
     }
@@ -121,7 +125,7 @@ export default function GoalsCard() {
     if (await patchGoal(goal, { status: "DONE" }, `Achieved: ${goal.title}`)) {
       setOpen(null);
       // "Send the proposal", "Ask for a quote": offer to track the reply.
-      if (FOLLOW_UP_HINT.test(goal.title) && !waiting[goal.id]) setAskAfter({ id: goal.id, title: goal.title, tracking: false });
+      if (FOLLOW_UP_HINT.test(goal.title) && !waiting[goal.id]?.length) setAskAfter({ id: goal.id, title: goal.title, tracking: false });
     }
   }
 
@@ -274,7 +278,8 @@ export default function GoalsCard() {
                   goal={goal}
                   now={now}
                   busy={busyId === goal.id}
-                  waiting={waiting[goal.id]}
+                  waiting={waiting[goal.id] ?? []}
+                  replied={replied[goal.id] ?? []}
                   onAchieve={() => void achieve(goal)}
                   onEvent={() => toggle("event")}
                   onEdit={() => toggle("edit")}
@@ -291,7 +296,7 @@ export default function GoalsCard() {
                   />
                 ) : null}
                 {panel === "draft" ? <DraftForm goal={goal} research={Boolean(payload?.research)} onCancel={() => setOpen(null)} onSaved={() => { setOpen(null); void load(); }} /> : null}
-                {panel === "wait" ? <WaitOnForm taskId={goal.id} taskTitle={goal.title} onDone={() => { setOpen(null); void load(); }} onCancel={() => setOpen(null)} /> : null}
+                {panel === "wait" ? <WaitOnForm taskId={goal.id} taskTitle={goal.title} already={(waiting[goal.id] ?? []).map((item) => item.contactName)} onDone={() => { setOpen(null); void load(); }} onCancel={() => setOpen(null)} /> : null}
               </li>
             );
           })}
@@ -323,12 +328,27 @@ export default function GoalsCard() {
   );
 }
 
-function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait, onDraft, dragHandle }: {
+function byGoal(items: Waiting[]) {
+  const grouped: Record<string, Waiting[]> = {};
+  for (const item of items) (grouped[item.taskId] ??= []).push(item);
+  return grouped;
+}
+
+/** "Dana", "Dana and Kim", "Dana, Kim and Lee". */
+function names(items: Waiting[]) {
+  const list = items.map((item) => item.contactName);
+  return list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0] ?? "";
+}
+
+const REPLY_WORDS: Record<string, string> = { action: "asked you for something", resolved: "replied", reply: "replied" };
+
+function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit, onWait, onDraft, dragHandle }: {
   goal: Goal;
   dragHandle?: React.ReactNode;
   now: number;
   busy: boolean;
-  waiting?: Waiting;
+  waiting: Waiting[];
+  replied: Waiting[];
   onAchieve: () => void;
   onEvent: () => void;
   onEdit: () => void;
@@ -360,11 +380,15 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait,
           {progress.unchecked ? <span className="text-amber-800">{progress.unchecked} to check off</span> : null}
           {progress.streak >= 2 ? <span className="font-medium text-emerald-700">{progress.streak} in a row</span> : null}
           {due ? <span className={overdue ? "font-medium text-rose-700" : ""}>{overdue ? "Past target · " : "Target "}{shortDate(due.toISOString())}</span> : null}
-          {waiting ? (
-            <span className={waiting.due ? "font-medium text-amber-800" : ""}>
-              {waiting.due ? "Follow up with " : "Waiting on "}{waiting.contactName}
-            </span>
+          {waiting.some((item) => item.due) ? (
+            <span className="font-medium text-amber-800">Follow up with {names(waiting.filter((item) => item.due))}</span>
           ) : null}
+          {waiting.some((item) => !item.due) ? <span>Waiting on {names(waiting.filter((item) => !item.due))}</span> : null}
+          {replied.map((item) => (
+            <a key={item.id} href="/do#follow-ups-heading" className="font-medium text-indigo-800 hover:underline">
+              {item.contactName} {REPLY_WORDS[item.replyKind ?? ""] ?? "replied"}
+            </a>
+          ))}
         </p>
         {percent !== null ? (
           <div className="mt-2 h-1.5 rounded-full bg-slate-100" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`${goal.title} progress`}>
@@ -395,11 +419,14 @@ function GoalRow({ goal, now, busy, waiting, onAchieve, onEvent, onEdit, onWait,
           <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, plan, email or checklist for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
             Draft…
           </button>
-          {!waiting ? (
-            <button type="button" onClick={onWait} title="Track that you're waiting on someone for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900">
-              Waiting on someone
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={onWait}
+            title={waiting.length ? "Add someone else you're waiting on for this goal" : "Track that you're waiting on someone for this goal"}
+            className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900"
+          >
+            {waiting.length ? "+ Someone else" : "Waiting on someone"}
+          </button>
           <button type="button" onClick={onEdit} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
             Edit
           </button>

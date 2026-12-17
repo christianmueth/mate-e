@@ -255,6 +255,8 @@ model FollowUp {
   replySeenAt   DateTime?
   /// Gmail thread with this person, once found (cleared when Gmail is disconnected).
   gmailThreadId String?
+  /// The user picked the thread (or "new email" when gmailThreadId is null); Mate-E doesn't pick one.
+  gmailThreadManual Boolean @default(false)
   /// Nudges sent so far; later nudges are firmer.
   nudgeCount    Int       @default(0)
   /// What the latest email from them meant (Gmail): resolved | action | reply | waiting | auto_reply.

@@ -102,7 +102,7 @@ export async function connectGmail(userId: string, clerkUserId: string) {
 /** Stop using Gmail. Thread ids Mate-E kept are removed; replies already noted stay noted. */
 export async function disconnectGmail(userId: string) {
   await prisma.$transaction([
-    prisma.followUp.updateMany({ where: { userId, gmailThreadId: { not: null } }, data: { gmailThreadId: null } }),
+    prisma.followUp.updateMany({ where: { userId, OR: [{ gmailThreadId: { not: null } }, { gmailThreadManual: true }] }, data: { gmailThreadId: null, gmailThreadManual: false } }),
     prisma.outgoingEmail.updateMany({ where: { userId, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "Gmail was disconnected." } }),
     prisma.followUpSuggestion.deleteMany({ where: { userId } }),
     prisma.gmailConnection.deleteMany({ where: { userId } }),
@@ -276,8 +276,11 @@ export async function applyReplyInsight(userId: string, followUp: WatchedFollowU
   if (!marked.count) return "skipped" as const;
   // They answered: a nudge still waiting to go out would cross their reply.
   await prisma.outgoingEmail.updateMany({ where: { userId, followUpId: followUp.id, status: { in: ["scheduled", "failed"] } }, data: { status: "canceled", body: null, lastError: "They replied first." } });
-  // The ball is back with the user; they confirm the goal is done.
-  await prisma.planTask.updateMany({ where: { id: followUp.taskId, userId, status: "WAITING" }, data: { status: "TODO" } });
+  // The ball is back with the user (they confirm the goal is done), unless the goal still waits on others.
+  const { othersWaiting } = await import("@/lib/followUps");
+  if (!(await othersWaiting(followUp.taskId, followUp.id))) {
+    await prisma.planTask.updateMany({ where: { id: followUp.taskId, userId, status: "WAITING" }, data: { status: "TODO" } });
+  }
   void track(userId, "follow_up_auto_replied", { projectId: followUp.task.projectId, properties: { kind: insight.kind } }).catch(() => undefined);
   return insight.kind;
 }
@@ -424,9 +427,13 @@ async function readThread(accessToken: string, threadId: string): Promise<Thread
   return { id: thread.id, subject: messages[0]?.subject ?? "", messages };
 }
 
-/** The follow-up's thread: the one a reply came in, else the latest one with that person. */
-async function threadFor(accessToken: string, followUp: { id: string; contactEmail: string | null; gmailThreadId: string | null }) {
+/**
+ * The follow-up's thread: the one the user picked, the one a reply came in, else the latest one
+ * with that person. None when the user chose to start a new email.
+ */
+async function threadFor(accessToken: string, followUp: { id: string; contactEmail: string | null; gmailThreadId: string | null; gmailThreadManual?: boolean }) {
   let threadId = followUp.gmailThreadId;
+  if (!threadId && followUp.gmailThreadManual) return null;
   if (!threadId) {
     const email = searchableEmail(followUp.contactEmail);
     if (!email) return null;
@@ -441,7 +448,7 @@ async function threadFor(accessToken: string, followUp: { id: string; contactEma
     return await readThread(accessToken, threadId);
   } catch (error) {
     if (error instanceof GoogleApiError && error.status === 404) {
-      await prisma.followUp.update({ where: { id: followUp.id }, data: { gmailThreadId: null } });
+      await prisma.followUp.update({ where: { id: followUp.id }, data: { gmailThreadId: null, gmailThreadManual: false } });
       return null;
     }
     throw error;
@@ -459,7 +466,7 @@ export function threadAsText(thread: Thread) {
 async function gmailFollowUp(userId: string, id: string) {
   const followUp = await prisma.followUp.findFirst({
     where: { id, userId, deletedAt: null },
-    select: { id: true, contactName: true, contactEmail: true, gmailThreadId: true, task: { select: { title: true, projectId: true } }, user: { select: { clerkUserId: true } } },
+    select: { id: true, contactName: true, contactEmail: true, gmailThreadId: true, gmailThreadManual: true, task: { select: { title: true, projectId: true } }, user: { select: { clerkUserId: true } } },
   });
   if (!followUp) throw new GmailError("Follow-up not found.", 404);
   if (!searchableEmail(followUp.contactEmail)) throw new GmailError("Add their email address to this follow-up first.");
@@ -494,6 +501,70 @@ export async function followUpThread(userId: string, id: string) {
   } catch {
     return null;
   }
+}
+
+const THREAD_CHOICES = 8;
+
+export type ThreadChoice = { threadId: string; subject: string; snippet: string; lastAt: string; messages: number };
+
+/**
+ * Recent Gmail threads with the follow-up's person (newest first), for the user to pick which
+ * one nudges reply in. `selected` is the thread in use: null means a new email.
+ */
+export async function followUpThreadChoices(userId: string, id: string) {
+  const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
+  const auth = await token(clerkUserId, GMAIL_READONLY_SCOPE);
+  const email = searchableEmail(followUp.contactEmail)!;
+  const list = await gmailRequest<{ messages?: Array<{ threadId: string }> }>(auth.token, "GET", "/messages", {
+    params: { q: `{from:${email} to:${email} cc:${email}} newer_than:365d`, maxResults: "40" },
+  });
+  const ids = [...new Set((list.messages ?? []).map((item) => item.threadId))];
+  if (followUp.gmailThreadId && !ids.includes(followUp.gmailThreadId)) ids.unshift(followUp.gmailThreadId);
+  const threads = (
+    await Promise.all(
+      ids.slice(0, THREAD_CHOICES).map(async (threadId): Promise<ThreadChoice | null> => {
+        try {
+          const thread = await gmailRequest<{ id: string; messages?: Message[] }>(auth.token, "GET", `/threads/${threadId}`, { params: { format: "metadata", metadataHeaders: ["Subject"] } });
+          const messages = (thread.messages ?? []).filter((message) => !message.labelIds?.includes("DRAFT"));
+          if (!messages.length) return null;
+          const last = messages[messages.length - 1];
+          return {
+            threadId: thread.id,
+            subject: header(messages[0].payload, "Subject").replace(/[\r\n]+/g, " ").trim() || "(no subject)",
+            snippet: (last.snippet ?? "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").slice(0, 140),
+            lastAt: new Date(Number(last.internalDate ?? 0)).toISOString(),
+            messages: messages.length,
+          };
+        } catch {
+          return null;
+        }
+      })
+    )
+  ).filter((thread): thread is ThreadChoice => thread !== null);
+  threads.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  // Without a choice yet, the one Mate-E would use: the newest.
+  const selected = followUp.gmailThreadManual ? followUp.gmailThreadId : followUp.gmailThreadId ?? threads[0]?.threadId ?? null;
+  return { threads, selected, manual: followUp.gmailThreadManual };
+}
+
+/** The user picks the thread nudges reply in, or null for a new email. */
+export async function chooseFollowUpThread(userId: string, id: string, threadId: unknown) {
+  const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
+  let chosen: string | null = null;
+  if (typeof threadId === "string" && threadId) {
+    if (!/^[A-Za-z0-9]{6,40}$/.test(threadId)) throw new GmailError("That thread isn't valid.");
+    const auth = await token(clerkUserId, GMAIL_READONLY_SCOPE);
+    try {
+      await gmailRequest(auth.token, "GET", `/threads/${threadId}`, { params: { format: "minimal" } });
+    } catch (error) {
+      if (error instanceof GoogleApiError && error.status === 404) throw new GmailError("That thread is no longer in Gmail.", 404);
+      throw error;
+    }
+    chosen = threadId;
+  }
+  // Pending nudges were written for the old thread; the user redrafts for the new one.
+  await prisma.followUp.update({ where: { id: followUp.id }, data: { gmailThreadId: chosen, gmailThreadManual: true } });
+  return { selected: chosen };
 }
 
 /** The thread for a follow-up's context (draft prompts), or null when Gmail isn't usable. */

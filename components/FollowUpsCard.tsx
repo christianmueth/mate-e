@@ -9,6 +9,7 @@ import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
 import EmailComposer, { PendingEmailNotice, type ComposeResult, type OutgoingEmail } from "@/components/EmailComposer";
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
 import NewEmail from "@/components/NewEmail";
+import ThreadPicker from "@/components/ThreadPicker";
 import { confirmDialog } from "@/components/AppDialog";
 
 type FollowUp = {
@@ -133,6 +134,26 @@ export default function FollowUpsCard() {
       cancelled = true;
     };
   }, [load, loadGmail]);
+
+  async function checkNow() {
+    setBusy("check");
+    try {
+      const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check" }) });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; status?: string; replies?: number; updates?: number } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't check Gmail.");
+      if (data.status === "needs_auth") toast.error("Gmail needs your permission again. Reconnect it above.");
+      else if (data.replies) toast.success(data.replies === 1 ? "Found a new reply." : `Found ${data.replies} new replies.`);
+      else if (data.updates) toast.success("Updated what people said.");
+      else toast.success("No new replies yet.");
+      await load();
+      changed();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't check Gmail.");
+    } finally {
+      setBusy(null);
+      void loadGmail();
+    }
+  }
 
   async function connectGmail() {
     if (!user || !gmail) return;
@@ -437,6 +458,9 @@ export default function FollowUpsCard() {
               {busy === `draft:${item.id}` ? <span className="text-xs text-slate-500">Redrafting…</span> : null}
               <button type="button" onClick={() => closeDraft(item.id)} className="ml-auto text-xs font-medium text-slate-500 hover:underline">Close</button>
             </div>
+            {item.contactEmail && item.channel === "email" && gmailOn ? (
+              <ThreadPicker followUpId={item.id} contactName={item.contactName} disabled={busy !== null} onChosen={() => void draft(item, current.tone)} />
+            ) : null}
             {item.contactEmail && item.channel === "email" ? (
               <EmailComposer
                 key={`${item.id}:${current.version}`}
@@ -535,6 +559,16 @@ export default function FollowUpsCard() {
         </Group>
       ) : null}
 
+      {due.length || waiting.length ? (
+        <ReplyWatch
+          gmail={gmail}
+          busy={busy !== null}
+          checking={busy === "check"}
+          onCheck={() => void checkNow()}
+          onAlerts={(enabled) => void setAlerts(enabled)}
+          noEmail={[...due, ...waiting].filter((item) => !item.contactEmail).map((item) => item.contactName)}
+        />
+      ) : null}
       {due.length ? <Group title="Follow up now" tone="text-amber-800">{due.map(row)}</Group> : null}
       {waiting.length ? <Group title="Waiting on">{waiting.map(row)}</Group> : null}
 
@@ -573,6 +607,45 @@ export default function FollowUpsCard() {
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * How the user hears about replies from the people they're waiting on: Mate-E checks Gmail every
+ * 15 minutes, shows new replies here and in the top bar, and emails them (unless turned off).
+ */
+function ReplyWatch({ gmail, busy, checking, onCheck, onAlerts, noEmail }: { gmail: GmailState | null; busy: boolean; checking: boolean; onCheck: () => void; onAlerts: (enabled: boolean) => void; noEmail: string[] }) {
+  if (!gmail || gmail.access === "unavailable") return null;
+  const status = gmail.connection?.status;
+  const on = status === "active" || status === "error";
+  const missing = noEmail.length ? (
+    <span className="block text-slate-500">
+      Add an email for {noEmail.slice(0, 3).join(", ")}{noEmail.length > 3 ? ` and ${noEmail.length - 3} more` : ""} to hear when they reply.
+    </span>
+  ) : null;
+  if (!on) {
+    return (
+      <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        Reply alerts are off: connect Gmail above and Mate-E tells you here, in the top bar and by email when someone replies.
+        {missing}
+      </p>
+    );
+  }
+  const alerts = gmail.connection?.alerts !== false;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600" role="status">
+      <span className="min-w-0 flex-1">
+        <span className="font-medium text-slate-800">Reply alerts {alerts ? "on" : "in the app only"}.</span>{" "}
+        {alerts ? "Mate-E checks Gmail every 15 minutes and tells you here, in the top bar and by email." : "New replies show here and in the top bar."}
+        {missing}
+      </span>
+      <button type="button" onClick={onCheck} disabled={busy} className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
+        {checking ? "Checking…" : "Check now"}
+      </button>
+      <button type="button" onClick={() => onAlerts(!alerts)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">
+        {alerts ? "Stop emails" : "Email me too"}
+      </button>
+    </div>
   );
 }
 
