@@ -22,7 +22,7 @@ export type ComposeResult = { action: "send" | "schedule" | "draft"; email?: Out
 const CHECK_BACK_DAYS = [2, 3, 5, 7, 14];
 
 type Props = {
-  target: { followUpId: string } | { deckId: string };
+  target: { followUpId: string } | { deckId: string } | { standalone: true; contactName?: string };
   initialTo: string;
   /** False for a follow-up: it goes to the person you're waiting on. */
   toEditable: boolean;
@@ -37,6 +37,8 @@ type Props = {
   /** Follow-ups always wait again after a send; a drafted email can start a follow-up if it has a goal. */
   checkBack: "always" | "optional" | "none";
   defaultCheckBackDays?: number;
+  /** "Remind me if they don't reply" starts ticked (new emails on the Do page). */
+  defaultTrack?: boolean;
   onDone: (result: ComposeResult) => void;
   /** Extra buttons, e.g. "I sent it myself". */
   extra?: ReactNode;
@@ -51,7 +53,7 @@ export default function EmailComposer(props: Props) {
   const [subject, setSubject] = useState(props.initialSubject);
   const [body, setBody] = useState(props.initialBody);
   const [checkBackDays, setCheckBackDays] = useState(props.defaultCheckBackDays ?? 3);
-  const [track, setTrack] = useState(props.checkBack === "always");
+  const [track, setTrack] = useState(props.checkBack === "always" || Boolean(props.defaultTrack));
   const [mode, setMode] = useState<"edit" | "confirm" | "later">("edit");
   const [busy, setBusy] = useState<string | null>(null);
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
-import { composeEmail, deckEmailState, OutboxError, type ComposeAction } from "@/lib/outbox";
+import { composeEmail, deckEmailState, OutboxError, trackSentElsewhere, type ComposeAction } from "@/lib/outbox";
 import { GmailError } from "@/lib/gmail";
 
 export const runtime = "nodejs";
@@ -28,12 +28,20 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/emails — { action: "send" | "schedule" | "draft", followUpId? | deckId?, to, subject, body, sendAt?, checkBackDays?, contactName? }.
+// POST /api/emails — { action: "send" | "schedule" | "draft", followUpId? | deckId? | standalone: true, to, subject, body, sendAt?, checkBackDays?, contactName? }.
 // Only ever called when the user presses Send, Schedule or Save to Gmail drafts.
+// { action: "track", to, contactName?, subject?, checkBackDays? }: the user sent it from their own mail app; wait for the reply.
 export async function POST(request: Request) {
   const userId = await getRouteUserId();
   if (!userId) return unauthorizedResponse();
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  if (body.action === "track") {
+    try {
+      return NextResponse.json({ ok: true, ...(await trackSentElsewhere(userId, body)) });
+    } catch (error) {
+      return failure(error, "Couldn't start waiting for that reply.");
+    }
+  }
   const action = ACTIONS.includes(body.action as ComposeAction) ? (body.action as ComposeAction) : null;
   if (!action) return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
   try {

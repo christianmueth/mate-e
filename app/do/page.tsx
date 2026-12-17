@@ -101,7 +101,7 @@ export default async function WorkspacePage() {
   const doAssistantActions = buildDoAssistantActions(workspaceContext, primaryAction, memoryCard.workspaceName);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-8 p-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
       <WorkspaceSectionNav currentPath="/do" projectName={memoryCard.workspaceName} />
 
       {welcomeBack ? <WelcomeBackCard projectId={welcomeBack.projectId} since={welcomeBack.since} /> : null}
@@ -117,10 +117,16 @@ export default async function WorkspacePage() {
 
       <AgentJobsCard />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ProjectMemoryCard />
-        <ScheduledInstructionsCard />
-      </div>
+      <details className="group">
+        <summary className="cursor-pointer list-none px-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden="true" className="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>
+          Memory and schedules
+        </summary>
+        <div className="mt-4 grid gap-6 lg:grid-cols-2">
+          <ProjectMemoryCard />
+          <ScheduledInstructionsCard />
+        </div>
+      </details>
 
     </div>
   );

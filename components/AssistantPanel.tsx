@@ -177,10 +177,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   return (
     <section id="assistant" className="scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
-      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Think it through with Mate-E, then act on it</h2>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-        Brainstorm ideas and get next steps you can add as tasks in one tap. It can also add, move and finish tasks and book time on your calendar. Every change shows below with Undo.
-      </p>
+      <p className="mt-1 text-sm text-slate-600">Think it through, then act: it can add and move tasks and book time, with Undo.</p>
 
       {entitlement ? (
         <div className={locked

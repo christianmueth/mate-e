@@ -22,12 +22,6 @@ type Job = {
   finishedAt: string | null;
 };
 
-const EXAMPLES = [
-  "Research this business idea and create a plan",
-  "Compare the top 3 options and recommend one",
-  "Find the requirements and costs to get started",
-];
-
 /** Background agents: long research jobs that run while you do other things and end in a document plus suggested goals. */
 export default function AgentJobsCard() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
@@ -124,7 +118,7 @@ export default function AgentJobsCard() {
   return (
     <section aria-labelledby="agents-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <h2 id="agents-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Background jobs</h2>
-      <p className="mt-1 text-sm text-slate-600">Hand Mate-E a bigger job. It researches the web while you do other things, then writes a document with sources and suggests goals. Nothing is sent or booked for you.</p>
+      <p className="mt-1 text-sm text-slate-600">Hand off research. Mate-E writes it up with sources while you work.</p>
 
       <form onSubmit={(event) => void start(event)} className="mt-3 grid gap-2">
         <textarea
@@ -136,13 +130,6 @@ export default function AgentJobsCard() {
           aria-label="What should Mate-E work on?"
           className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900"
         />
-        <div className="flex flex-wrap gap-1.5">
-          {EXAMPLES.map((example) => (
-            <button key={example} type="button" onClick={() => setInstruction(example)} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs text-slate-600 hover:bg-slate-50">
-              {example}
-            </button>
-          ))}
-        </div>
         <div className="flex flex-wrap items-center gap-2">
           {goals.length ? (
             <select value={goalId} onChange={(event) => setGoalId(event.target.value)} aria-label="For goal" className="min-w-0 max-w-[16rem] rounded-xl border border-slate-300 bg-white px-2 py-1.5 text-sm">

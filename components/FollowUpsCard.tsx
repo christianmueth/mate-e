@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
@@ -8,6 +8,8 @@ import { useUser } from "@clerk/nextjs";
 import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
 import EmailComposer, { PendingEmailNotice, type ComposeResult, type OutgoingEmail } from "@/components/EmailComposer";
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
+import NewEmail from "@/components/NewEmail";
+import { confirmDialog } from "@/components/AppDialog";
 
 type FollowUp = {
   id: string;
@@ -52,11 +54,11 @@ function changed() {
 }
 
 /**
- * Follow-ups (build guide, Feature 5): who the user is waiting on. Due ones come first with
- * a direct nudge drafted in the tone the user picks. The user decides when to be reminded
- * ("Remind me…") and when a nudge goes out: with Gmail connected they can send it now,
- * schedule it, or save it to Gmail drafts; otherwise copy it or open it in their mail app.
- * Gmail also notices replies and summarizes threads.
+ * Email on the Do page (build guide, Feature 5): always shown. "Write an email" drafts a new one
+ * (and, with "remind me if they don't reply", starts waiting on the person). Below: new replies,
+ * follow-ups due now with a direct nudge in the tone the user picks, who they're still waiting on,
+ * and suggestions from sent mail. Each row has one main button; the rest sit in a "⋯" menu.
+ * With Gmail connected, emails go out from the user's address only when they press Send.
  */
 export default function FollowUpsCard() {
   const [items, setItems] = useState<FollowUp[] | null>(null);
@@ -67,6 +69,7 @@ export default function FollowUpsCard() {
   const [gmail, setGmail] = useState<GmailState | null>(null);
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
   const [picker, setPicker] = useState<{ id: string; kind: "remind" | "sent" } | null>(null);
+  const [composing, setComposing] = useState(false);
   const { user } = useUser();
 
   const load = useCallback(async () => {
@@ -144,6 +147,13 @@ export default function FollowUpsCard() {
   }
 
   async function disconnectGmail() {
+    const confirmed = await confirmDialog({
+      title: "Disconnect Gmail?",
+      message: "Mate-E stops watching for replies and cancels emails scheduled to send from your Gmail. You can connect again any time.",
+      confirmLabel: "Disconnect",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setBusy("gmail");
     try {
       const response = await fetch("/api/gmail", { method: "DELETE" });
@@ -342,9 +352,9 @@ export default function FollowUpsCard() {
       : !gmailOn
         ? "Connect Gmail above to send or schedule this from Mate-E."
         : null;
-  if (!items?.length && !replies.length && !suggestions.length && !gmailOn) return null;
   const due = (items ?? []).filter((item) => item.due);
   const waiting = (items ?? []).filter((item) => !item.due);
+  const nothing = items !== null && !items.length && !replies.length && !suggestions.length;
 
   const row = (item: FollowUp) => {
     const current = drafts[item.id];
@@ -354,42 +364,43 @@ export default function FollowUpsCard() {
     const sentMyself = (
       <Small label="I sent it myself…" onClick={() => setPicker({ id: item.id, kind: "sent" })} disabled={busy !== null} />
     );
+    const more: MenuItem[] = [
+      ...(!pending ? [{ label: "Remind me…", onClick: () => setPicker({ id: item.id, kind: "remind" }) }] : []),
+      ...(gmailOn && item.contactEmail && !summaries[item.id] ? [{ label: "Summarize thread", onClick: () => void summarize(item) }] : []),
+      { label: "Got a reply", onClick: () => void resolve(item, "replied") },
+      { label: "Stop waiting", onClick: () => void resolve(item, "drop"), muted: true },
+    ];
     return (
       <li key={item.id} className="py-3">
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-slate-950">
-              <span className="font-medium">{item.contactName}</span> · {item.taskTitle}
+            <p className="truncate text-sm text-slate-950">
+              <span className="font-medium">{item.contactName}</span>
+              <span className="text-slate-500"> · {item.taskTitle}</span>
             </p>
             <p className={`mt-0.5 text-xs ${item.due && !pending ? "font-medium text-amber-800" : "text-slate-500"}`}>
               {pending && pending.status === "scheduled"
-                ? `Nudge scheduled`
+                ? "Nudge scheduled"
                 : item.due
-                  ? `Follow up now (waiting since ${since})`
+                  ? `Waiting since ${since}`
                   : `Reminder ${formatWhen(item.waitUntil)}`}
               {nudged}
-              {item.contactEmail ? ` · ${item.contactEmail}` : ""}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {!current && !pending ? (
               <button
                 type="button"
                 onClick={() => void draft(item)}
                 disabled={busy === `draft:${item.id}`}
                 className={item.due
-                  ? "rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400"
-                  : "rounded-full px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"}
+                  ? "rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-white disabled:bg-slate-400"
+                  : "rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"}
               >
-                {busy === `draft:${item.id}` ? "Drafting…" : item.due ? "Draft nudge" : "Nudge now"}
+                {busy === `draft:${item.id}` ? "Drafting…" : "Draft nudge"}
               </button>
             ) : null}
-            {gmailOn && item.contactEmail && !summaries[item.id] ? (
-              <Small label={busy === `summary:${item.id}` ? "Reading…" : "Summarize thread"} onClick={() => void summarize(item)} disabled={busy !== null} />
-            ) : null}
-            {!pending ? <Small label="Remind me…" onClick={() => setPicker({ id: item.id, kind: "remind" })} disabled={busy !== null} /> : null}
-            <Small label="Got a reply" onClick={() => void resolve(item, "replied")} disabled={busy !== null} />
-            <Small label="Drop it" onClick={() => void resolve(item, "drop")} disabled={busy !== null} muted />
+            <RowMenu label={`More for ${item.contactName}`} items={more} disabled={busy !== null} />
           </div>
         </div>
         {(item.replyKind === "waiting" || item.replyKind === "auto_reply") && item.replyNote ? (
@@ -411,7 +422,6 @@ export default function FollowUpsCard() {
         {current ? (
           <div className="mt-2">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tone">
-              <span className="text-xs text-slate-600">Tone</span>
               {TONES.map(({ tone, label }) => (
                 <button
                   key={tone}
@@ -419,7 +429,7 @@ export default function FollowUpsCard() {
                   aria-pressed={current.tone === tone}
                   onClick={() => current.tone !== tone && void draft(item, tone)}
                   disabled={busy !== null}
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium disabled:opacity-60 ${current.tone === tone ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"}`}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium disabled:opacity-60 ${current.tone === tone ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
                 >
                   {label}
                 </button>
@@ -468,12 +478,16 @@ export default function FollowUpsCard() {
   };
 
   return (
-    <section aria-labelledby="follow-ups-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="follow-ups-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Waiting on</h2>
-        <span className="text-xs text-slate-500">{due.length ? `${due.length} to follow up` : items?.length ? `${items.length} waiting` : ""}</span>
+    <section aria-labelledby="follow-ups-heading" className="scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="follow-ups-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Email</h2>
+        {!composing ? (
+          <button type="button" onClick={() => setComposing(true)} className="shrink-0 rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800">
+            Write an email
+          </button>
+        ) : null}
       </div>
-      <GmailBar
+      <GmailLine
         gmail={gmail}
         busy={busy === "gmail" || busy === "suggest" || busy === "alerts"}
         onConnect={() => void connectGmail()}
@@ -481,83 +495,147 @@ export default function FollowUpsCard() {
         onSuggest={(enabled, scanOnly) => void setSuggest(enabled, scanOnly)}
         onAlerts={(enabled) => void setAlerts(enabled)}
       />
+      {composing ? <NewEmail canSend={gmailOn} sendHint={sendHint} onClose={() => setComposing(false)} /> : null}
+
       {replies.length ? (
-        <div className="mt-3">
-          <p className="text-xs font-semibold text-emerald-800">Replied</p>
-          <ul className="mt-1 divide-y divide-slate-100">
-            {replies.map((item) => (
-              <li key={item.id} className="py-2.5">
-                <div className="flex flex-wrap items-start gap-2">
-                  <p className="w-full min-w-0 text-sm text-slate-950">
-                    <span className="font-medium">{item.contactName}</span>
-                    {item.replyKind === "action" ? " asked you to: " : " replied"}
-                    {item.replyKind === "action" ? <span className="font-medium">{item.replyNote ?? "reply"}</span> : item.replyNote ? `: ${item.replyNote}` : ""}
-                    <span className="text-slate-500"> · {item.taskTitle}</span>
-                    <span className="block text-xs text-slate-500">
-                      Seen in Gmail{item.repliedAt ? ` ${new Date(item.repliedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}` : ""}. The goal is back on your list until you mark it done.
-                    </span>
-                  </p>
-                  <div className="flex shrink-0 flex-wrap gap-1">
-                    {item.replyKind === "action" ? (
-                      <button type="button" onClick={() => void replyAction(item, "add_task")} disabled={busy !== null} className="rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400">
-                        Add as task
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => void replyAction(item, "complete_goal")}
-                      disabled={busy !== null}
-                      className={item.replyKind === "action" ? "rounded-full px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50" : "rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400"}
-                    >
-                      Mark goal done
-                    </button>
-                    {gmailOn && !summaries[item.id] ? (
-                      <Small label={busy === `summary:${item.id}` ? "Reading…" : "Summarize thread"} onClick={() => void summarize(item)} disabled={busy !== null} />
-                    ) : null}
-                    <Small label="Got it" onClick={() => void replyAction(item, "dismiss")} disabled={busy !== null} />
-                    <Small label="Not a reply, keep waiting" onClick={() => void replyAction(item, "reopen")} disabled={busy !== null} muted />
-                  </div>
-                </div>
-                <ThreadSummary summary={summaries[item.id]} name={item.contactName} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {suggestions.length ? (
-        <div className="mt-3">
-          <p className="text-xs font-semibold text-indigo-900">From your sent mail</p>
-          <ul className="mt-1 divide-y divide-slate-100">
-            {suggestions.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-start gap-2 py-2.5">
+        <Group title="New replies" tone="text-emerald-800">
+          {replies.map((item) => (
+            <li key={item.id} className="py-3">
+              <div className="flex items-start gap-2">
                 <p className="min-w-0 flex-1 text-sm text-slate-950">
-                  <span className="font-medium">{item.contactName || item.contactEmail}</span>
-                  {item.subject ? <> · &ldquo;{item.subject}&rdquo;</> : null}
-                  <span className="block text-xs text-slate-500">
-                    {item.reason ? `${item.reason}. ` : ""}Sent {new Date(item.sentAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, no reply yet.
-                  </span>
+                  <span className="font-medium">{item.contactName}</span>
+                  {item.replyKind === "action" ? " asked you to: " : " replied"}
+                  {item.replyKind === "action" ? <span className="font-medium">{item.replyNote ?? "reply"}</span> : item.replyNote ? `: ${item.replyNote}` : ""}
+                  <span className="block truncate text-xs text-slate-500">{item.taskTitle}</span>
                 </p>
-                <div className="flex shrink-0 flex-wrap gap-1">
-                  <button type="button" onClick={() => void suggestionAction(item, "track")} disabled={busy !== null} className="rounded-full bg-slate-950 px-2.5 py-1 text-xs font-medium text-white disabled:bg-slate-400">
-                    {busy === `track:${item.id}` ? "Tracking…" : `Track, nudge in ${item.waitDays} days`}
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void replyAction(item, item.replyKind === "action" ? "add_task" : "complete_goal")}
+                    disabled={busy !== null}
+                    className="rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-white disabled:bg-slate-400"
+                  >
+                    {item.replyKind === "action" ? "Add as task" : "Mark goal done"}
                   </button>
-                  <Small label="Dismiss" onClick={() => void suggestionAction(item, "dismiss")} disabled={busy !== null} />
-                  <Small label="Never suggest this person" onClick={() => void suggestionAction(item, "mute")} disabled={busy !== null} muted />
+                  <RowMenu
+                    label={`More for ${item.contactName}'s reply`}
+                    disabled={busy !== null}
+                    items={[
+                      ...(item.replyKind === "action" ? [{ label: "Mark goal done", onClick: () => void replyAction(item, "complete_goal") }] : []),
+                      ...(gmailOn && !summaries[item.id] ? [{ label: "Summarize thread", onClick: () => void summarize(item) }] : []),
+                      { label: "Got it, hide this", onClick: () => void replyAction(item, "dismiss") },
+                      { label: "Not a reply, keep waiting", onClick: () => void replyAction(item, "reopen"), muted: true },
+                    ]}
+                  />
                 </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+              </div>
+              <ThreadSummary summary={summaries[item.id]} name={item.contactName} />
+            </li>
+          ))}
+        </Group>
       ) : null}
-      {!items?.length && !replies.length && !suggestions.length ? <p className="mt-3 text-sm text-slate-500">No one to wait on right now.</p> : null}
-      {due.length ? <ul className="mt-2 divide-y divide-slate-100">{due.map(row)}</ul> : null}
-      {waiting.length ? (
-        <>
-          {due.length ? <p className="mt-3 text-xs font-semibold text-slate-500">Still waiting</p> : null}
-          <ul className="mt-1 divide-y divide-slate-100">{waiting.map(row)}</ul>
-        </>
+
+      {due.length ? <Group title="Follow up now" tone="text-amber-800">{due.map(row)}</Group> : null}
+      {waiting.length ? <Group title="Waiting on">{waiting.map(row)}</Group> : null}
+
+      {suggestions.length ? (
+        <Group title="From your sent mail" tone="text-indigo-900">
+          {suggestions.map((item) => (
+            <li key={item.id} className="flex items-start gap-2 py-3">
+              <p className="min-w-0 flex-1 text-sm text-slate-950">
+                <span className="font-medium">{item.contactName || item.contactEmail}</span>
+                {item.subject ? <span className="text-slate-500"> · {item.subject}</span> : null}
+                <span className="block text-xs text-slate-500">
+                  Sent {new Date(item.sentAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}, no reply yet{item.reason ? ` · ${item.reason}` : ""}
+                </span>
+              </p>
+              <div className="flex shrink-0 items-center gap-1">
+                <button type="button" onClick={() => void suggestionAction(item, "track")} disabled={busy !== null} className="rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-white disabled:bg-slate-400">
+                  {busy === `track:${item.id}` ? "Tracking…" : "Track"}
+                </button>
+                <RowMenu
+                  label={`More for ${item.contactName || item.contactEmail}`}
+                  disabled={busy !== null}
+                  items={[
+                    { label: "Dismiss", onClick: () => void suggestionAction(item, "dismiss") },
+                    { label: "Never suggest this person", onClick: () => void suggestionAction(item, "mute"), muted: true },
+                  ]}
+                />
+              </div>
+            </li>
+          ))}
+        </Group>
+      ) : null}
+
+      {nothing && !composing ? (
+        <p className="mt-3 text-sm text-slate-500">
+          No one to wait on. Send an email with &ldquo;remind me if they don&rsquo;t reply&rdquo; and it shows up here.
+        </p>
       ) : null}
     </section>
+  );
+}
+
+function Group({ title, tone = "text-slate-500", children }: { title: string; tone?: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-4">
+      <p className={`text-xs font-semibold ${tone}`}>{title}</p>
+      <ul className="divide-y divide-slate-100">{children}</ul>
+    </div>
+  );
+}
+
+type MenuItem = { label: string; onClick: () => void; muted?: boolean };
+
+/** "⋯" menu for a row's less common actions, so each row shows one main button. */
+function RowMenu({ label, items, disabled }: { label: string; items: MenuItem[]; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  if (!items.length) return null;
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        disabled={disabled}
+        className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+      >
+        <span aria-hidden="true" className="text-base leading-none">⋯</span>
+      </button>
+      {open ? (
+        <div role="menu" className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 shadow-lg">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                item.onClick();
+              }}
+              className={`block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-50 ${item.muted ? "text-slate-500" : "text-slate-900"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -590,56 +668,57 @@ function ThreadSummary({ summary, name }: { summary: Summary | undefined; name: 
   );
 }
 
-function GmailBar({ gmail, busy, onConnect, onDisconnect, onSuggest, onAlerts }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void; onAlerts: (enabled: boolean) => void }) {
-  if (!gmail || gmail.access !== "allowed") return null;
+/** One quiet line about Gmail: connect, reconnect, or the connected account with its settings in a menu. */
+function GmailLine({ gmail, busy, onConnect, onDisconnect, onSuggest, onAlerts }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void; onAlerts: (enabled: boolean) => void }) {
+  if (!gmail || gmail.access === "unavailable") return null;
+  if (gmail.access === "upgrade") {
+    return (
+      <p className="mt-1 text-xs text-slate-500">
+        Sending from Gmail and reply tracking are part of Premium.{" "}
+        <a href="/billing" className="font-medium text-teal-800 hover:underline">See plans</a>
+      </p>
+    );
+  }
   const connection = gmail.connection;
   if (!connection || connection.status === "paused") {
     return (
-      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        <span className="min-w-0 flex-1">Connect Gmail and Mate-E notices replies for you, summarizes threads, and lets you send or schedule nudges. Nothing is sent unless you press Send.</span>
-        <button type="button" onClick={onConnect} disabled={busy} className="rounded-full border border-slate-300 bg-white px-3 py-1 font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
+      <p className="mt-1 text-xs text-slate-500">
+        Connect Gmail to send from your address and get told when people reply.{" "}
+        <button type="button" onClick={onConnect} disabled={busy} className="font-medium text-slate-900 hover:underline disabled:opacity-50">
           {busy ? "Opening Google…" : "Connect Gmail"}
         </button>
-      </div>
+      </p>
     );
   }
   if (connection.status === "needs_auth") {
     return (
-      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-        <span className="min-w-0 flex-1">Gmail needs your permission again before Mate-E can watch for replies.</span>
-        <button type="button" onClick={onConnect} disabled={busy} className="rounded-full border border-amber-300 bg-white px-3 py-1 font-medium hover:bg-amber-100 disabled:opacity-50">Reconnect</button>
-        <button type="button" onClick={onDisconnect} disabled={busy} className="px-1 font-medium text-amber-800 hover:underline disabled:opacity-50">Disconnect</button>
-      </div>
+      <p className="mt-1 text-xs text-amber-900" role="status">
+        Gmail needs your permission again.{" "}
+        <button type="button" onClick={onConnect} disabled={busy} className="font-medium hover:underline disabled:opacity-50">Reconnect</button>
+        {" · "}
+        <button type="button" onClick={onDisconnect} disabled={busy} className="font-medium hover:underline disabled:opacity-50">Disconnect</button>
+      </p>
     );
   }
   const checked = connection.lastCheckedAt ? new Date(connection.lastCheckedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null;
   return (
-    <div className="mt-1 space-y-0.5 text-xs text-slate-500">
-      <p>
-        Gmail{connection.account ? ` (${connection.account})` : ""}: watching for replies{checked ? `, last checked ${checked}` : ""}.{" "}
-        <button type="button" onClick={onDisconnect} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Disconnect</button>
-      </p>
-      <p>
-        {connection.alerts === false ? "Reply alerts are off." : "Emailing you when someone you're waiting on replies (not overnight)."}{" "}
-        <button type="button" onClick={() => onAlerts(connection.alerts === false)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">
-          {connection.alerts === false ? "Turn on" : "Turn off"}
-        </button>
-      </p>
-      {connection.suggest ? (
-        <p>
-          Suggesting follow-ups from your sent mail (checked daily).{" "}
-          <button type="button" onClick={() => onSuggest(true, true)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Check now</button>
-          {" · "}
-          <button type="button" onClick={() => onSuggest(false)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Turn off</button>
-        </p>
-      ) : (
-        <p>
-          Want Mate-E to spot sent emails still waiting for an answer?{" "}
-          <button type="button" onClick={() => onSuggest(true)} disabled={busy} className="font-medium text-indigo-800 hover:underline disabled:opacity-50">
-            {busy ? "Looking…" : "Suggest follow-ups from my sent mail"}
-          </button>
-        </p>
-      )}
+    <div className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+      <span className="min-w-0 truncate">
+        {connection.account ?? "Gmail"}{checked ? ` · checked ${checked}` : ""}
+        {connection.alerts === false ? " · reply alerts off" : ""}
+      </span>
+      <RowMenu
+        label="Gmail settings"
+        disabled={busy}
+        items={[
+          { label: connection.alerts === false ? "Email me when someone replies" : "Stop reply alert emails", onClick: () => onAlerts(connection.alerts === false) },
+          ...(connection.suggest
+            ? [{ label: "Check sent mail for follow-ups", onClick: () => onSuggest(true, true) }, { label: "Stop suggesting from sent mail", onClick: () => onSuggest(false) }]
+            : [{ label: "Suggest follow-ups from sent mail", onClick: () => onSuggest(true) }]),
+          { label: "Disconnect Gmail", onClick: onDisconnect, muted: true },
+        ]}
+      />
     </div>
   );
 }
