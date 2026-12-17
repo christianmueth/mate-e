@@ -20,8 +20,8 @@ const FEATURES = [
     body: "Mate-E books focused work in the free gaps of your calendar, around meetings and before deadlines, flags conflicts and moves what you missed. Each morning you get a short briefing of what matters today.",
   },
   {
-    title: "Follow-ups",
-    body: "Track who you're waiting on and get a nudge when it's time to follow up. Mate-E drafts a direct message, notices replies, and sends from your Gmail only when you press Send.",
+    title: "Email and follow-ups",
+    body: "Write an email in a few words and Mate-E drafts it. It tracks who you're waiting on, nudges you when it's time to follow up, notices replies, and sends from your Gmail only when you press Send.",
   },
   {
     title: "Capture briefings and drafts",

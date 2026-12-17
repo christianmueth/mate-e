@@ -36,6 +36,8 @@ export type ComposeInput = {
   sendAt?: unknown;
   checkBackDays?: unknown;
   contactName?: unknown;
+  /** A new email written on the Do page, not tied to a follow-up or a capture. */
+  standalone?: unknown;
 };
 
 export const pendingEmailSelect = {
@@ -107,7 +109,52 @@ async function messageContext(userId: string, input: ComposeInput) {
     if (!deck) throw new OutboxError("That draft no longer exists.", 404);
     return { followUpId: null, deckId: deck.id, taskId: deck.taskId, contactName: null, defaultTo: null, thread: null };
   }
+  if (input.standalone === true) {
+    return { followUpId: null, deckId: null, taskId: null as string | null, contactName: text(input.contactName, 120) || null, defaultTo: null, thread: null };
+  }
   throw new OutboxError("Nothing to send.");
+}
+
+/**
+ * "Remind me if they don't reply" on a new email: a waiting goal in the current project
+ * ("Hear back from Dana: Contract"), which the send then turns into a follow-up on its thread.
+ */
+async function hearBackGoal(userId: string, contactName: string, subject: string) {
+  const { getActiveWorkspaceProject } = await import("@/lib/activeWorkspaceProject");
+  const { createTask } = await import("@/lib/tasks");
+  const project = await getActiveWorkspaceProject(userId);
+  const topic = subject.replace(/^(re|fwd?):\s*/i, "").trim();
+  const title = `Hear back from ${contactName}${topic ? `: ${topic}` : ""}`.slice(0, 160);
+  const task = await createTask(userId, project.id, { title, status: "WAITING" });
+  return task.id;
+}
+
+/** True for a goal Mate-E made for a new email that was never sent (safe to remove on cancel). */
+async function removeUnusedHearBackGoal(userId: string, taskId: string) {
+  const followUps = await prisma.followUp.count({ where: { taskId, deletedAt: null } });
+  if (followUps) return;
+  await prisma.planTask.deleteMany({ where: { id: taskId, userId, status: "WAITING", title: { startsWith: "Hear back from " } } });
+}
+
+/**
+ * "I sent it myself": the user emailed from their own mail app. Wait for the reply the same way
+ * as for an email sent from Mate-E: a waiting goal and a follow-up that reminds them.
+ */
+export async function trackSentElsewhere(userId: string, input: { to?: unknown; contactName?: unknown; subject?: unknown; checkBackDays?: unknown }) {
+  const to = searchableEmail(text(input.to, 200));
+  if (!to) throw new OutboxError("Add a valid email address.");
+  const checkBackDays = cleanCheckBackDays(input.checkBackDays) ?? 3;
+  const contactName = text(input.contactName, 120) || to;
+  const taskId = await hearBackGoal(userId, contactName, text(input.subject, 200));
+  try {
+    const { createFollowUp } = await import("@/lib/followUps");
+    const { followUp } = await createFollowUp(userId, { taskId, contactName, contactEmail: to, channel: "email", waitDays: checkBackDays, via: "email_sent" });
+    void track(userId, "email_tracked", { properties: { checkBackDays } }).catch(() => undefined);
+    return { followUp: { id: followUp.id, waitUntil: followUp.waitUntil.toISOString() } };
+  } catch (error) {
+    await prisma.planTask.deleteMany({ where: { id: taskId, userId } }).catch(() => undefined);
+    throw error;
+  }
 }
 
 /**
@@ -139,9 +186,13 @@ export async function composeEmail(userId: string, input: ComposeInput, now = ne
   const contactName = context.contactName ?? (text(input.contactName, 120) || to);
   const sendNow = sendAt.getTime() <= now.getTime() + 60_000;
 
-  // One pending message per follow-up or draft: a new one replaces the old.
-  const where = context.followUpId ? { userId, followUpId: context.followUpId } : { userId, deckId: context.deckId };
-  await prisma.outgoingEmail.updateMany({ where: { ...where, status: { in: PENDING } }, data: { status: "canceled", body: null, lastError: "Replaced by a newer message." } });
+  // One pending message per follow-up or draft: a new one replaces the old. New emails stand alone.
+  if (context.followUpId || context.deckId) {
+    const where = context.followUpId ? { userId, followUpId: context.followUpId } : { userId, deckId: context.deckId };
+    await prisma.outgoingEmail.updateMany({ where: { ...where, status: { in: PENDING } }, data: { status: "canceled", body: null, lastError: "Replaced by a newer message." } });
+  }
+  const madeGoal = input.standalone === true && checkBackDays && !context.taskId;
+  if (madeGoal) context.taskId = await hearBackGoal(userId, contactName, subject);
   const email = await prisma.outgoingEmail.create({
     data: {
       userId, followUpId: context.followUpId, deckId: context.deckId, taskId: context.taskId,
@@ -152,7 +203,14 @@ export async function composeEmail(userId: string, input: ComposeInput, now = ne
 
   if (sendNow) {
     const result = await deliver(email.id, clerkUserId, now);
-    if (!result.ok) throw new OutboxError(result.error, result.status);
+    if (!result.ok) {
+      // A new email that didn't go out: nothing to wait for, and nothing left to retry later.
+      if (input.standalone === true) {
+        await prisma.outgoingEmail.updateMany({ where: { id: email.id, status: "failed" }, data: { status: "canceled", body: null } });
+        if (madeGoal && context.taskId) await removeUnusedHearBackGoal(userId, context.taskId);
+      }
+      throw new OutboxError(result.error, result.status);
+    }
     const saved = await prisma.outgoingEmail.findUniqueOrThrow({ where: { id: email.id }, select: pendingEmailSelect });
     return { action: "send" as const, email: emailForClient(saved), followUp: result.followUp };
   }
@@ -233,10 +291,12 @@ async function afterSent(
 
 /** Cancel a scheduled (or failed) message. A follow-up waiting on it is due again. */
 export async function cancelEmail(userId: string, id: string, now = new Date()) {
-  const email = await prisma.outgoingEmail.findFirst({ where: { id, userId }, select: { followUpId: true, status: true } });
+  const email = await prisma.outgoingEmail.findFirst({ where: { id, userId }, select: { followUpId: true, deckId: true, taskId: true, status: true } });
   if (!email) throw new OutboxError("Message not found.", 404);
   const canceled = await prisma.outgoingEmail.updateMany({ where: { id, userId, status: { in: PENDING } }, data: { status: "canceled", body: null, lastError: null } });
   if (!canceled.count) throw new OutboxError(email.status === "sent" ? "That message was already sent." : "That message isn't waiting to be sent.", 409);
+  // A new email that never went out leaves no "Hear back from …" goal behind.
+  if (!email.followUpId && !email.deckId && email.taskId) await removeUnusedHearBackGoal(userId, email.taskId);
   if (email.followUpId) {
     await prisma.followUp.updateMany({ where: { id: email.followUpId, userId, status: { in: ACTIVE_FOLLOW_UP } }, data: { status: "DUE", waitUntil: now } });
   }
