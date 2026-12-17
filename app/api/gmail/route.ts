@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { safeUpsertUser } from "@/lib/db";
 import { checkGmailReplies, connectGmail, disconnectGmail, gmailAccess, gmailStatus } from "@/lib/gmail";
 import { discoverFollowUps, setDiscovery, SuggestionError } from "@/lib/gmailDiscovery";
+import { setReplyAlerts } from "@/lib/replyAlerts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,8 @@ export async function GET() {
 }
 
 // POST /api/gmail: { action: "connect" } after Google's consent screen, { action: "check" } for replies now,
-// { action: "suggest", enabled } to turn suggestions from sent mail on or off, or { action: "scan" } to look now.
+// { action: "suggest", enabled } to turn suggestions from sent mail on or off, { action: "scan" } to look now,
+// or { action: "alerts", enabled } to turn reply alert emails on or off.
 export async function POST(request: Request) {
   const user = await routeUser();
   if (!user) return NextResponse.json({ ok: false, error: "Sign in to continue." }, { status: 401 });
@@ -46,10 +48,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, account: result.account, replies: result.check.replies });
     }
     if (body.action === "check") {
-      const result = await checkGmailReplies(user.userId, user.clerkUserId);
+      // Asked for from an open page, which shows what it finds: no alert email for those replies.
+      const result = await checkGmailReplies(user.userId, user.clerkUserId, new Date(), { onScreen: true });
       return NextResponse.json({ ok: true, ...result });
     }
     if (body.action === "suggest") return NextResponse.json({ ok: true, ...(await setDiscovery(user.userId, user.clerkUserId, body.enabled === true)) });
+    if (body.action === "alerts") return NextResponse.json({ ok: true, ...(await setReplyAlerts(user.userId, body.enabled === true)) });
     if (body.action === "scan") return NextResponse.json({ ok: true, found: await discoverFollowUps(user.userId, user.clerkUserId) });
     return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
   } catch (error) {

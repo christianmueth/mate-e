@@ -71,6 +71,9 @@ export default function PrivacyPage() {
             means: whether it answers you, asks you for something, says when they&rsquo;ll answer, or is an automatic out-of-office reply.
             An answer closes the follow-up (you can reopen it); a date they give moves your reminder. A reply never marks your goal done
             without you;</li>
+          <li>letting you know when someone you are waiting on replies: a badge in Mate-E, and an email to your own sign-in address
+            with who replied, which goal it is about and Mate-E&rsquo;s one-line note. Out-of-office replies don&rsquo;t send an email,
+            none are sent between 9 pm and 7 am your time, and you can turn these emails off in Mate-E or with the link in any of them;</li>
           <li>summarizing your email thread with that person when you ask;</li>
           <li>only if you turn it on, reading your recent sent email once a day to suggest follow-ups for messages still waiting for an
             answer. Each suggestion says why it was made; you choose whether to track it, and you can tell Mate-E never to suggest a

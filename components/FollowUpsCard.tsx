@@ -41,7 +41,7 @@ type Draft = { subject: string; message: string; mailto: string | null; tone: To
 type Summary = { summary: string | null; url: string | null; found: boolean };
 type GmailState = {
   access: "allowed" | "upgrade" | "unavailable";
-  connection: { status: string; account: string | null; lastCheckedAt: string | null; stale: boolean; suggest?: boolean } | null;
+  connection: { status: string; account: string | null; lastCheckedAt: string | null; stale: boolean; suggest?: boolean; alerts?: boolean } | null;
   scopes: string[];
 };
 const GMAIL_RETURN_PARAM = "gmail";
@@ -203,6 +203,21 @@ export default function FollowUpsCard() {
       if (action === "track") changed();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't update that.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function setAlerts(enabled: boolean) {
+    setBusy("alerts");
+    try {
+      const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "alerts", enabled }) });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't update reply alerts.");
+      toast.success(enabled ? "Mate-E will email you when someone replies." : "Reply alert emails are off. Replies still show here.");
+      await loadGmail();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update reply alerts.");
     } finally {
       setBusy(null);
     }
@@ -460,10 +475,11 @@ export default function FollowUpsCard() {
       </div>
       <GmailBar
         gmail={gmail}
-        busy={busy === "gmail" || busy === "suggest"}
+        busy={busy === "gmail" || busy === "suggest" || busy === "alerts"}
         onConnect={() => void connectGmail()}
         onDisconnect={() => void disconnectGmail()}
         onSuggest={(enabled, scanOnly) => void setSuggest(enabled, scanOnly)}
+        onAlerts={(enabled) => void setAlerts(enabled)}
       />
       {replies.length ? (
         <div className="mt-3">
@@ -574,7 +590,7 @@ function ThreadSummary({ summary, name }: { summary: Summary | undefined; name: 
   );
 }
 
-function GmailBar({ gmail, busy, onConnect, onDisconnect, onSuggest }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void }) {
+function GmailBar({ gmail, busy, onConnect, onDisconnect, onSuggest, onAlerts }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void; onAlerts: (enabled: boolean) => void }) {
   if (!gmail || gmail.access !== "allowed") return null;
   const connection = gmail.connection;
   if (!connection || connection.status === "paused") {
@@ -602,6 +618,12 @@ function GmailBar({ gmail, busy, onConnect, onDisconnect, onSuggest }: { gmail: 
       <p>
         Gmail{connection.account ? ` (${connection.account})` : ""}: watching for replies{checked ? `, last checked ${checked}` : ""}.{" "}
         <button type="button" onClick={onDisconnect} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">Disconnect</button>
+      </p>
+      <p>
+        {connection.alerts === false ? "Reply alerts are off." : "Emailing you when someone you're waiting on replies (not overnight)."}{" "}
+        <button type="button" onClick={() => onAlerts(connection.alerts === false)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">
+          {connection.alerts === false ? "Turn on" : "Turn off"}
+        </button>
       </p>
       {connection.suggest ? (
         <p>

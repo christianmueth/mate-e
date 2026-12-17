@@ -249,7 +249,7 @@ export async function reopenFollowUp(userId: string, id: string, days = 3) {
     where: { id },
     data: {
       status: waitUntil <= now ? "DUE" : "WAITING", waitUntil, lastContactAt: after, replyCheckedThrough: after,
-      repliedAt: null, replySource: null, replySeenAt: null, replyKind: null, replyNote: null,
+      repliedAt: null, replySource: null, replySeenAt: null, replyKind: null, replyNote: null, replyNotifiedAt: null,
     },
     select: followUpSelect,
   });

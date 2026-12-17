@@ -38,6 +38,8 @@ export const ANALYTICS_EVENTS = [
   "agent_job_finished",
   "gmail_connected",
   "follow_up_auto_replied",
+  "reply_alert_sent",
+  "reply_alerts_toggled",
   "gmail_draft_saved",
   "email_sent",
   "email_scheduled",
