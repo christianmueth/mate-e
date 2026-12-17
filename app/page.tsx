@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import AuthResync from "@/components/AuthResync";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
 
@@ -10,6 +11,8 @@ export default async function Home({
 }) {
   const resolvedSearchParams = await searchParams;
   const nextTarget = normalizeNextTarget(resolvedSearchParams.next);
+  // Set only when the server just sent the visitor here from a signed-in page.
+  const bouncedFrom = resolvedSearchParams.next ? nextTarget : null;
   const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
@@ -33,12 +36,15 @@ export default async function Home({
           </p>
         </div>
 
-        <Link
+        {hasClerk ? <AuthResync nextTarget={bouncedFrom} /> : null}
+
+        {/* A full page load (not client navigation) lets Clerk refresh a stale session on the way in. */}
+        <a
           href={hasClerk ? nextTarget : "/do"}
           className="block w-full max-w-2xl rounded-[1.6rem] border border-teal-200 bg-white px-5 py-4 text-left text-lg text-teal-950 shadow-sm transition hover:border-teal-300 hover:bg-teal-50"
         >
           I have a thing. Help me move it forward...
-        </Link>
+        </a>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
           {hasClerk ? (
