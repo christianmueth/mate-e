@@ -19,11 +19,12 @@ function page(title: string, message: string, status = 200) {
   );
 }
 
-// GET (link in an alert) and POST (one-click List-Unsubscribe): stop reply alert emails.
+// GET (link in an old alert email) and POST (one-click List-Unsubscribe). Reply alert emails are no longer sent;
+// old links keep working.
 // Replies still show in Mate-E, and alerts can be turned back on from the Waiting on list.
 export async function GET(request: Request) {
-  if (!(await turnOff(request))) return page("Link not valid", "This link is invalid. You can turn reply alerts off from the Waiting on list on your Do page.", 400);
-  return page("Reply alerts are off", "Mate-E won't email you when someone replies. Replies still show on your Do page, and you can turn alerts back on there.");
+  if (!(await turnOff(request))) return page("Link not valid", "This link is invalid. Mate-E no longer emails about replies; they show on your Do page.", 400);
+  return page("No more reply emails", "Mate-E no longer emails you when someone replies. Replies show on your Do page and in the top bar.");
 }
 
 export async function POST(request: Request) {

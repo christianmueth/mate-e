@@ -44,7 +44,7 @@ type Draft = { subject: string; message: string; mailto: string | null; tone: To
 type Summary = { summary: string | null; url: string | null; found: boolean };
 type GmailState = {
   access: "allowed" | "upgrade" | "unavailable";
-  connection: { status: string; account: string | null; lastCheckedAt: string | null; stale: boolean; suggest?: boolean; alerts?: boolean } | null;
+  connection: { status: string; account: string | null; lastCheckedAt: string | null; lastError?: string | null; stale: boolean; suggest?: boolean } | null;
   scopes: string[];
 };
 const GMAIL_RETURN_PARAM = "gmail";
@@ -122,8 +122,10 @@ export default function FollowUpsCard() {
       }
       const state = await loadGmail();
       if (cancelled || !state?.connection?.stale) return;
+      setBusy((current) => current ?? "check");
       const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check" }) }).catch(() => null);
       const data = (await response?.json().catch(() => null)) as { replies?: number; updates?: number } | null;
+      setBusy((current) => (current === "check" ? null : current));
       if (!cancelled && (data?.replies || data?.updates)) {
         await load();
         changed();
@@ -139,12 +141,11 @@ export default function FollowUpsCard() {
     setBusy("check");
     try {
       const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check" }) });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; status?: string; replies?: number; updates?: number } | null;
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; checked?: string[]; repliedNames?: string[]; noEmail?: string[]; updates?: number } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't check Gmail.");
-      if (data.status === "needs_auth") toast.error("Gmail needs your permission again. Reconnect it above.");
-      else if (data.replies) toast.success(data.replies === 1 ? "Found a new reply." : `Found ${data.replies} new replies.`);
-      else if (data.updates) toast.success("Updated what people said.");
-      else toast.success("No new replies yet.");
+      const result = checkResult(data.checked ?? [], data.repliedNames ?? [], data.noEmail ?? [], data.updates ?? 0);
+      if (data.repliedNames?.length) toast.success(result);
+      else toast.info(result);
       await load();
       changed();
     } catch (error) {
@@ -234,21 +235,6 @@ export default function FollowUpsCard() {
       if (action === "track") changed();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't update that.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function setAlerts(enabled: boolean) {
-    setBusy("alerts");
-    try {
-      const response = await fetch("/api/gmail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "alerts", enabled }) });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't update reply alerts.");
-      toast.success(enabled ? "Mate-E will email you when someone replies." : "Reply alert emails are off. Replies still show here.");
-      await loadGmail();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't update reply alerts.");
     } finally {
       setBusy(null);
     }
@@ -375,7 +361,6 @@ export default function FollowUpsCard() {
         : null;
   const due = (items ?? []).filter((item) => item.due);
   const waiting = (items ?? []).filter((item) => !item.due);
-  const nothing = items !== null && !items.length && !replies.length && !suggestions.length;
 
   const row = (item: FollowUp) => {
     const current = drafts[item.id];
@@ -388,7 +373,6 @@ export default function FollowUpsCard() {
     const more: MenuItem[] = [
       ...(!pending ? [{ label: "Remind me…", onClick: () => setPicker({ id: item.id, kind: "remind" }) }] : []),
       ...(gmailOn && item.contactEmail && !summaries[item.id] ? [{ label: "Summarize thread", onClick: () => void summarize(item) }] : []),
-      { label: "Got a reply", onClick: () => void resolve(item, "replied") },
       { label: "Stop waiting", onClick: () => void resolve(item, "drop"), muted: true },
     ];
     return (
@@ -513,11 +497,10 @@ export default function FollowUpsCard() {
       </div>
       <GmailLine
         gmail={gmail}
-        busy={busy === "gmail" || busy === "suggest" || busy === "alerts"}
+        busy={busy === "gmail" || busy === "suggest"}
         onConnect={() => void connectGmail()}
         onDisconnect={() => void disconnectGmail()}
         onSuggest={(enabled, scanOnly) => void setSuggest(enabled, scanOnly)}
-        onAlerts={(enabled) => void setAlerts(enabled)}
       />
       {composing ? <NewEmail canSend={gmailOn} sendHint={sendHint} onClose={() => setComposing(false)} /> : null}
 
@@ -530,25 +513,28 @@ export default function FollowUpsCard() {
                   <span className="font-medium">{item.contactName}</span>
                   {item.replyKind === "action" ? " asked you to: " : " replied"}
                   {item.replyKind === "action" ? <span className="font-medium">{item.replyNote ?? "reply"}</span> : item.replyNote ? `: ${item.replyNote}` : ""}
+                  {item.replyKind === "waiting" && item.expectedBy ? (
+                    <span className="text-slate-500"> · check back {new Date(item.expectedBy).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>
+                  ) : null}
                   <span className="block truncate text-xs text-slate-500">{item.taskTitle}</span>
                 </p>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => void replyAction(item, item.replyKind === "action" ? "add_task" : "complete_goal")}
+                    onClick={() => void replyAction(item, item.replyKind === "action" ? "add_task" : item.replyKind === "waiting" ? "reopen" : "complete_goal")}
                     disabled={busy !== null}
                     className="rounded-full bg-slate-950 px-3 py-1 text-xs font-medium text-white disabled:bg-slate-400"
                   >
-                    {item.replyKind === "action" ? "Add as task" : "Mark goal done"}
+                    {item.replyKind === "action" ? "Add as task" : item.replyKind === "waiting" ? "Keep waiting" : "Mark goal done"}
                   </button>
                   <RowMenu
                     label={`More for ${item.contactName}'s reply`}
                     disabled={busy !== null}
                     items={[
-                      ...(item.replyKind === "action" ? [{ label: "Mark goal done", onClick: () => void replyAction(item, "complete_goal") }] : []),
+                      ...(item.replyKind === "action" || item.replyKind === "waiting" ? [{ label: "Mark goal done", onClick: () => void replyAction(item, "complete_goal") }] : []),
                       ...(gmailOn && !summaries[item.id] ? [{ label: "Summarize thread", onClick: () => void summarize(item) }] : []),
                       { label: "Got it, hide this", onClick: () => void replyAction(item, "dismiss") },
-                      { label: "Not a reply, keep waiting", onClick: () => void replyAction(item, "reopen"), muted: true },
+                      ...(item.replyKind === "waiting" ? [] : [{ label: "Not a reply, keep waiting", onClick: () => void replyAction(item, "reopen"), muted: true }]),
                     ]}
                   />
                 </div>
@@ -559,18 +545,27 @@ export default function FollowUpsCard() {
         </Group>
       ) : null}
 
-      {due.length || waiting.length ? (
+      <div className="mt-5">
+        <h3 className="text-xs font-semibold text-slate-500">
+          Waiting on{items?.length ? <span className="font-normal"> · {items.length}</span> : null}
+        </h3>
         <ReplyWatch
           gmail={gmail}
           busy={busy !== null}
           checking={busy === "check"}
           onCheck={() => void checkNow()}
-          onAlerts={(enabled) => void setAlerts(enabled)}
-          noEmail={[...due, ...waiting].filter((item) => !item.contactEmail).map((item) => item.contactName)}
+          noEmail={[...due, ...waiting].filter((item) => !item.contactEmail && item.channel === "email").map((item) => item.contactName)}
         />
-      ) : null}
-      {due.length ? <Group title="Follow up now" tone="text-amber-800">{due.map(row)}</Group> : null}
-      {waiting.length ? <Group title="Waiting on">{waiting.map(row)}</Group> : null}
+        {items === null ? (
+          <p className="mt-2 text-sm text-slate-500">Loading…</p>
+        ) : !items.length ? (
+          <p className="mt-2 text-sm text-slate-500">
+            No one yet. Write an email with &ldquo;remind me if they don&rsquo;t reply&rdquo;, or add someone to a goal, and they show up here.
+          </p>
+        ) : null}
+        {due.length ? <Group title="Follow up now" tone="text-amber-800">{due.map(row)}</Group> : null}
+        {waiting.length ? (due.length ? <Group title="Still waiting">{waiting.map(row)}</Group> : <ul className="divide-y divide-slate-100">{waiting.map(row)}</ul>) : null}
+      </div>
 
       {suggestions.length ? (
         <Group title="From your sent mail" tone="text-indigo-900">
@@ -601,49 +596,68 @@ export default function FollowUpsCard() {
         </Group>
       ) : null}
 
-      {nothing && !composing ? (
-        <p className="mt-3 text-sm text-slate-500">
-          No one to wait on. Send an email with &ldquo;remind me if they don&rsquo;t reply&rdquo; and it shows up here.
-        </p>
-      ) : null}
     </section>
   );
 }
 
+function names(list: string[]) {
+  const unique = [...new Set(list)];
+  if (unique.length <= 2) return unique.join(" and ");
+  return `${unique.slice(0, 2).join(", ")} and ${unique.length - 2} more`;
+}
+
+/** What "Check now" found, in one line. */
+function checkResult(checked: string[], replied: string[], noEmail: string[], updates: number) {
+  const missing = noEmail.length ? ` Add an email for ${names(noEmail)} to check them too.` : "";
+  if (replied.length) return `${names(replied)} replied. See New replies.`;
+  if (!checked.length) return noEmail.length ? `No one to check in Gmail.${missing}` : "No one to check yet.";
+  const auto = updates ? " An automatic reply moved a check-back date." : "";
+  return `No new replies from ${names(checked)}.${auto}${missing}`;
+}
+
+function ago(iso: string | null | undefined) {
+  if (!iso) return null;
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 /**
- * How the user hears about replies from the people they're waiting on: Mate-E checks Gmail every
- * 15 minutes, shows new replies here and in the top bar, and emails them (unless turned off).
+ * How the user hears about replies from the people they're waiting on, inside Mate-E only:
+ * Gmail is checked every 15 minutes (and when this page opens, or on Check now); replies show
+ * under New replies, in the top bar, and once as a notice.
  */
-function ReplyWatch({ gmail, busy, checking, onCheck, onAlerts, noEmail }: { gmail: GmailState | null; busy: boolean; checking: boolean; onCheck: () => void; onAlerts: (enabled: boolean) => void; noEmail: string[] }) {
-  if (!gmail || gmail.access === "unavailable") return null;
+function ReplyWatch({ gmail, busy, checking, onCheck, noEmail }: { gmail: GmailState | null; busy: boolean; checking: boolean; onCheck: () => void; noEmail: string[] }) {
+  if (!gmail || gmail.access !== "allowed") return null;
   const status = gmail.connection?.status;
-  const on = status === "active" || status === "error";
   const missing = noEmail.length ? (
     <span className="block text-slate-500">
-      Add an email for {noEmail.slice(0, 3).join(", ")}{noEmail.length > 3 ? ` and ${noEmail.length - 3} more` : ""} to hear when they reply.
+      Add an email for {names(noEmail)} to hear when they reply.
     </span>
   ) : null;
-  if (!on) {
+  if (status !== "active" && status !== "error") {
     return (
-      <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        Reply alerts are off: connect Gmail above and Mate-E tells you here, in the top bar and by email when someone replies.
+      <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600" role="status">
+        {status === "needs_auth" ? "Reply alerts are paused: reconnect Gmail above." : "Reply alerts are off: connect Gmail above and replies show here and in the top bar."}
         {missing}
       </p>
     );
   }
-  const alerts = gmail.connection?.alerts !== false;
+  const last = ago(gmail.connection?.lastCheckedAt);
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600" role="status">
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600" role="status">
       <span className="min-w-0 flex-1">
-        <span className="font-medium text-slate-800">Reply alerts {alerts ? "on" : "in the app only"}.</span>{" "}
-        {alerts ? "Mate-E checks Gmail every 15 minutes and tells you here, in the top bar and by email." : "New replies show here and in the top bar."}
+        {status === "error" ? (
+          <span className="font-medium text-amber-900">Couldn&rsquo;t reach Gmail last time. </span>
+        ) : (
+          <span className="font-medium text-slate-800">Reply alerts on. </span>
+        )}
+        Replies show here and in the top bar.{last ? ` Checked ${last}.` : ""}
         {missing}
       </span>
       <button type="button" onClick={onCheck} disabled={busy} className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
         {checking ? "Checking…" : "Check now"}
-      </button>
-      <button type="button" onClick={() => onAlerts(!alerts)} disabled={busy} className="font-medium text-slate-600 hover:underline disabled:opacity-50">
-        {alerts ? "Stop emails" : "Email me too"}
       </button>
     </div>
   );
@@ -742,7 +756,7 @@ function ThreadSummary({ summary, name }: { summary: Summary | undefined; name: 
 }
 
 /** One quiet line about Gmail: connect, reconnect, or the connected account with its settings in a menu. */
-function GmailLine({ gmail, busy, onConnect, onDisconnect, onSuggest, onAlerts }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void; onAlerts: (enabled: boolean) => void }) {
+function GmailLine({ gmail, busy, onConnect, onDisconnect, onSuggest }: { gmail: GmailState | null; busy: boolean; onConnect: () => void; onDisconnect: () => void; onSuggest: (enabled: boolean, scanOnly?: boolean) => void }) {
   if (!gmail || gmail.access === "unavailable") return null;
   if (gmail.access === "upgrade") {
     return (
@@ -773,19 +787,16 @@ function GmailLine({ gmail, busy, onConnect, onDisconnect, onSuggest, onAlerts }
       </p>
     );
   }
-  const checked = connection.lastCheckedAt ? new Date(connection.lastCheckedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null;
   return (
     <div className="mt-1 flex items-center gap-1 text-xs text-slate-500">
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
       <span className="min-w-0 truncate">
-        {connection.account ?? "Gmail"}{checked ? ` · checked ${checked}` : ""}
-        {connection.alerts === false ? " · reply alerts off" : ""}
+        {connection.account ?? "Gmail"}
       </span>
       <RowMenu
         label="Gmail settings"
         disabled={busy}
         items={[
-          { label: connection.alerts === false ? "Email me when someone replies" : "Stop reply alert emails", onClick: () => onAlerts(connection.alerts === false) },
           ...(connection.suggest
             ? [{ label: "Check sent mail for follow-ups", onClick: () => onSuggest(true, true) }, { label: "Stop suggesting from sent mail", onClick: () => onSuggest(false) }]
             : [{ label: "Suggest follow-ups from sent mail", onClick: () => onSuggest(true) }]),
