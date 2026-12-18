@@ -119,7 +119,7 @@ async function messageContext(userId: string, input: ComposeInput) {
  * "Remind me if they don't reply" on a new email: a waiting goal in the current project
  * ("Hear back from Dana: Contract"), which the send then turns into a follow-up on its thread.
  */
-async function hearBackGoal(userId: string, contactName: string, subject: string) {
+export async function hearBackGoal(userId: string, contactName: string, subject: string) {
   const { getActiveWorkspaceProject } = await import("@/lib/activeWorkspaceProject");
   const { createTask } = await import("@/lib/tasks");
   const project = await getActiveWorkspaceProject(userId);

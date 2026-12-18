@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
-import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
+import WaitOnForm, { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { useUser } from "@clerk/nextjs";
 import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
 import EmailComposer, { PendingEmailNotice, type ComposeResult, type OutgoingEmail } from "@/components/EmailComposer";
@@ -69,6 +69,7 @@ export default function FollowUpsCard() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [gmail, setGmail] = useState<GmailState | null>(null);
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
+  const [addingWait, setAddingWait] = useState(false);
   // Which summaries are shown; a closed one stays loaded, so showing it again is instant.
   const [openSummaries, setOpenSummaries] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState<{ id: string; kind: "remind" | "sent" } | null>(null);
@@ -567,9 +568,26 @@ export default function FollowUpsCard() {
       ) : null}
 
       <div className="mt-5">
-        <h3 className="text-xs font-semibold text-slate-500">
-          Waiting on{items?.length ? <span className="font-normal"> · {items.length}</span> : null}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-slate-500">
+            Waiting on{items?.length ? <span className="font-normal"> · {items.length}</span> : null}
+          </h3>
+          {!addingWait ? (
+            <button type="button" onClick={() => setAddingWait(true)} className="text-xs font-medium text-slate-700 hover:text-slate-950 hover:underline">
+              + Add
+            </button>
+          ) : null}
+        </div>
+        {addingWait ? (
+          <WaitOnForm
+            onDone={() => {
+              setAddingWait(false);
+              void load();
+              changed();
+            }}
+            onCancel={() => setAddingWait(false)}
+          />
+        ) : null}
         <ReplyWatch
           gmail={gmail}
           busy={busy !== null}
@@ -579,9 +597,9 @@ export default function FollowUpsCard() {
         />
         {items === null ? (
           <p className="mt-2 text-sm text-slate-500">Loading…</p>
-        ) : !items.length ? (
+        ) : !items.length && !addingWait ? (
           <p className="mt-2 text-sm text-slate-500">
-            No one yet. Write an email with &ldquo;remind me if they don&rsquo;t reply&rdquo;, or add someone to a goal, and they show up here.
+            No one yet. Press + Add, or write an email with &ldquo;remind me if they don&rsquo;t reply&rdquo;.
           </p>
         ) : null}
         {due.length ? <Group title="Follow up now" tone="text-amber-800">{due.map(row)}</Group> : null}

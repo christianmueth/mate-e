@@ -36,6 +36,7 @@ export default function ContactInput({
   placeholder,
   ariaLabel,
   autoFocus,
+  kind = "email",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -44,6 +45,8 @@ export default function ContactInput({
   placeholder?: string;
   ariaLabel?: string;
   autoFocus?: boolean;
+  /** "name": a box for who it is; picking a contact puts their name in it (else the address). */
+  kind?: "email" | "name";
 }) {
   const [contacts, setContacts] = useState<EmailContact[]>([]);
   const [found, setFound] = useState<EmailContact[]>([]);
@@ -82,12 +85,12 @@ export default function ContactInput({
     return () => window.clearTimeout(timer);
   }, [typed, matches.length]);
 
-  const exact = matches.length === 1 && matches[0].email === typed.toLowerCase();
+  const exact = matches.length === 1 && (matches[0].email === typed.toLowerCase() || (kind === "name" && (matches[0].name ?? "").toLowerCase() === typed.toLowerCase()));
   const showing = open && matches.length > 0 && !exact;
   const highlighted = Math.min(active, matches.length - 1);
 
   function pick(contact: EmailContact) {
-    onChange(contact.email);
+    onChange(kind === "name" ? contact.name || contact.email : contact.email);
     onPick?.(contact);
     setOpen(false);
   }
@@ -123,7 +126,7 @@ export default function ContactInput({
         }}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        type="email"
+        type={kind === "name" ? "text" : "email"}
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={showing}
