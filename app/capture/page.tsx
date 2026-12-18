@@ -1,4 +1,3 @@
-import Link from "next/link";
 import CaptureLibrary from "@/components/CaptureLibrary";
 import CreateForm from "@/components/CreateForm";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
@@ -14,17 +13,9 @@ export default async function WorkspaceWhiteboardPage() {
     <div className="mx-auto flex max-w-[1400px] flex-col gap-5 p-4 md:p-6">
       <WorkspaceSectionNav currentPath="/capture" projectName={projectName} />
 
-      <div className="flex items-end justify-between gap-4 px-1">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Capture</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">Drop anything here.</h1>
-        </div>
-        <Link
-          href="/do"
-          className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950"
-        >
-          Back to Do
-        </Link>
+      <div className="px-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Capture</p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">Drop anything here.</h1>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
