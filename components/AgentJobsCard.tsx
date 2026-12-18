@@ -90,7 +90,7 @@ export default function AgentJobsCard() {
     }
   }
 
-  async function act(job: Job, action: "cancel" | "retry" | "add_goals", indexes?: number[]) {
+  async function act(job: Job, action: "cancel" | "retry" | "add_goals" | "close" | "reopen", indexes?: number[]) {
     setBusy(`${job.id}:${action}:${indexes?.join(",") ?? ""}`);
     try {
       const response = await fetch(`/api/agents/${job.id}`, {
@@ -100,7 +100,11 @@ export default function AgentJobsCard() {
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; message?: string; added?: string[] } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "That didn't work.");
-      if (action === "add_goals") {
+      if (action === "close") {
+        // Gone from the list right away; Undo brings it back.
+        setJobs((current) => (current ?? []).filter((item) => item.id !== job.id));
+        toast.success("Job closed.", { action: { label: "Undo", onClick: () => void act(job, "reopen") } });
+      } else if (action === "add_goals") {
         const count = data.added?.length ?? 0;
         toast.success(count === 1 ? `Added goal: ${data.added![0]}` : `Added ${count} goals.`);
         window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
@@ -152,6 +156,11 @@ export default function AgentJobsCard() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="min-w-0 flex-1 text-sm font-medium text-slate-950">{job.instruction}</p>
                 <StatusBadge job={job} />
+                {job.status === "READY" || job.status === "FAILED" ? (
+                  <button type="button" disabled={busy !== null} onClick={() => void act(job, "close")} aria-label={`Close job: ${job.instruction}`} className="shrink-0 text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline disabled:opacity-50">
+                    Close
+                  </button>
+                ) : null}
               </div>
 
               {job.status === "QUEUED" || job.status === "RUNNING" ? (

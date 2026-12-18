@@ -646,6 +646,8 @@ model AgentJob {
   finishedAt  DateTime?
   notifiedAt  DateTime?
   seenAt      DateTime?
+  /// The user closed out the finished job: it leaves the list (its document stays).
+  closedAt    DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -127,7 +127,7 @@ const jobSelect = {
 
 export async function listAgentJobs(userId: string, projectId: string): Promise<AgentJobView[]> {
   const jobs = await prisma.agentJob.findMany({
-    where: { userId, projectId, OR: [{ status: { in: ["QUEUED", "RUNNING"] } }, { createdAt: { gte: new Date(Date.now() - 14 * 86_400_000) }, status: { not: "CANCELLED" } }] },
+    where: { userId, projectId, closedAt: null, OR: [{ status: { in: ["QUEUED", "RUNNING"] } }, { createdAt: { gte: new Date(Date.now() - 14 * 86_400_000) }, status: { not: "CANCELLED" } }] },
     orderBy: { createdAt: "desc" },
     take: 8,
     select: jobSelect,
@@ -159,10 +159,19 @@ export async function cancelAgentJob(userId: string, jobId: string) {
   return result.count > 0;
 }
 
+/** Close out a finished (or stopped) job so it leaves the list, or bring it back. Its document stays. */
+export async function closeAgentJob(userId: string, jobId: string, closed: boolean) {
+  const result = await prisma.agentJob.updateMany({
+    where: closed ? { id: jobId, userId, status: { in: ["READY", "FAILED"] }, closedAt: null } : { id: jobId, userId, closedAt: { not: null } },
+    data: { closedAt: closed ? new Date() : null },
+  });
+  return result.count > 0;
+}
+
 /** Try a failed job again from where it stopped. */
 export async function retryAgentJob(userId: string, jobId: string) {
   const result = await prisma.agentJob.updateMany({
-    where: { id: jobId, userId, status: "FAILED" },
+    where: { id: jobId, userId, status: "FAILED", closedAt: null },
     data: { status: "QUEUED", attempts: 0, error: null, lockedUntil: null, finishedAt: null },
   });
   return result.count > 0;

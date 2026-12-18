@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
-import { addProposedGoals, AgentError, cancelAgentJob, retryAgentJob, runAgentJob } from "@/lib/agents";
+import { addProposedGoals, AgentError, cancelAgentJob, closeAgentJob, retryAgentJob, runAgentJob } from "@/lib/agents";
 import { runAfterResponse } from "@/lib/analytics";
 import { TaskError } from "@/lib/tasks";
 
@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// POST /api/agents/:id — { action: "cancel" | "retry" | "add_goals", indexes?: number[] }
+// POST /api/agents/:id — { action: "cancel" | "retry" | "add_goals" | "close" | "reopen", indexes?: number[] }
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const userId = await getRouteUserId();
@@ -23,6 +23,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!(await retryAgentJob(userId, id))) return NextResponse.json({ ok: false, error: "Only a failed job can be retried." }, { status: 404 });
       runAfterResponse(() => runAgentJob(id, { budgetMs: 100_000 }));
       return NextResponse.json({ ok: true, message: "Trying again from where it stopped." });
+    }
+    if (body.action === "close" || body.action === "reopen") {
+      if (!(await closeAgentJob(userId, id, body.action === "close"))) {
+        return NextResponse.json({ ok: false, error: body.action === "close" ? "Only a finished job can be closed." : "That job isn't closed." }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true });
     }
     if (body.action === "add_goals") {
       const indexes = Array.isArray(body.indexes) ? body.indexes.filter((value): value is number => Number.isInteger(value)) : [];
