@@ -69,6 +69,8 @@ export default function FollowUpsCard() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [gmail, setGmail] = useState<GmailState | null>(null);
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
+  // Which summaries are shown; a closed one stays loaded, so showing it again is instant.
+  const [openSummaries, setOpenSummaries] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState<{ id: string; kind: "remind" | "sent" } | null>(null);
   const [composing, setComposing] = useState(false);
   const { user } = useUser();
@@ -198,12 +200,21 @@ export default function FollowUpsCard() {
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't read that thread.");
       if (!data.found) toast.message(`No emails with ${item.contactName} in the last 6 months.`);
       setSummaries((current) => ({ ...current, [item.id]: { summary: data.summary, url: data.url, found: data.found } }));
+      setOpenSummaries((current) => ({ ...current, [item.id]: true }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't read that thread.");
     } finally {
       setBusy(null);
     }
   }
+
+  function toggleSummary(item: FollowUp) {
+    if (openSummaries[item.id]) setOpenSummaries((current) => ({ ...current, [item.id]: false }));
+    else if (summaries[item.id]) setOpenSummaries((current) => ({ ...current, [item.id]: true }));
+    else void summarize(item);
+  }
+
+  const closeSummary = (id: string) => setOpenSummaries((current) => ({ ...current, [id]: false }));
 
   async function replyAction(item: FollowUp, action: "dismiss" | "reopen" | "complete_goal" | "add_task") {
     setBusy(`${action}:${item.id}`);
@@ -372,7 +383,7 @@ export default function FollowUpsCard() {
     );
     const more: MenuItem[] = [
       ...(!pending ? [{ label: "Remind me…", onClick: () => setPicker({ id: item.id, kind: "remind" }) }] : []),
-      ...(gmailOn && item.contactEmail && !summaries[item.id] ? [{ label: "Summarize thread", onClick: () => void summarize(item) }] : []),
+      ...(gmailOn && item.contactEmail ? [{ label: openSummaries[item.id] ? "Hide thread summary" : summaries[item.id] ? "Show thread summary" : "Summarize thread", onClick: () => toggleSummary(item) }] : []),
       { label: "Stop waiting", onClick: () => void resolve(item, "drop"), muted: true },
     ];
     return (
@@ -423,7 +434,7 @@ export default function FollowUpsCard() {
             onCancel={() => setPicker(null)}
           />
         ) : null}
-        <ThreadSummary summary={summaries[item.id]} name={item.contactName} />
+        <ThreadSummary summary={openSummaries[item.id] ? summaries[item.id] : undefined} name={item.contactName} onClose={() => closeSummary(item.id)} />
         {current ? (
           <div className="mt-2">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tone">
@@ -517,6 +528,17 @@ export default function FollowUpsCard() {
                     <span className="text-slate-500"> · check back {new Date(item.expectedBy).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>
                   ) : null}
                   <span className="block truncate text-xs text-slate-500">{item.taskTitle}</span>
+                  {gmailOn ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleSummary(item)}
+                      disabled={busy === `summary:${item.id}`}
+                      aria-expanded={Boolean(openSummaries[item.id])}
+                      className="mt-0.5 text-xs font-medium text-indigo-800 hover:underline disabled:opacity-60"
+                    >
+                      {busy === `summary:${item.id}` ? "Summarizing…" : openSummaries[item.id] ? "Hide summary" : "Show thread summary"}
+                    </button>
+                  ) : null}
                 </p>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
@@ -532,14 +554,13 @@ export default function FollowUpsCard() {
                     disabled={busy !== null}
                     items={[
                       ...(item.replyKind === "action" || item.replyKind === "waiting" ? [{ label: "Mark goal done", onClick: () => void replyAction(item, "complete_goal") }] : []),
-                      ...(gmailOn && !summaries[item.id] ? [{ label: "Summarize thread", onClick: () => void summarize(item) }] : []),
                       { label: "Got it, hide this", onClick: () => void replyAction(item, "dismiss") },
                       ...(item.replyKind === "waiting" ? [] : [{ label: "Not a reply, keep waiting", onClick: () => void replyAction(item, "reopen"), muted: true }]),
                     ]}
                   />
                 </div>
               </div>
-              <ThreadSummary summary={summaries[item.id]} name={item.contactName} />
+              <ThreadSummary summary={openSummaries[item.id] ? summaries[item.id] : undefined} name={item.contactName} onClose={() => closeSummary(item.id)} />
             </li>
           ))}
         </Group>
@@ -739,12 +760,27 @@ function Small({ label, onClick, disabled, muted }: { label: string; onClick: ()
   );
 }
 
-function ThreadSummary({ summary, name }: { summary: Summary | undefined; name: string }) {
+function ThreadSummary({ summary, name, onClose }: { summary: Summary | undefined; name: string; onClose: () => void }) {
   if (!summary) return null;
-  if (!summary.found || !summary.summary) return <p className="mt-2 text-xs text-slate-500">No recent emails with {name} in Gmail.</p>;
+  const close = (
+    <button type="button" onClick={onClose} aria-label={`Close summary of the thread with ${name}`} className="shrink-0 text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline">
+      Close
+    </button>
+  );
+  if (!summary.found || !summary.summary) {
+    return (
+      <p className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+        <span className="min-w-0 flex-1">No recent emails with {name} in Gmail.</span>
+        {close}
+      </p>
+    );
+  }
   return (
     <div className="mt-2 rounded-2xl border border-slate-200 bg-white p-3">
-      <p className="text-xs font-semibold text-slate-600">Email thread with {name}</p>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Email thread with {name}</p>
+        {close}
+      </div>
       <p className="mt-1 whitespace-pre-line text-sm leading-6 text-slate-800">{summary.summary}</p>
       {summary.url ? (
         <a href={summary.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-medium text-indigo-800 hover:underline">
