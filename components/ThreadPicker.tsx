@@ -9,11 +9,13 @@ const NEW_EMAIL = "";
 
 /**
  * Which Gmail thread a nudge replies in: recent threads with the person (newest first), or a new
- * email. Mate-E starts with the newest; the user can switch any time and the nudge is redrafted.
+ * email. Mate-E starts with a new email unless it knows the thread or one is clearly about this
+ * goal (marked suggested); the user can switch any time and the nudge is redrafted.
  */
 export default function ThreadPicker({ followUpId, contactName, disabled, onChosen }: { followUpId: string; contactName: string; disabled?: boolean; onChosen: () => void }) {
   const [threads, setThreads] = useState<ThreadChoice[] | null>(null);
   const [selected, setSelected] = useState<string>(NEW_EMAIL);
+  const [suggested, setSuggested] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -22,11 +24,12 @@ export default function ThreadPicker({ followUpId, contactName, disabled, onChos
     void (async () => {
       try {
         const response = await fetch(`/api/follow-ups/${followUpId}/gmail`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "threads" }) });
-        const data = (await response.json().catch(() => null)) as { ok?: boolean; threads?: ThreadChoice[]; selected?: string | null } | null;
+        const data = (await response.json().catch(() => null)) as { ok?: boolean; threads?: ThreadChoice[]; selected?: string | null; suggested?: string | null } | null;
         if (!live) return;
         if (!response.ok || !data?.ok) throw new Error();
         setThreads(data.threads ?? []);
         setSelected(data.selected ?? NEW_EMAIL);
+        setSuggested(data.suggested ?? null);
       } catch {
         if (live) setFailed(true);
       }
@@ -75,7 +78,7 @@ export default function ThreadPicker({ followUpId, contactName, disabled, onChos
         >
           {threads.map((thread) => (
             <option key={thread.threadId} value={thread.threadId}>
-              Reply in: {thread.subject} · {day(thread.lastAt)}{thread.messages > 1 ? ` · ${thread.messages} emails` : ""}
+              Reply in: {thread.subject} · {day(thread.lastAt)}{thread.messages > 1 ? ` · ${thread.messages} emails` : ""}{thread.threadId === suggested ? " · suggested" : ""}
             </option>
           ))}
           <option value={NEW_EMAIL}>New email (no thread)</option>

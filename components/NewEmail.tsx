@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import ContactInput from "@/components/ContactInput";
 import EmailComposer, { type ComposeResult } from "@/components/EmailComposer";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
@@ -58,7 +59,8 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
   }
 
   function writeMyself() {
-    setDraft((current) => ({ subject: current?.subject ?? "", body: current?.body ?? (contactName ? `Hi ${contactName},\n\n` : ""), version: (current?.version ?? 0) + 1 }));
+    const greet = contactName.split(/\s+/)[0];
+    setDraft((current) => ({ subject: current?.subject ?? "", body: current?.body ?? (greet ? `Hi ${greet},\n\n` : ""), version: (current?.version ?? 0) + 1 }));
   }
 
   async function sentMyself(subject: string) {
@@ -133,7 +135,17 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
   return (
     <form onSubmit={(event) => void makeDraft(event)} className="mt-3 space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">
       <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
-        <input value={to} onChange={(event) => setTo(event.target.value)} type="email" placeholder="To: name@example.com" aria-label="To" maxLength={200} className={field} autoFocus />
+        <ContactInput
+          value={to}
+          onChange={setTo}
+          onPick={(contact) => {
+            if (contact.name && !name.trim()) setName(contact.name);
+          }}
+          placeholder="To: a name or email"
+          ariaLabel="To"
+          className={field}
+          autoFocus
+        />
         <input value={name} onChange={(event) => setName(event.target.value)} placeholder={nameFromAddress(to) || "Their name (optional)"} aria-label="Their name" maxLength={120} className={field} />
       </div>
       <textarea
