@@ -427,32 +427,39 @@ async function readThread(accessToken: string, threadId: string): Promise<Thread
   return { id: thread.id, subject: messages[0]?.subject ?? "", messages };
 }
 
+type ThreadFollowUp = { id: string; contactName: string; contactEmail: string | null; gmailThreadId: string | null; gmailThreadManual?: boolean; task: { title: string } };
+
 /**
- * The follow-up's thread: the one the user picked, the one a reply came in, else the latest one
- * with that person. None when the user chose to start a new email.
+ * The follow-up's thread: the one the user picked, the one Mate-E knows it's in (a reply came
+ * there, or the email was sent or found there), else a recent thread with that person whose
+ * subject matches the goal. Otherwise none: the nudge starts a new email. `recent` is the
+ * person's recent threads when they were looked up.
  */
-async function threadFor(accessToken: string, followUp: { id: string; contactEmail: string | null; gmailThreadId: string | null; gmailThreadManual?: boolean }) {
+async function resolveThread(accessToken: string, followUp: ThreadFollowUp): Promise<{ thread: Thread | null; recent: ThreadChoice[] | null }> {
   let threadId = followUp.gmailThreadId;
-  if (!threadId && followUp.gmailThreadManual) return null;
+  let recent: ThreadChoice[] | null = null;
+  if (!threadId && followUp.gmailThreadManual) return { thread: null, recent };
   if (!threadId) {
     const email = searchableEmail(followUp.contactEmail);
-    if (!email) return null;
-    const list = await gmailRequest<{ messages?: Array<{ threadId: string }> }>(accessToken, "GET", "/messages", {
-      params: { q: `{from:${email} to:${email}} newer_than:180d`, maxResults: "1" },
-    });
-    threadId = list.messages?.[0]?.threadId ?? null;
-    if (!threadId) return null;
+    if (!email) return { thread: null, recent };
+    recent = await recentThreadsWith(accessToken, email, null);
+    threadId = relatedThread(recent, followUp.task.title, followUp.contactName)?.threadId ?? null;
+    if (!threadId) return { thread: null, recent };
     await prisma.followUp.update({ where: { id: followUp.id }, data: { gmailThreadId: threadId } });
   }
   try {
-    return await readThread(accessToken, threadId);
+    return { thread: await readThread(accessToken, threadId), recent };
   } catch (error) {
     if (error instanceof GoogleApiError && error.status === 404) {
       await prisma.followUp.update({ where: { id: followUp.id }, data: { gmailThreadId: null, gmailThreadManual: false } });
-      return null;
+      return { thread: null, recent };
     }
     throw error;
   }
+}
+
+async function threadFor(accessToken: string, followUp: ThreadFollowUp) {
+  return (await resolveThread(accessToken, followUp)).thread;
 }
 
 export function threadUrl(threadId: string, account: string | null) {
@@ -480,10 +487,39 @@ export function replySubject(subject: string) {
   return clean ? (/^re:/i.test(clean) ? clean : `Re: ${clean}`) : "";
 }
 
+function threadContext(thread: Thread) {
+  return {
+    threadId: thread.id,
+    subject: replySubject(thread.subject),
+    inReplyTo: thread.messages[thread.messages.length - 1]?.messageId || null,
+    text: threadAsText(thread).slice(0, 5000),
+  };
+}
+
 /**
- * The follow-up's email thread for drafting and replying: its text, the "Re:" subject that
- * keeps a reply in the thread, and the message being answered. Null when Gmail isn't usable.
+ * What a nudge is written from: the follow-up's thread when it has one (its text, the "Re:"
+ * subject that keeps a reply in the thread, the message being answered), and otherwise the
+ * person's recent emails, so a new email's subject can use the same words. Nulls when Gmail
+ * isn't usable.
  */
+export async function followUpDraftContext(userId: string, id: string): Promise<{ thread: ReturnType<typeof threadContext> | null; recentEmails: string | null }> {
+  const none = { thread: null, recentEmails: null };
+  try {
+    const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
+    if ((await gmailAccess(clerkUserId, userId)) !== "allowed") return none;
+    const auth = await googleAccessToken(clerkUserId, GMAIL_READONLY_SCOPE);
+    if (auth.status !== "ok") return none;
+    const resolved = await resolveThread(auth.token, followUp);
+    if (resolved.thread?.messages.length) return { thread: threadContext(resolved.thread), recentEmails: null };
+    const recent = resolved.recent ?? (await recentThreadsWith(auth.token, searchableEmail(followUp.contactEmail)!, null).catch(() => []));
+    const lines = recent.slice(0, 5).map((item) => `- ${item.subject} (${item.lastAt.slice(0, 10)}): ${item.snippet}`);
+    return { thread: null, recentEmails: lines.length ? lines.join("\n") : null };
+  } catch {
+    return none;
+  }
+}
+
+/** The follow-up's email thread for drafting and replying, or null (a new email, or no Gmail). */
 export async function followUpThread(userId: string, id: string) {
   try {
     const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
@@ -491,13 +527,7 @@ export async function followUpThread(userId: string, id: string) {
     const auth = await googleAccessToken(clerkUserId, GMAIL_READONLY_SCOPE);
     if (auth.status !== "ok") return null;
     const thread = await threadFor(auth.token, followUp);
-    if (!thread?.messages.length) return null;
-    return {
-      threadId: thread.id,
-      subject: replySubject(thread.subject),
-      inReplyTo: thread.messages[thread.messages.length - 1]?.messageId || null,
-      text: threadAsText(thread).slice(0, 5000),
-    };
+    return thread?.messages.length ? threadContext(thread) : null;
   } catch {
     return null;
   }
@@ -507,24 +537,18 @@ const THREAD_CHOICES = 8;
 
 export type ThreadChoice = { threadId: string; subject: string; snippet: string; lastAt: string; messages: number };
 
-/**
- * Recent Gmail threads with the follow-up's person (newest first), for the user to pick which
- * one nudges reply in. `selected` is the thread in use: null means a new email.
- */
-export async function followUpThreadChoices(userId: string, id: string) {
-  const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
-  const auth = await token(clerkUserId, GMAIL_READONLY_SCOPE);
-  const email = searchableEmail(followUp.contactEmail)!;
-  const list = await gmailRequest<{ messages?: Array<{ threadId: string }> }>(auth.token, "GET", "/messages", {
+/** Recent Gmail threads with someone (newest first), plus `include` if it isn't among them. */
+async function recentThreadsWith(accessToken: string, email: string, include: string | null) {
+  const list = await gmailRequest<{ messages?: Array<{ threadId: string }> }>(accessToken, "GET", "/messages", {
     params: { q: `{from:${email} to:${email} cc:${email}} newer_than:365d`, maxResults: "40" },
   });
   const ids = [...new Set((list.messages ?? []).map((item) => item.threadId))];
-  if (followUp.gmailThreadId && !ids.includes(followUp.gmailThreadId)) ids.unshift(followUp.gmailThreadId);
+  if (include && !ids.includes(include)) ids.unshift(include);
   const threads = (
     await Promise.all(
       ids.slice(0, THREAD_CHOICES).map(async (threadId): Promise<ThreadChoice | null> => {
         try {
-          const thread = await gmailRequest<{ id: string; messages?: Message[] }>(auth.token, "GET", `/threads/${threadId}`, { params: { format: "metadata", metadataHeaders: ["Subject"] } });
+          const thread = await gmailRequest<{ id: string; messages?: Message[] }>(accessToken, "GET", `/threads/${threadId}`, { params: { format: "metadata", metadataHeaders: ["Subject"] } });
           const messages = (thread.messages ?? []).filter((message) => !message.labelIds?.includes("DRAFT"));
           if (!messages.length) return null;
           const last = messages[messages.length - 1];
@@ -541,10 +565,61 @@ export async function followUpThreadChoices(userId: string, id: string) {
       })
     )
   ).filter((thread): thread is ThreadChoice => thread !== null);
-  threads.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
-  // Without a choice yet, the one Mate-E would use: the newest.
-  const selected = followUp.gmailThreadManual ? followUp.gmailThreadId : followUp.gmailThreadId ?? threads[0]?.threadId ?? null;
-  return { threads, selected, manual: followUp.gmailThreadManual };
+  return threads.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+}
+
+/** Words that say nothing about what a goal or an email is about. */
+const COMMON_WORDS = new Set(
+  "the and for with from about that this these those your you our ours get got hear back send sent follow following followup waiting wait reply replies email emails ask asked asking need needs check checking please thanks thank hello update updates quick question just into have has had was were are will would could should can them they their his her him she what when where which who how all any some more new next last week today tomorrow".split(" ")
+);
+
+function topicWords(text: string, skip: Set<string>) {
+  const words = new Set<string>();
+  for (const raw of text.toLowerCase().replace(/^((re|fwd?|fw):\s*)+/i, "").split(/[^a-z0-9]+/)) {
+    if (raw.length < 3 || COMMON_WORDS.has(raw) || skip.has(raw)) continue;
+    words.add(raw.length > 4 && raw.endsWith("s") ? raw.slice(0, -1) : raw);
+  }
+  return words;
+}
+
+/**
+ * The thread that's about the goal, judged by shared words in the subject (the latest message's
+ * words count half). Null when none clearly is: then a nudge is a new email.
+ */
+export function relatedThread<T extends { subject: string; snippet: string }>(threads: T[], goalTitle: string, contactName = ""): T | null {
+  const skip = new Set(contactName.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  const goal = topicWords(goalTitle, skip);
+  if (!goal.size) return null;
+  const need = Math.min(2, Math.ceil(goal.size / 2));
+  let best: T | null = null;
+  let bestScore = 0;
+  for (const thread of threads) {
+    const subject = topicWords(thread.subject, skip);
+    const snippet = topicWords(thread.snippet, skip);
+    let score = 0;
+    for (const word of goal) score += subject.has(word) ? 1 : snippet.has(word) ? 0.5 : 0;
+    if (score >= need && score > bestScore) {
+      best = thread;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/**
+ * Recent Gmail threads with the follow-up's person (newest first), for the user to pick which
+ * one nudges reply in. `selected` is the thread in use: null means a new email, the default
+ * unless Mate-E knows the thread or one is clearly about this goal (`suggested`).
+ */
+export async function followUpThreadChoices(userId: string, id: string) {
+  const { followUp, clerkUserId } = await gmailFollowUp(userId, id);
+  const auth = await token(clerkUserId, GMAIL_READONLY_SCOPE);
+  const threads = await recentThreadsWith(auth.token, searchableEmail(followUp.contactEmail)!, followUp.gmailThreadId);
+  const suggested = followUp.gmailThreadManual
+    ? relatedThread(threads, followUp.task.title, followUp.contactName)?.threadId ?? null
+    : followUp.gmailThreadId ?? relatedThread(threads, followUp.task.title, followUp.contactName)?.threadId ?? null;
+  const selected = followUp.gmailThreadManual ? followUp.gmailThreadId : suggested;
+  return { threads, selected, suggested, manual: followUp.gmailThreadManual };
 }
 
 /** The user picks the thread nudges reply in, or null for a new email. */

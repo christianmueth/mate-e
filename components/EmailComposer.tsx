@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import ContactInput from "@/components/ContactInput";
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
 
 export type OutgoingEmail = {
@@ -110,7 +111,7 @@ export default function EmailComposer(props: Props) {
       <label className="block text-xs text-slate-600">
         To
         {props.toEditable ? (
-          <input value={to} onChange={(event) => setTo(event.target.value)} type="email" placeholder="name@example.com" maxLength={200} className={field} />
+          <ContactInput value={to} onChange={setTo} placeholder="A name or email" className={field} />
         ) : (
           <span className="mt-1 block text-sm text-slate-900">{to}</span>
         )}
