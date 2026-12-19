@@ -40,6 +40,8 @@ export async function POST(request: Request) {
       template,
       notes: typeof body.notes === "string" ? body.notes : "",
       research: body.research === true,
+      to: typeof body.to === "string" ? body.to : undefined,
+      contactName: typeof body.contactName === "string" ? body.contactName : undefined,
       timeZone: safeTimeZone(body.timeZone),
     });
     return NextResponse.json({ ok: true, ...draft, href: captureHref(draft.deckId, draft.slug) }, { status: 201 });

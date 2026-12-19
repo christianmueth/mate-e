@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import ContactInput from "@/components/ContactInput";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import ConflictNotice, { type ConflictReport } from "@/components/calendar/ConflictNotice";
@@ -612,6 +613,8 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
   const [notes, setNotes] = useState("");
   const [useResearch, setUseResearch] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [to, setTo] = useState("");
+  const [toName, setToName] = useState("");
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -620,7 +623,14 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
       const response = await fetch("/api/drafts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goalId: goal.id, template: kind, notes, research: research && useResearch, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        body: JSON.stringify({
+          goalId: goal.id,
+          template: kind,
+          notes,
+          research: research && useResearch,
+          ...(kind === "email" && to.trim() ? { to: to.trim(), contactName: toName.trim() } : {}),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; title?: string; href?: string; researchNote?: string | null } | null;
       if (!response.ok || !data?.ok || !data.href) throw new Error(data?.error || "Couldn't write the draft.");
@@ -651,6 +661,19 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
           </button>
         ))}
       </div>
+      {kind === "email" ? (
+        <div className="grid min-w-0 gap-2 sm:grid-cols-[1fr_10rem]">
+          <ContactInput
+            value={to}
+            onChange={setTo}
+            onPick={(contact) => setToName(contact.name ?? "")}
+            placeholder="To: a name or email (optional)"
+            ariaLabel="Who the email is to"
+            className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-900"
+          />
+          <input value={toName} onChange={(event) => setToName(event.target.value)} placeholder="Their name" aria-label="Their name" maxLength={120} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-900" />
+        </div>
+      ) : null}
       <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
         What should it cover? (optional)
         <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} rows={2} placeholder="e.g. For Acme's facilities manager; weekly lawn care, $400/month" className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
