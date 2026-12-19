@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
 import { runAfterResponse, track } from "@/lib/analytics";
-import { cleanPrompt, EMAIL_DEPTH_RULES, EMAIL_SCOPE_RULES } from "@/lib/emailWriting";
+import { cleanPrompt, EMAIL_DEPTH_RULES, EMAIL_SCOPE_RULES, withSignature } from "@/lib/emailWriting";
+import { senderName } from "@/lib/senderName";
 import { researchBlock, researchForEmail } from "@/lib/emailResearch";
 import { completeTask, getTask } from "@/lib/tasks";
 
@@ -354,7 +355,9 @@ export async function draftFollowUp(userId: string, id: string, timeZone: string
   const tone = ask ? (NUDGE_TONES.includes(requestedTone as NudgeTone) ? (requestedTone as NudgeTone) : "direct") : nudgeTone(requestedTone, nudgeCount);
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone });
   // A reply may need facts from the web (recommendations, prices, dates…); a nudge never does.
-  const research = ask ? await researchForEmail(ask, { userId, projectId: followUp.task.projectId, thread: thread?.text ?? null, today }) : { facts: null, sources: [] };
+  const [research, name] = ask
+    ? await Promise.all([researchForEmail(ask, { userId, projectId: followUp.task.projectId, thread: thread?.text ?? null, today }), senderName(userId)])
+    : [{ facts: null, sources: [] }, null];
 
   const result = await callLLMResult(
     [
@@ -378,7 +381,7 @@ export async function draftFollowUp(userId: string, id: string, timeZone: string
       },
     ],
     ask ? 1000 : 500,
-    ask ? 0.4 : 0.5,
+    ask ? 0.6 : 0.5,
     { responseFormat: { type: "json_object" }, timeoutMs: 28_000, run: { feature: ask ? "follow_up_reply_draft" : "follow_up_draft", userId, projectId: followUp.task.projectId } }
   );
   if (!result.ok) throw new FollowUpError("Couldn't draft a message right now. Try again in a moment.", 503);
@@ -392,6 +395,8 @@ export async function draftFollowUp(userId: string, id: string, timeZone: string
     // fall through
   }
   if (!message) throw new FollowUpError("Couldn't draft a message right now. Try again in a moment.", 503);
+  // Replies are signed with the user's name; nudges stay short with just "Thanks,".
+  if (ask) message = withSignature(message, name);
   if (followUp.channel !== "email") subject = "";
   // Replying in the email thread keeps its subject, so it lands in the same conversation.
   if (thread?.subject) subject = thread.subject;

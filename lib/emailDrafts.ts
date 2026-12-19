@@ -2,8 +2,9 @@ import "server-only";
 import { callLLMResult } from "@/lib/aiClient";
 import { track } from "@/lib/analytics";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
-import { cleanPrompt, EMAIL_DEPTH_RULES, EMAIL_SCOPE_RULES } from "@/lib/emailWriting";
+import { cleanPrompt, EMAIL_DEPTH_RULES, EMAIL_SCOPE_RULES, withSignature } from "@/lib/emailWriting";
 import { researchBlock, researchForEmail } from "@/lib/emailResearch";
+import { senderName } from "@/lib/senderName";
 
 export class EmailDraftError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -26,7 +27,7 @@ export async function draftNewEmail(userId: string, input: { to?: unknown; conta
   const name = typeof input.contactName === "string" ? input.contactName.trim().slice(0, 120) : "";
   const project = await getActiveWorkspaceProject(userId).catch(() => null);
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone });
-  const research = await researchForEmail(about, { userId, projectId: project?.id ?? null, today });
+  const [research, signature] = await Promise.all([researchForEmail(about, { userId, projectId: project?.id ?? null, today }), senderName(userId)]);
 
   const result = await callLLMResult(
     [
@@ -42,7 +43,7 @@ export async function draftNewEmail(userId: string, input: { to?: unknown; conta
       },
     ],
     1000,
-    0.4,
+    0.6,
     { responseFormat: { type: "json_object" }, timeoutMs: 28_000, run: { feature: "email_draft", userId, projectId: project?.id ?? null } }
   );
   if (!result.ok) throw new EmailDraftError("Couldn't draft that right now. Try again in a moment.", 503);
@@ -56,6 +57,7 @@ export async function draftNewEmail(userId: string, input: { to?: unknown; conta
     // fall through
   }
   if (!body) throw new EmailDraftError("Couldn't draft that right now. Try again in a moment.", 503);
+  body = withSignature(body, signature);
   void track(userId, "email_drafted", { projectId: project?.id }).catch(() => undefined);
   return { subject, body, sources: research.sources };
 }

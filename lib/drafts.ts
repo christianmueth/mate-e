@@ -4,6 +4,8 @@ import { buildAssistantContext } from "@/lib/assistant/context";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
 import { researchWeb, sourcesMarkdown, type Source } from "@/lib/webResearch";
 import { runAfterResponse, track } from "@/lib/analytics";
+import { withSignature } from "@/lib/emailWriting";
+import { senderName } from "@/lib/senderName";
 
 /**
  * Document generation (build guide, high-priority features): "Draft this" on a goal sends
@@ -22,7 +24,7 @@ export const DRAFT_TEMPLATES = {
   },
   email: {
     label: "Email",
-    guide: "An email, ready to send: after the \"#\" title, one line \"Subject: ...\", then the message itself as plain paragraphs (a greeting such as \"Hi [Name],\", no headings, bold or lists unless the content needs a list). Direct and specific: the first paragraph says what you want, with one clear ask and a reply-by date if it helps. Sign off with \"Thanks,\" and no name. No more than 180 words.",
+    guide: "An email, ready to send: after the \"#\" title, one line \"Subject: ...\", then the message itself as plain paragraphs (a greeting such as \"Hi [Name],\", no headings, bold or lists unless the content needs a list). Direct and specific: the first paragraph says what you want, with one clear ask and a reply-by date if it helps. End with a closing line that fits (\"Thanks,\", \"Best,\", \"Talk soon,\"…) and nothing after it: the sender's name is added automatically. Vary the greeting and use natural punctuation and sentence rhythm. No more than 180 words.",
   },
   checklist: {
     label: "Checklist",
@@ -101,6 +103,7 @@ export async function draftDocument(
   if (!body) throw new DraftError("The draft came back empty. Try again.", 502);
   const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
   const title = (heading || `${template.label}: ${goal.title}`).slice(0, 160);
+  if (input.template === "email") body = withSignature(body, await senderName(userId));
   if (sources.length) body += `\n\n## Sources\n\n${sourcesMarkdown(sources)}`;
 
   const deck = await prisma.deck.create({
