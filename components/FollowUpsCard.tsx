@@ -664,8 +664,9 @@ export default function FollowUpsCard() {
 }
 
 /**
- * "What do you want to say?": Mate-E drafts a reply saying that, instead of a nudge. Before a
- * draft it's the whole form; with a draft open it's one quiet line to redraft from.
+ * "What should the email say?": the user's points, from which Mate-E drafts a reasoned reply
+ * instead of a nudge. Before a draft it's the whole form; with a draft open it's a quiet box to
+ * redraft from. Enter drafts; Shift+Enter starts a new line.
  */
 function AskBox({ name, value, onChange, onDraft, onCancel, busy, autoFocus, compact }: { name: string; value: string; onChange: (value: string) => void; onDraft: () => void; onCancel?: () => void; busy: boolean; autoFocus?: boolean; compact?: boolean }) {
   const ready = value.trim().length >= 3;
@@ -675,16 +676,27 @@ function AskBox({ name, value, onChange, onDraft, onCancel, busy, autoFocus, com
         event.preventDefault();
         if (ready && !busy) onDraft();
       }}
-      className="mt-2 flex items-center gap-2"
+      className="mt-2 flex items-start gap-2"
     >
-      <input
+      <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={compact ? "Or tell Mate-E what to say instead…" : `What do you want to say to ${name}? e.g. Thursday works, I'll bring the contract`}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            if (ready && !busy) onDraft();
+          }
+        }}
+        rows={compact && !value.includes("\n") ? 1 : 3}
+        placeholder={
+          compact
+            ? "Or tell Mate-E what to say instead…"
+            : `What should the email to ${name} say? Your points and why, e.g. Thursday works; we need the signed contract first because legal reviews on Fridays`
+        }
         aria-label={`What to say to ${name}`}
-        maxLength={600}
+        maxLength={1500}
         autoFocus={autoFocus}
-        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900"
+        className="min-w-0 flex-1 resize-y rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm leading-6 text-slate-900"
       />
       <button type="submit" disabled={!ready || busy} className="shrink-0 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
         {busy ? "Drafting…" : compact ? "Redraft" : "Draft reply"}
