@@ -3,6 +3,7 @@ import { callLLMResult } from "@/lib/aiClient";
 import { track } from "@/lib/analytics";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { cleanPrompt, EMAIL_DEPTH_RULES, EMAIL_SCOPE_RULES } from "@/lib/emailWriting";
+import { researchBlock, researchForEmail } from "@/lib/emailResearch";
 
 export class EmailDraftError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -10,7 +11,7 @@ export class EmailDraftError extends Error {
   }
 }
 
-const NEW_EMAIL_PROMPT = `You write an email for the user to send. They say who it's to and give a prompt: what the email should say. Turn it into a complete, well-reasoned email.
+const NEW_EMAIL_PROMPT = `You write an email for the user to send. They say who it's to and give a prompt: what the email should say. Turn it into a specific, natural email in their voice.
 ${EMAIL_DEPTH_RULES}
 ${EMAIL_SCOPE_RULES}
 - If the user wants something from the recipient, ask for it plainly; give a reply-by day only when the prompt mentions one.
@@ -25,6 +26,7 @@ export async function draftNewEmail(userId: string, input: { to?: unknown; conta
   const name = typeof input.contactName === "string" ? input.contactName.trim().slice(0, 120) : "";
   const project = await getActiveWorkspaceProject(userId).catch(() => null);
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone });
+  const research = await researchForEmail(about, { userId, projectId: project?.id ?? null, today });
 
   const result = await callLLMResult(
     [
@@ -35,12 +37,13 @@ export async function draftNewEmail(userId: string, input: { to?: unknown; conta
           `To: ${name ? `${name} ` : ""}${to ? `<${to}>` : "(address not given)"}`,
           `What the email should say:\n${about}`,
           `Today: ${today}`,
+          researchBlock(research),
         ].filter(Boolean).join("\n\n"),
       },
     ],
     1000,
     0.4,
-    { responseFormat: { type: "json_object" }, timeoutMs: 40_000, run: { feature: "email_draft", userId, projectId: project?.id ?? null } }
+    { responseFormat: { type: "json_object" }, timeoutMs: 28_000, run: { feature: "email_draft", userId, projectId: project?.id ?? null } }
   );
   if (!result.ok) throw new EmailDraftError("Couldn't draft that right now. Try again in a moment.", 503);
   let subject = "";
@@ -54,5 +57,5 @@ export async function draftNewEmail(userId: string, input: { to?: unknown; conta
   }
   if (!body) throw new EmailDraftError("Couldn't draft that right now. Try again in a moment.", 503);
   void track(userId, "email_drafted", { projectId: project?.id }).catch(() => undefined);
-  return { subject, body };
+  return { subject, body, sources: research.sources };
 }

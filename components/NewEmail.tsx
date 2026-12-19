@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import ContactInput from "@/components/ContactInput";
 import EmailComposer, { type ComposeResult } from "@/components/EmailComposer";
+import SourcesLine, { type WebSource } from "@/components/SourcesLine";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
@@ -30,7 +31,7 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
   const [to, setTo] = useState("");
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
-  const [draft, setDraft] = useState<{ subject: string; body: string; version: number } | null>(null);
+  const [draft, setDraft] = useState<{ subject: string; body: string; version: number; sources?: WebSource[] } | null>(null);
   const [busy, setBusy] = useState<"draft" | "track" | null>(null);
 
   const contactName = name.trim() || nameFromAddress(to.trim());
@@ -48,9 +49,9 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ to: to.trim(), contactName, about, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; subject?: string; body?: string } | null;
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; subject?: string; body?: string; sources?: WebSource[] } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't draft that.");
-      setDraft((current) => ({ subject: data.subject ?? "", body: data.body ?? "", version: (current?.version ?? 0) + 1 }));
+      setDraft((current) => ({ subject: data.subject ?? "", body: data.body ?? "", sources: data.sources ?? [], version: (current?.version ?? 0) + 1 }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't draft that.");
     } finally {
@@ -104,6 +105,7 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
           ) : null}
           <button type="button" onClick={onClose} className="ml-auto font-medium text-slate-500 hover:underline">Close</button>
         </div>
+        <SourcesLine sources={draft.sources} />
         <EmailComposer
           key={draft.version}
           target={{ standalone: true, ...(contactName ? { contactName } : {}) }}
