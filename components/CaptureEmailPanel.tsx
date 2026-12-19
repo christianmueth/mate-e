@@ -7,7 +7,7 @@ import { useUser } from "@clerk/nextjs";
 import EmailComposer, { PendingEmailNotice, type OutgoingEmail } from "@/components/EmailComposer";
 import { formatWhen } from "@/components/WhenPicker";
 import { confirmDialog } from "@/components/AppDialog";
-import { emailFromNotes } from "@/lib/emailText";
+import { emailFromNotes, fillRecipientName } from "@/lib/emailText";
 import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
 
 type DeckEmailState = { email: OutgoingEmail | null; goalId: string | null; suggestedTo: string | null; contactName: string | null };
@@ -145,10 +145,10 @@ export default function CaptureEmailPanel({ deckId, notes }: { deckId: string; n
         <EmailComposer
           key={version}
           target={{ deckId }}
-          initialTo={state?.suggestedTo ?? ""}
+          initialTo={email.to ?? state?.suggestedTo ?? ""}
           toEditable
           initialSubject={email.subject}
-          initialBody={email.body}
+          initialBody={fillRecipientName(email.body, email.to ? email.toName : state?.contactName)}
           canSend={Boolean(canSend)}
           sendHint={sendHint}
           checkBack={state?.goalId ? "optional" : "none"}

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import ContactInput from "@/components/ContactInput";
+import { fillRecipientName, hasNamePlaceholder } from "@/lib/emailText";
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
 
 export type OutgoingEmail = {
@@ -43,6 +44,8 @@ type Props = {
   onDone: (result: ComposeResult) => void;
   /** Extra buttons, e.g. "I sent it myself". */
   extra?: ReactNode;
+  /** The recipient as the user changes it (picked contacts come with their name). */
+  onToChange?: (to: string, name: string | null) => void;
 };
 
 /**
@@ -111,7 +114,19 @@ export default function EmailComposer(props: Props) {
       <label className="block text-xs text-slate-600">
         To
         {props.toEditable ? (
-          <ContactInput value={to} onChange={setTo} placeholder="A name or email" className={field} />
+          <ContactInput
+            value={to}
+            onChange={(value) => {
+              setTo(value);
+              props.onToChange?.(value, null);
+            }}
+            onPick={(contact) => {
+              if (contact.name) setBody((current) => fillRecipientName(current, contact.name));
+              props.onToChange?.(contact.email, contact.name);
+            }}
+            placeholder="A name or email"
+            className={field}
+          />
         ) : (
           <span className="mt-1 block text-sm text-slate-900">{to}</span>
         )}
@@ -127,6 +142,7 @@ export default function EmailComposer(props: Props) {
       <label className="block text-xs text-slate-600">
         Message
         <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={7} className={`${field} leading-6`} />
+        {hasNamePlaceholder(body) ? <NameFill onFill={(name) => setBody((current) => fillRecipientName(current, name))} /> : null}
       </label>
 
       {props.checkBack !== "none" ? (
@@ -225,5 +241,32 @@ export function PendingEmailNotice({ email, onChanged }: { email: OutgoingEmail;
         {busy === "cancel" ? "Canceling…" : "Cancel send"}
       </button>
     </div>
+  );
+}
+
+/** The draft still says "[Name]": type their name once and it goes everywhere it's needed. */
+function NameFill({ onFill }: { onFill: (name: string) => void }) {
+  const [name, setName] = useState("");
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      Who&apos;s it to? Pick them above, or
+      <input
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (name.trim()) onFill(name);
+          }
+        }}
+        placeholder="their name"
+        aria-label="Their name"
+        maxLength={80}
+        className="w-32 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+      />
+      <button type="button" onClick={() => name.trim() && onFill(name)} disabled={!name.trim()} className="font-medium text-slate-700 hover:underline disabled:opacity-50">
+        Fill in [Name]
+      </button>
+    </span>
   );
 }

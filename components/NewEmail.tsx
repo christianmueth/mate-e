@@ -33,6 +33,8 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
   const [about, setAbout] = useState("");
   const [draft, setDraft] = useState<{ subject: string; body: string; version: number; sources?: WebSource[] } | null>(null);
   const [busy, setBusy] = useState<"draft" | "track" | null>(null);
+  /** Redraft: the fields open again over the draft, to change who it's to or what it says. */
+  const [editing, setEditing] = useState(false);
 
   const contactName = name.trim() || nameFromAddress(to.trim());
 
@@ -52,6 +54,7 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; subject?: string; body?: string; sources?: WebSource[] } | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't draft that.");
       setDraft((current) => ({ subject: data.subject ?? "", body: data.body ?? "", sources: data.sources ?? [], version: (current?.version ?? 0) + 1 }));
+      setEditing(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't draft that.");
     } finally {
@@ -93,16 +96,13 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
 
   const field = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900";
 
-  if (draft) {
+  if (draft && !editing) {
     return (
       <div className="mt-3">
         <div className="flex items-center gap-3 text-xs">
-          <button type="button" onClick={() => setDraft(null)} className="font-medium text-slate-600 hover:underline">← Back</button>
-          {about.trim().length >= 3 ? (
-            <button type="button" onClick={() => void makeDraft()} disabled={busy !== null} className="font-medium text-slate-600 hover:underline disabled:opacity-50">
-              {busy === "draft" ? "Redrafting…" : "Redraft"}
-            </button>
-          ) : null}
+          <button type="button" onClick={() => setEditing(true)} disabled={busy !== null} className="font-medium text-slate-600 hover:underline disabled:opacity-50">
+            Redraft…
+          </button>
           <button type="button" onClick={onClose} className="ml-auto font-medium text-slate-500 hover:underline">Close</button>
         </div>
         <SourcesLine sources={draft.sources} />
@@ -111,6 +111,10 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
           target={{ standalone: true, ...(contactName ? { contactName } : {}) }}
           initialTo={to.trim()}
           toEditable
+          onToChange={(value, picked) => {
+            setTo(value);
+            if (picked !== null) setName(picked);
+          }}
           initialSubject={draft.subject}
           initialBody={draft.body}
           canSend={canSend}
@@ -140,9 +144,7 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
         <ContactInput
           value={to}
           onChange={setTo}
-          onPick={(contact) => {
-            if (contact.name && !name.trim()) setName(contact.name);
-          }}
+          onPick={(contact) => setName(contact.name ?? "")}
           placeholder="To: a name or email"
           ariaLabel="To"
           className={field}
@@ -161,11 +163,17 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
       />
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={busy !== null || about.trim().length < 3} className="rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white disabled:bg-slate-300 disabled:text-slate-600">
-          {busy === "draft" ? "Drafting…" : "Draft it"}
+          {busy === "draft" ? (draft ? "Redrafting…" : "Drafting…") : draft ? "Redraft" : "Draft it"}
         </button>
-        <button type="button" onClick={writeMyself} disabled={busy !== null} className="rounded-full px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
-          Write it myself
-        </button>
+        {draft ? (
+          <button type="button" onClick={() => setEditing(false)} disabled={busy !== null} className="rounded-full px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+            Keep this draft
+          </button>
+        ) : (
+          <button type="button" onClick={writeMyself} disabled={busy !== null} className="rounded-full px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+            Write it myself
+          </button>
+        )}
         <button type="button" onClick={onClose} className="ml-auto text-xs font-medium text-slate-500 hover:underline">Cancel</button>
       </div>
     </form>

@@ -5,6 +5,7 @@ import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captu
 import { researchWeb, sourcesMarkdown, type Source } from "@/lib/webResearch";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { withSignature } from "@/lib/emailWriting";
+import { fillRecipientName } from "@/lib/emailText";
 import { senderName } from "@/lib/senderName";
 
 /**
@@ -38,6 +39,14 @@ export const DRAFT_TEMPLATES = {
 
 export type DraftTemplate = keyof typeof DRAFT_TEMPLATES;
 
+/** A valid address (and the name, if given) for an email draft's recipient. */
+function recipientOf(to: unknown, name: unknown) {
+  const email = typeof to === "string" ? to.trim().slice(0, 200) : "";
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) return null;
+  const clean = typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  return { email, name: clean && !clean.includes("@") ? clean : null };
+}
+
 export class DraftError extends Error {
   constructor(message: string, readonly status = 400) {
     super(message);
@@ -54,7 +63,7 @@ export type DraftResult = { deckId: string; slug: string | null; title: string; 
 
 export async function draftDocument(
   userId: string,
-  input: { goalId: string; template: DraftTemplate; notes?: string; research?: boolean; timeZone: string; trigger?: "chat" | "schedule" | "monitor"; /** false when the caller already counted the request (the assistant). */ countRequest?: boolean }
+  input: { goalId: string; template: DraftTemplate; notes?: string; research?: boolean; /** An email's recipient, when the user picked one. */ to?: string; contactName?: string; timeZone: string; trigger?: "chat" | "schedule" | "monitor"; /** false when the caller already counted the request (the assistant). */ countRequest?: boolean }
 ): Promise<DraftResult> {
   const template = DRAFT_TEMPLATES[input.template];
   if (!template) throw new DraftError("Choose what to draft.");
@@ -64,6 +73,7 @@ export async function draftDocument(
   });
   if (!goal || goal.project.deletedAt) throw new DraftError("That goal no longer exists.", 404);
   const notes = (input.notes ?? "").trim().slice(0, 1500);
+  const recipient = input.template === "email" ? recipientOf(input.to, input.contactName) : null;
 
   const context = await buildAssistantContext(userId, goal.projectId, input.timeZone);
   let sources: Source[] = [];
@@ -85,6 +95,7 @@ export async function draftDocument(
     `Goal: ${goal.title}${goal.dueAt ? ` (target ${goal.dueAt.toISOString().slice(0, 10)})` : ""}`,
     goal.description ? `Goal notes: ${goal.description.slice(0, 1500)}` : "",
     notes ? `What the user wants in it: ${notes}` : "",
+    recipient ? `It's to: ${recipient.name ? `${recipient.name} <${recipient.email}>` : recipient.email}${recipient.name ? ` (greet them by first name, ${recipient.name.split(" ")[0]})` : ""}` : "",
     findings,
   ].filter(Boolean).join("\n\n");
 
@@ -103,7 +114,15 @@ export async function draftDocument(
   if (!body) throw new DraftError("The draft came back empty. Try again.", 502);
   const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
   const title = (heading || `${template.label}: ${goal.title}`).slice(0, 160);
-  if (input.template === "email") body = withSignature(body, await senderName(userId));
+  if (input.template === "email") {
+    body = withSignature(body, await senderName(userId));
+    if (recipient) {
+      body = fillRecipientName(body, recipient.name);
+      // Kept with the draft so "Send as email" opens addressed to them.
+      const toLine = `To: ${recipient.name ? `${recipient.name.replace(/[<>()"]/g, "")} (${recipient.email})` : recipient.email}`;
+      body = /^[ \t>*_-]*\**[ \t]*subject[ \t]*:/im.test(body) ? body.replace(/^([ \t>*_-]*\**[ \t]*subject[ \t]*:)/im, `${toLine}\n$1`) : body;
+    }
+  }
   if (sources.length) body += `\n\n## Sources\n\n${sourcesMarkdown(sources)}`;
 
   const deck = await prisma.deck.create({
