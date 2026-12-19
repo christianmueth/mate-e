@@ -151,9 +151,9 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
       <textarea
         value={about}
         onChange={(event) => setAbout(event.target.value)}
-        rows={2}
+        rows={4}
         maxLength={1500}
-        placeholder="What's it about? e.g. Ask for the signed contract by Friday"
+        placeholder="What should it say? Your points and why, e.g. Ask for the signed contract by Friday; legal needs two days to review it"
         aria-label="What the email is about"
         className={field}
       />
