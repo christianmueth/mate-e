@@ -10,6 +10,7 @@ import EmailComposer, { PendingEmailNotice, type ComposeResult, type OutgoingEma
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
 import NewEmail from "@/components/NewEmail";
 import ThreadPicker from "@/components/ThreadPicker";
+import SourcesLine, { type WebSource } from "@/components/SourcesLine";
 import { confirmDialog } from "@/components/AppDialog";
 
 type FollowUp = {
@@ -40,7 +41,7 @@ const TONES: Array<{ tone: Tone; label: string }> = [
   { tone: "friendly", label: "Friendly" },
   { tone: "firm", label: "Firm" },
 ];
-type Draft = { subject: string; message: string; mailto: string | null; tone: Tone; inThread: boolean; instruction: string | null; version: number };
+type Draft = { subject: string; message: string; mailto: string | null; tone: Tone; inThread: boolean; instruction: string | null; sources?: WebSource[]; version: number };
 type Summary = { summary: string | null; url: string | null; found: boolean };
 type GmailState = {
   access: "allowed" | "upgrade" | "unavailable";
@@ -293,7 +294,7 @@ export default function FollowUpsCard() {
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't draft that.");
       setDrafts((current) => ({
         ...current,
-        [item.id]: { subject: data.subject, message: data.message, mailto: data.mailto, tone: data.tone ?? "direct", inThread: Boolean(data.inThread), instruction: data.instruction ?? null, version: (current[item.id]?.version ?? 0) + 1 },
+        [item.id]: { subject: data.subject, message: data.message, mailto: data.mailto, tone: data.tone ?? "direct", inThread: Boolean(data.inThread), instruction: data.instruction ?? null, sources: data.sources ?? [], version: (current[item.id]?.version ?? 0) + 1 },
       }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't draft that.");
@@ -478,6 +479,7 @@ export default function FollowUpsCard() {
               busy={busy === `draft:${item.id}`}
               compact
             />
+            <SourcesLine sources={current.sources} />
             {item.contactEmail && item.channel === "email" && gmailOn ? (
               <ThreadPicker followUpId={item.id} contactName={item.contactName} disabled={busy !== null} onChosen={() => void draft(item, current.tone, current.instruction)} />
             ) : null}
