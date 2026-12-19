@@ -40,7 +40,7 @@ const TONES: Array<{ tone: Tone; label: string }> = [
   { tone: "friendly", label: "Friendly" },
   { tone: "firm", label: "Firm" },
 ];
-type Draft = { subject: string; message: string; mailto: string | null; tone: Tone; inThread: boolean; version: number };
+type Draft = { subject: string; message: string; mailto: string | null; tone: Tone; inThread: boolean; instruction: string | null; version: number };
 type Summary = { summary: string | null; url: string | null; found: boolean };
 type GmailState = {
   access: "allowed" | "upgrade" | "unavailable";
@@ -70,6 +70,9 @@ export default function FollowUpsCard() {
   const [gmail, setGmail] = useState<GmailState | null>(null);
   const [summaries, setSummaries] = useState<Record<string, Summary>>({});
   const [addingWait, setAddingWait] = useState(false);
+  // "Draft a reply…": what the user wants to say, per row (open before any draft exists too).
+  const [asks, setAsks] = useState<Record<string, string>>({});
+  const [asking, setAsking] = useState<Record<string, boolean>>({});
   // Which summaries are shown; a closed one stays loaded, so showing it again is instant.
   const [openSummaries, setOpenSummaries] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState<{ id: string; kind: "remind" | "sent" } | null>(null);
@@ -278,19 +281,19 @@ export default function FollowUpsCard() {
     };
   }, [load]);
 
-  async function draft(item: FollowUp, tone?: Tone) {
+  async function draft(item: FollowUp, tone?: Tone, instruction?: string | null) {
     setBusy(`draft:${item.id}`);
     try {
       const response = await fetch(`/api/follow-ups/${item.id}/draft`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(tone ? { tone } : {}) }),
+        body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(tone ? { tone } : {}), ...(instruction?.trim() ? { instruction: instruction.trim() } : {}) }),
       });
       const data = (await response.json().catch(() => null)) as ({ ok?: boolean; error?: string } & Omit<Draft, "version">) | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't draft that.");
       setDrafts((current) => ({
         ...current,
-        [item.id]: { subject: data.subject, message: data.message, mailto: data.mailto, tone: data.tone ?? "direct", inThread: Boolean(data.inThread), version: (current[item.id]?.version ?? 0) + 1 },
+        [item.id]: { subject: data.subject, message: data.message, mailto: data.mailto, tone: data.tone ?? "direct", inThread: Boolean(data.inThread), instruction: data.instruction ?? null, version: (current[item.id]?.version ?? 0) + 1 },
       }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't draft that.");
@@ -300,6 +303,7 @@ export default function FollowUpsCard() {
   }
 
   function closeDraft(id: string) {
+    setAsking((current) => ({ ...current, [id]: false }));
     setDrafts((current) => {
       const next = { ...current };
       delete next[id];
@@ -383,6 +387,7 @@ export default function FollowUpsCard() {
       <Small label="I sent it myself…" onClick={() => setPicker({ id: item.id, kind: "sent" })} disabled={busy !== null} />
     );
     const more: MenuItem[] = [
+      ...(!current ? [{ label: "Draft a reply…", onClick: () => setAsking((all) => ({ ...all, [item.id]: true })) }] : []),
       ...(!pending ? [{ label: "Remind me…", onClick: () => setPicker({ id: item.id, kind: "remind" }) }] : []),
       ...(gmailOn && item.contactEmail ? [{ label: openSummaries[item.id] ? "Hide thread summary" : summaries[item.id] ? "Show thread summary" : "Summarize thread", onClick: () => toggleSummary(item) }] : []),
       { label: "Stop waiting", onClick: () => void resolve(item, "drop"), muted: true },
@@ -436,6 +441,17 @@ export default function FollowUpsCard() {
           />
         ) : null}
         <ThreadSummary summary={openSummaries[item.id] ? summaries[item.id] : undefined} name={item.contactName} onClose={() => closeSummary(item.id)} />
+        {asking[item.id] && !current ? (
+          <AskBox
+            name={item.contactName}
+            value={asks[item.id] ?? ""}
+            onChange={(value) => setAsks((all) => ({ ...all, [item.id]: value }))}
+            onDraft={() => void draft(item, undefined, asks[item.id])}
+            onCancel={() => setAsking((all) => ({ ...all, [item.id]: false }))}
+            busy={busy === `draft:${item.id}`}
+            autoFocus
+          />
+        ) : null}
         {current ? (
           <div className="mt-2">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tone">
@@ -444,7 +460,7 @@ export default function FollowUpsCard() {
                   key={tone}
                   type="button"
                   aria-pressed={current.tone === tone}
-                  onClick={() => current.tone !== tone && void draft(item, tone)}
+                  onClick={() => current.tone !== tone && void draft(item, tone, current.instruction)}
                   disabled={busy !== null}
                   className={`rounded-full px-2.5 py-0.5 text-xs font-medium disabled:opacity-60 ${current.tone === tone ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
                 >
@@ -454,8 +470,16 @@ export default function FollowUpsCard() {
               {busy === `draft:${item.id}` ? <span className="text-xs text-slate-500">Redrafting…</span> : null}
               <button type="button" onClick={() => closeDraft(item.id)} className="ml-auto text-xs font-medium text-slate-500 hover:underline">Close</button>
             </div>
+            <AskBox
+              name={item.contactName}
+              value={asks[item.id] ?? current.instruction ?? ""}
+              onChange={(value) => setAsks((all) => ({ ...all, [item.id]: value }))}
+              onDraft={() => void draft(item, current.tone, asks[item.id] ?? current.instruction)}
+              busy={busy === `draft:${item.id}`}
+              compact
+            />
             {item.contactEmail && item.channel === "email" && gmailOn ? (
-              <ThreadPicker followUpId={item.id} contactName={item.contactName} disabled={busy !== null} onChosen={() => void draft(item, current.tone)} />
+              <ThreadPicker followUpId={item.id} contactName={item.contactName} disabled={busy !== null} onChosen={() => void draft(item, current.tone, current.instruction)} />
             ) : null}
             {item.contactEmail && item.channel === "email" ? (
               <EmailComposer
@@ -636,6 +660,41 @@ export default function FollowUpsCard() {
       ) : null}
 
     </section>
+  );
+}
+
+/**
+ * "What do you want to say?": Mate-E drafts a reply saying that, instead of a nudge. Before a
+ * draft it's the whole form; with a draft open it's one quiet line to redraft from.
+ */
+function AskBox({ name, value, onChange, onDraft, onCancel, busy, autoFocus, compact }: { name: string; value: string; onChange: (value: string) => void; onDraft: () => void; onCancel?: () => void; busy: boolean; autoFocus?: boolean; compact?: boolean }) {
+  const ready = value.trim().length >= 3;
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready && !busy) onDraft();
+      }}
+      className="mt-2 flex items-center gap-2"
+    >
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={compact ? "Or tell Mate-E what to say instead…" : `What do you want to say to ${name}? e.g. Thursday works, I'll bring the contract`}
+        aria-label={`What to say to ${name}`}
+        maxLength={600}
+        autoFocus={autoFocus}
+        className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900"
+      />
+      <button type="submit" disabled={!ready || busy} className="shrink-0 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
+        {busy ? "Drafting…" : compact ? "Redraft" : "Draft reply"}
+      </button>
+      {onCancel ? (
+        <button type="button" onClick={onCancel} className="shrink-0 text-xs font-medium text-slate-500 hover:underline">
+          Cancel
+        </button>
+      ) : null}
+    </form>
   );
 }
 
