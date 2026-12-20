@@ -19,6 +19,9 @@ export default function NavBar() {
         </Link>
 
         <div className="flex items-center gap-3">
+          <Link href="/about" className="hidden text-sm text-slate-600 hover:text-teal-900 sm:inline">
+            About
+          </Link>
           {hasClerk ? (
             <NavBarClerkControls />
           ) : (
