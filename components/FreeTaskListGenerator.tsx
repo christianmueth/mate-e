@@ -93,7 +93,7 @@ export default function FreeTaskListGenerator({ signUpHref, example }: { signUpH
           >
             {loading ? "Building your task list…" : "Generate My Task List"}
           </button>
-          <p className="text-xs text-slate-500">No signup required. Free to use.</p>
+          <p className="text-xs text-slate-500">Free to use · No signup required</p>
         </div>
       </form>
 
