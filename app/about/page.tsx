@@ -12,24 +12,24 @@ export const metadata: Metadata = {
 
 const FEATURES = [
   {
-    title: "Goals and plans",
-    body: "Add goals in plain words and Mate-E turns them into a plan with events on your calendar. Check events off as you go to see your progress and habit streaks.",
+    title: "Goals, plans and scheduling",
+    body: "Add goals in plain words and Mate-E turns them into a plan, booking focused work in the free gaps of your calendar around meetings and before deadlines. It flags conflicts, moves what you missed, tracks your progress and habit streaks, and sends a short morning briefing.",
   },
   {
-    title: "Scheduling",
-    body: "Mate-E books focused work in the free gaps of your calendar, around meetings and before deadlines, flags conflicts and moves what you missed. Each morning you get a short briefing of what matters today.",
+    title: "Email that sounds like you",
+    body: "Say what you want to get across and Mate-E writes a specific email in your voice, looking things up online when it helps, signed with your name. Pick who it's to from your contacts as you type, change anything and redraft, then send from your Gmail, schedule it or save it to drafts.",
   },
   {
-    title: "Email and follow-ups",
-    body: "Write an email in a few words and Mate-E drafts it. It tracks who you're waiting on, nudges you when it's time to follow up, notices replies, and sends from your Gmail only when you press Send.",
+    title: "Waiting on someone",
+    body: "Keep track of everyone you're waiting on, from any goal or the Email tab. Mate-E checks Gmail for their reply and tells you in the app, summarizes the thread, and drafts a nudge or a full reply from your points when it's your turn.",
   },
   {
     title: "Capture briefings and drafts",
-    body: "Turn notes, PDFs, slides, links and videos into capture briefings you can edit and export. Sketch on the capture board, and have Mate-E draft proposals, emails, checklists and slide presentations.",
+    body: "Turn notes, PDFs, slides, links and videos into capture briefings you can edit and export. Sketch or paste images on the capture board, and have Mate-E draft proposals, emails, checklists and slide presentations.",
   },
   {
     title: "Research and background jobs",
-    body: "Ask Mate-E to research a question on the web, with sources cited. Hand off longer work as a background job and it lets you know when the result is ready.",
+    body: "Ask Mate-E to research a question on the web, with sources cited. Hand off longer work as a background job; it lets you know when the result is ready, and you close it when you're done.",
   },
   {
     title: "Projects and an assistant you control",
@@ -50,7 +50,8 @@ const GMAIL_USES = [
   "Let you know in Mate-E when they reply: on your Do page, with a count in the top bar.",
   "If you turn it on, suggest follow-ups from your recent sent email that are still waiting for an answer, with the reason. You choose what to track.",
   "Summarize your email thread with that person when you ask.",
-  "Use that thread to draft your follow-up, and save the draft to your Gmail drafts when you ask.",
+  "Use that thread to draft your nudge or reply, and save the draft to your Gmail drafts when you ask.",
+  "Suggest people as you type in a \u201cTo\u201d box, from the names and addresses on your recent email (never the message text).",
   "Send a follow-up or a drafted email from your Gmail after you review it and press Send, or at a time you pick. You can cancel a scheduled email until it goes out.",
 ];
 
@@ -65,8 +66,8 @@ export default function AboutPage() {
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
           <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Your AI-powered productivity assistant</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Mate-E turns what you need to get done into a clear plan, finds time for it on your calendar, and helps you follow
-            through, from the first step to the finished work.
+            Mate-E turns what you need to get done into a clear plan, finds time for it on your calendar, writes and tracks your
+            email, and helps you follow through, from the first step to the finished work.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
@@ -158,7 +159,7 @@ export default function AboutPage() {
           </ul>
           <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
             Mate-E only looks for messages with the people and threads in your follow-ups (and your recent sent email, if you turn on
-            suggestions). It sends only emails you reviewed and chose to send, it
+            suggestions); for contact suggestions it reads just the sender and recipient names and addresses of recent email. It sends only emails you reviewed and chose to send, it
             never deletes or labels email, and it does not store the content of your email. It never sells your data, never uses it for advertising, and does not use it to train AI
             models. You can disconnect at any time. Mate-E&rsquo;s use of information received from Google APIs adheres to the{" "}
             <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-4">
