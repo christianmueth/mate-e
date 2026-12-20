@@ -1,13 +1,20 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 type Plan = { title: string; steps: Array<{ task: string; detail: string }> };
 
-const EXAMPLES = ["Launch my own consulting business", "Win three new clients this quarter", "Write and publish a case study"];
+const EXAMPLES: Array<{ label: string; goal: string }> = [
+  { label: "Start a business", goal: "Start my own consulting business" },
+  { label: "Find new clients", goal: "Find three new clients this quarter" },
+  { label: "Plan a project", goal: "Plan and deliver a website redesign for a client" },
+];
 
-/** The homepage's no-signup AI task list generator (POST /api/public/task-plan). */
-export default function FreeTaskListGenerator({ signUpHref }: { signUpHref: string }) {
+/**
+ * The homepage's no-signup AI task list generator (POST /api/public/task-plan).
+ * `example` is server-rendered sample output, shown until the visitor's own plan replaces it.
+ */
+export default function FreeTaskListGenerator({ signUpHref, example }: { signUpHref: string; example?: ReactNode }) {
   const [goal, setGoal] = useState("");
   const [plan, setPlan] = useState<Plan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,18 +70,18 @@ export default function FreeTaskListGenerator({ signUpHref }: { signUpHref: stri
           value={goal}
           maxLength={200}
           onChange={(event) => setGoal(event.target.value)}
-          placeholder="e.g. Launch my own consulting business"
+          placeholder="e.g. Win three new clients"
           className="w-full rounded-[1.6rem] border border-teal-200 bg-white px-5 py-4 text-lg text-teal-950 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-100"
         />
         <div className="flex flex-wrap items-center gap-2">
-          {EXAMPLES.map((example) => (
+          {EXAMPLES.map((option) => (
             <button
-              key={example}
+              key={option.label}
               type="button"
-              onClick={() => setGoal(example)}
+              onClick={() => setGoal(option.goal)}
               className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:border-teal-200 hover:bg-teal-50"
             >
-              {example}
+              {option.label}
             </button>
           ))}
         </div>
@@ -84,9 +91,9 @@ export default function FreeTaskListGenerator({ signUpHref }: { signUpHref: stri
             disabled={loading || goal.trim().length < 3}
             className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
           >
-            {loading ? "Building your plan…" : "Generate my plan"}
+            {loading ? "Building your task list…" : "Generate My Task List"}
           </button>
-          <p className="text-xs text-slate-500">Free to use. No account required.</p>
+          <p className="text-xs text-slate-500">No signup required. Free to use.</p>
         </div>
       </form>
 
@@ -122,7 +129,9 @@ export default function FreeTaskListGenerator({ signUpHref }: { signUpHref: stri
               </button>
             </div>
           </div>
-        ) : null}
+        ) : (
+          example
+        )}
       </div>
     </div>
   );
