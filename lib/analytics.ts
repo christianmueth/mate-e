@@ -56,6 +56,8 @@ export const ANALYTICS_EVENTS = [
   "scheduling_proposal_rejected",
   // Activity (for DAU / WAU)
   "active_day",
+  // Public homepage task list generator (no account); also its per-visitor rate limit.
+  "public_task_plan",
   // Monetization
   "upgrade_clicked",
   "checkout_started",

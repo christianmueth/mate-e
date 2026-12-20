@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Mate-E",
     short_name: "Mate-E",
-    description: "AI workspace guidance with continuity memory, whiteboarding, operations, and planning surfaces.",
+    description: "AI task manager and project planner: turn goals into tasks, organize projects, and track client follow-ups.",
     id: "/app",
     start_url: "/do",
     scope: "/",

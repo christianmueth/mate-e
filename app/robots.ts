@@ -1,0 +1,17 @@
+import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site";
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      {
+        userAgent: "*",
+        allow: "/",
+        // Signed-in app pages and APIs: they redirect visitors to the homepage, so crawling them wastes budget.
+        disallow: ["/api/", "/do", "/plan", "/capture", "/briefings", "/deck", "/account", "/admin", "/reasoning", "/share", "/calendar-test", "/sign-in", "/sign-up"],
+      },
+    ],
+    sitemap: `${SITE_URL}/sitemap.xml`,
+    host: SITE_URL,
+  };
+}

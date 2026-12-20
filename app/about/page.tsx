@@ -3,16 +3,18 @@ import Image from "next/image";
 import Link from "next/link";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
+import { ABOUT_DESCRIPTION, ABOUT_TITLE } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "About Mate-E - AI productivity assistant",
-  description:
-    "Mate-E is an AI-powered productivity assistant that turns goals into plans, schedules work around your calendar, and helps you follow through.",
+  title: { absolute: ABOUT_TITLE },
+  description: ABOUT_DESCRIPTION,
+  alternates: { canonical: "/about" },
+  openGraph: { title: ABOUT_TITLE, description: ABOUT_DESCRIPTION, url: "/about" },
 };
 
 const FEATURES = [
   {
-    title: "Goals, plans and scheduling",
+    title: "AI project planning and scheduling",
     body: "Add goals in plain words and Mate-E turns them into a plan, booking focused work in the free gaps of your calendar around meetings and before deadlines. It flags conflicts, moves what you missed, tracks your progress and habit streaks, and sends a short morning briefing.",
   },
   {
@@ -20,7 +22,7 @@ const FEATURES = [
     body: "Say what you want to get across and Mate-E writes a specific email in your voice, looking things up online when it helps, signed with your name. Pick who it's to from your contacts as you type, change anything and redraft, then send from your Gmail, schedule it or save it to drafts.",
   },
   {
-    title: "Waiting on someone",
+    title: "Client follow-up tracking",
     body: "Keep track of everyone you're waiting on, from any goal or the Email tab. Mate-E checks Gmail for their reply and tells you in the app, summarizes the thread, and drafts a nudge or a full reply from your points when it's your turn.",
   },
   {
@@ -28,11 +30,11 @@ const FEATURES = [
     body: "Turn notes, PDFs, slides, links and videos into capture briefings you can edit and export. Sketch or paste images on the capture board, and have Mate-E draft proposals, emails, checklists and slide presentations.",
   },
   {
-    title: "Research and background jobs",
-    body: "Ask Mate-E to research a question on the web, with sources cited. Hand off longer work as a background job; it lets you know when the result is ready, and you close it when you're done.",
+    title: "Research and AI workflow automation",
+    body: "Ask Mate-E to research a question on the web, with sources cited. Hand off longer work as a background job, or schedule recurring instructions; it lets you know when the result is ready, and you close it when you're done.",
   },
   {
-    title: "Projects and an assistant you control",
+    title: "AI project management you control",
     body: "Each project keeps its own goals, notes and files, and Mate-E remembers its context so you never re-explain. Every change can be reviewed and undone, and you can export or delete your data at any time.",
   },
 ];
@@ -64,10 +66,10 @@ export default function AboutPage() {
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/90 p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <Image src="/logo.png" alt="Mate-E logo" width={160} height={160} className="h-28 w-28 sm:h-40 sm:w-40" priority />
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Your AI-powered productivity assistant</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">AI productivity software for consultants</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Mate-E turns what you need to get done into a clear plan, finds time for it on your calendar, writes and tracks your
-            email, and helps you follow through, from the first step to the finished work.
+            Mate-E is an AI productivity assistant that turns what you need to get done into a clear plan, finds time for it on your
+            calendar, writes and tracks your email, and helps you follow through, from the first step to the finished work.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
@@ -84,8 +86,10 @@ export default function AboutPage() {
           <h2 id="who-we-serve" className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Who we serve</h2>
           <p className="mt-3 text-base leading-7 text-slate-700">
             Mate-E is built for independent consultants and small professional-services firms who juggle many clients, documents,
-            and deadlines. It keeps track of who you&rsquo;re waiting on, turns client materials into briefings and slides, and blocks
-            time on your calendar so the work actually gets done.
+            and deadlines. It brings task management for consultants, AI project management software and client follow-up tracking
+            into one workspace: it keeps track of who you&rsquo;re waiting on, turns client materials into briefings and slides, and
+            blocks time on your calendar so the work actually gets done. Optional Gmail and Google Calendar integration keeps your
+            email and schedule in step with your plans.
           </p>
         </section>
 

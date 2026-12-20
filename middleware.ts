@@ -16,6 +16,8 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/webhooks/stripe(.*)",
+  // Homepage task list generator for visitors; rate limited per visitor and per day.
+  "/api/public/task-plan",
   // Vercel Cron sends no session; each cron route checks CRON_SECRET itself.
   "/api/cron(.*)",
   // Links in briefing emails; each checks a signed token.
