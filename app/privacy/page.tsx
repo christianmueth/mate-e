@@ -78,12 +78,15 @@ export default function PrivacyPage() {
           <li>only if you turn it on, reading your recent sent email once a day to suggest follow-ups for messages still waiting for an
             answer. Each suggestion says why it was made; you choose whether to track it, and you can tell Mate-E never to suggest a
             person again;</li>
-          <li>using that thread to draft your follow-up message, and saving the draft to your Gmail drafts when you ask;</li>
+          <li>using that thread to draft your follow-up message or reply, and saving the draft to your Gmail drafts when you ask;</li>
+          <li>suggesting people as you type in a &ldquo;To&rdquo; box, from the From, To and Cc names and addresses of your recent
+            email (sent in the last year, received in the last six months). Message text is not read for this, and the suggestions are
+            not stored;</li>
           <li>sending an email Mate-E drafted (a follow-up or a &ldquo;Draft this&rdquo; email) from your Gmail, but only after you review it and press Send, or at a time you chose with Send later.</li>
         </ul>
         <p>
           Mate-E searches only for messages to or from the email addresses and threads in your follow-ups, and, if you turned on
-          suggestions, your sent email from the last 10 days. It never sends an email you have not
+          suggestions, your sent email from the last 10 days; contact suggestions read only the names and addresses on recent email. It never sends an email you have not
           reviewed and chosen to send, and it never deletes email or changes labels; drafts stay in your Gmail until you send or delete
           them. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled follow-up on its own if the person
           replies first. Email content you receive is read when needed and is not stored by Mate-E. We keep the thread&rsquo;s ID, when the
