@@ -1,25 +1,26 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-
-type Plan = { title: string; steps: Array<{ task: string; detail: string }> };
+import { downloadPlanPdf, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 const EXAMPLES: Array<{ label: string; goal: string }> = [
-  { label: "Start a business", goal: "Start my own consulting business" },
+  { label: "Plan my day", goal: "Plan my workday around two client deliverables and my inbox" },
+  { label: "Launch a business", goal: "Launch my own consulting business" },
   { label: "Find new clients", goal: "Find three new clients this quarter" },
-  { label: "Plan a project", goal: "Plan and deliver a website redesign for a client" },
 ];
 
 /**
  * The homepage's no-signup AI task list generator (POST /api/public/task-plan).
  * `example` is server-rendered sample output, shown until the visitor's own plan replaces it.
+ * `workspaceHref` is where "Save to my workspace" goes; the Do page picks the plan up from there.
  */
-export default function FreeTaskListGenerator({ signUpHref, example }: { signUpHref: string; example?: ReactNode }) {
+export default function FreeTaskListGenerator({ workspaceHref, example }: { workspaceHref: string; example?: ReactNode }) {
   const [goal, setGoal] = useState("");
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [plan, setPlan] = useState<GeneratedPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   async function generate(event: FormEvent) {
     event.preventDefault();
@@ -39,7 +40,7 @@ export default function FreeTaskListGenerator({ signUpHref, example }: { signUpH
         setError(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
         return;
       }
-      setPlan(data as Plan);
+      setPlan(data as GeneratedPlan);
     } catch {
       setError("Couldn't reach Mate-E. Check your connection and try again.");
     } finally {
@@ -49,13 +50,33 @@ export default function FreeTaskListGenerator({ signUpHref, example }: { signUpH
 
   async function copyPlan() {
     if (!plan) return;
-    const text = [plan.title, "", ...plan.steps.map((step, index) => `${index + 1}. ${step.task}\n   ${step.detail}`)].join("\n");
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(planAsText(plan));
       setCopied(true);
     } catch {
       setCopied(false);
     }
+  }
+
+  async function downloadPdf() {
+    if (!plan || downloading) return;
+    setDownloading(true);
+    try {
+      await downloadPlanPdf(plan);
+    } catch {
+      setError("Couldn't create the PDF. Try Copy plan instead.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  function saveToWorkspace() {
+    if (!plan) return;
+    savePendingPlan(plan);
+    // Clerk's browser SDK exposes the session on window.Clerk; signed-in visitors skip sign-up.
+    const signedIn = Boolean((window as unknown as { Clerk?: { user?: unknown } }).Clerk?.user);
+    // A full page load, so the server sees a fresh session.
+    window.location.href = signedIn ? "/do" : workspaceHref;
   }
 
   return (
@@ -91,9 +112,9 @@ export default function FreeTaskListGenerator({ signUpHref, example }: { signUpH
             disabled={loading || goal.trim().length < 3}
             className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
           >
-            {loading ? "Building your task list…" : "Generate My Task List"}
+            {loading ? "Building your plan…" : "Generate My Plan"}
           </button>
-          <p className="text-xs text-slate-500">Free to use · No signup required</p>
+          <p className="text-xs text-slate-500">Try it free. No signup required.</p>
         </div>
       </form>
 
@@ -117,9 +138,21 @@ export default function FreeTaskListGenerator({ signUpHref, example }: { signUpH
               ))}
             </ol>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <a href={signUpHref} className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700">
-                Schedule these tasks in Mate-E
-              </a>
+              <button
+                type="button"
+                onClick={saveToWorkspace}
+                className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700"
+              >
+                Save to my Mate-E workspace
+              </button>
+              <button
+                type="button"
+                onClick={downloadPdf}
+                disabled={downloading}
+                className="rounded-full border border-teal-200 bg-white px-5 py-2.5 text-sm font-medium text-teal-900 hover:bg-teal-50 disabled:opacity-60"
+              >
+                {downloading ? "Preparing PDF…" : "Download PDF"}
+              </button>
               <button
                 type="button"
                 onClick={copyPlan}
@@ -128,6 +161,7 @@ export default function FreeTaskListGenerator({ signUpHref, example }: { signUpH
                 {copied ? "Copied" : "Copy plan"}
               </button>
             </div>
+            <p className="mt-3 text-xs text-slate-500">Saving adds this plan to your workspace as a goal with its steps. New to Mate-E? You&apos;ll create a free account first.</p>
           </div>
         ) : (
           example

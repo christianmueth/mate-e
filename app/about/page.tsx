@@ -31,7 +31,7 @@ const FEATURES = [
   },
   {
     title: "Research and AI workflow automation",
-    body: "Ask Mate-E to research a question on the web, with sources cited. Hand off longer work as a background job, or schedule recurring instructions; it lets you know when the result is ready, and you close it when you're done.",
+    body: "Ask Mate-E to research a question on the web, with sources cited. Like a personal AI agent, it takes longer work as a background job or runs recurring instructions on a schedule; it lets you know when the result is ready, and you close it when you're done.",
   },
   {
     title: "AI project management you control",
@@ -66,10 +66,11 @@ export default function AboutPage() {
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/90 p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <Image src="/logo.png" alt="Mate-E logo" width={160} height={160} className="h-28 w-28 sm:h-40 sm:w-40" priority />
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">AI productivity software for consultants</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">AI assistant for consultants and small businesses</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Mate-E is an AI productivity assistant that turns what you need to get done into a clear plan, finds time for it on your
-            calendar, writes and tracks your email, and helps you follow through, from the first step to the finished work.
+            Mate-E is AI productivity software and a personal AI assistant for work. It turns what you need to get done into a clear
+            plan, finds time for it on your calendar, writes and tracks your email, and helps you follow through, from the first step
+            to the finished work.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (

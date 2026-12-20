@@ -16,16 +16,16 @@ export const metadata: Metadata = {
 
 const PLANNING_FEATURES = [
   {
-    title: "AI Project Planning & Scheduling",
-    body: "Name a goal and Mate-E breaks it into a project plan, then books each step in the free gaps of your calendar, synced with Google Calendar.",
+    title: "AI Task Manager",
+    body: "Turn goals into projects and actionable tasks. The assistant adds, moves and prioritizes them, and a morning briefing plans your day.",
   },
   {
-    title: "AI Task Management",
-    body: "Projects keep their own goals, tasks and notes. The assistant adds, moves and prioritizes tasks, and a morning briefing plans your day.",
+    title: "AI Calendar Assistant",
+    body: "Schedule your priorities with Google Calendar. Mate-E books focused work in the free gaps around your meetings and deadlines.",
   },
   {
-    title: "Automated Client Follow-up Tracking",
-    body: "Track who you're waiting on. Mate-E watches Gmail for their reply, tells you when it arrives, and drafts the nudge when it's your turn.",
+    title: "AI Email Assistant",
+    body: "Draft emails in your voice and track client follow-ups with Gmail. Mate-E tells you when someone replies and drafts the nudge.",
   },
 ];
 
@@ -58,7 +58,7 @@ const STRUCTURED_DATA = {
       url: `${SITE_URL}/`,
       description: HOME_DESCRIPTION,
       applicationCategory: "BusinessApplication",
-      applicationSubCategory: "AI task manager",
+      applicationSubCategory: "AI assistant for work",
       operatingSystem: "Web",
       image: `${SITE_URL}/icon-512.png`,
       offers: [
@@ -99,23 +99,25 @@ export default async function Home({
           priority
         />
         <div className="space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E · Your AI productivity workspace</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Free AI Task List Generator</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Your Personal AI Assistant for Work</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Generate a plan, then bring it to life with Mate-E&rsquo;s AI-powered project management, calendar scheduling and email
-            follow-ups.
+            Plan projects, manage tasks, schedule your day and never lose track of a client follow-up.
           </p>
         </div>
 
         {hasClerk ? <AuthResync nextTarget={bouncedFrom} /> : null}
 
+        <h2 id="free-task-list-generator" className="w-full border-t border-teal-100 pt-6 text-xl font-semibold tracking-tight text-teal-950 sm:text-2xl">
+          Free AI Task List Generator
+        </h2>
+
         <FreeTaskListGenerator
-          signUpHref={hasClerk ? "/sign-up" : "/do"}
+          workspaceHref={hasClerk ? "/sign-up" : "/do"}
           example={
             <section aria-labelledby="example-plan" className="mt-6 rounded-[1.6rem] border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Example goal</p>
               <p className="mt-1 font-medium text-slate-900">{EXAMPLE_PLAN.goal}</p>
-              <h2 id="example-plan" className="mt-4 text-base font-semibold text-teal-950">Your AI-generated action plan</h2>
+              <h3 id="example-plan" className="mt-4 text-base font-semibold text-teal-950">Your AI-generated action plan</h3>
               <ol className="mt-3 space-y-2">
                 {EXAMPLE_PLAN.steps.map((step, index) => (
                   <li key={step} className="flex gap-3 text-sm text-slate-700">
@@ -130,7 +132,7 @@ export default async function Home({
           }
         />
 
-        <p className="text-sm text-slate-600">AI task management for consultants and small businesses. Free to start, full access for $3/month.</p>
+        <p className="text-sm text-slate-600">Free to start · Full workspace access for $3/month</p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           {hasClerk ? (
             <HomeClerkAuthControls nextTarget={nextTarget} />
@@ -150,7 +152,7 @@ export default async function Home({
 
       <section aria-labelledby="planning-and-follow-ups" className="mx-auto w-full max-w-3xl text-center">
         <h2 id="planning-and-follow-ups" className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">
-          AI Project Planning and Client Follow-ups
+          AI Task Manager, Calendar &amp; Email Assistant
         </h2>
         <div className="mt-6 grid gap-4 text-left sm:grid-cols-3">
           {PLANNING_FEATURES.map((feature) => (

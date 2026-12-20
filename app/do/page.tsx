@@ -5,6 +5,7 @@ import AssistantPanel from "@/components/AssistantPanel";
 import BriefingCard from "@/components/BriefingCard";
 import FollowUpsCard from "@/components/FollowUpsCard";
 import GoalsCard from "@/components/GoalsCard";
+import PendingPlanImport from "@/components/PendingPlanImport";
 import AgentJobsCard from "@/components/AgentJobsCard";
 import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import ProjectMemoryCard from "@/components/ProjectMemoryCard";
@@ -105,6 +106,8 @@ export default async function WorkspacePage() {
       <WorkspaceSectionNav currentPath="/do" projectName={memoryCard.workspaceName} />
 
       {welcomeBack ? <WelcomeBackCard projectId={welcomeBack.projectId} since={welcomeBack.since} /> : null}
+
+      <PendingPlanImport />
 
       <BriefingCard />
 
