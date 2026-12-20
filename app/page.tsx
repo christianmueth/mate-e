@@ -16,18 +16,30 @@ export const metadata: Metadata = {
 
 const PLANNING_FEATURES = [
   {
-    title: "AI project planning",
-    body: "Name a goal and Mate-E breaks it into steps, then books each one in the free gaps of your calendar.",
+    title: "AI Project Planning & Scheduling",
+    body: "Name a goal and Mate-E breaks it into a project plan, then books each step in the free gaps of your calendar, synced with Google Calendar.",
   },
   {
-    title: "Task management",
-    body: "Projects keep their own goals, tasks and notes, and the assistant can add, move and prioritize tasks for you.",
+    title: "AI Task Management",
+    body: "Projects keep their own goals, tasks and notes. The assistant adds, moves and prioritizes tasks, and a morning briefing plans your day.",
   },
   {
-    title: "Client follow-ups",
-    body: "Track who you're waiting on. Mate-E watches Gmail for replies and drafts the nudge when it's your turn.",
+    title: "Automated Client Follow-up Tracking",
+    body: "Track who you're waiting on. Mate-E watches Gmail for their reply, tells you when it arrives, and drafts the nudge when it's your turn.",
   },
 ];
+
+/** Static sample output, so the page shows what the generator does before anyone types. */
+const EXAMPLE_PLAN = {
+  goal: "Find three new consulting clients",
+  steps: [
+    "Define your ideal client profile",
+    "Identify 20 prospective clients",
+    "Draft personalized outreach emails",
+    "Schedule discovery calls",
+    "Track replies and follow up",
+  ],
+};
 
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
@@ -81,31 +93,42 @@ export default async function Home({
         <Image
           src="/logo.png"
           alt="Mate-E logo"
-          width={176}
-          height={176}
-          className="h-32 w-32 sm:h-44 sm:w-44"
+          width={112}
+          height={112}
+          className="h-20 w-20 sm:h-28 sm:w-28"
           priority
         />
-        <p className="text-sm font-medium tracking-[0.08em] text-slate-500">Ahoy, I&rsquo;m Mate-E. I help you move things forward.</p>
         <div className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">
-            AI Task Manager for Consultants and Small Businesses
-          </h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Free AI Task List Generator</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Turn goals into actionable tasks, organize projects, and track client follow-ups. Free to start, full access for $3/month.
+            Turn any goal into actionable tasks with your AI project planner.
           </p>
         </div>
 
         {hasClerk ? <AuthResync nextTarget={bouncedFrom} /> : null}
 
-        {/* A full page load (not client navigation) lets Clerk refresh a stale session on the way in. */}
-        <a
-          href={hasClerk ? nextTarget : "/do"}
-          className="block w-full max-w-2xl rounded-[1.6rem] border border-teal-200 bg-white px-5 py-4 text-left text-lg text-teal-950 shadow-sm transition hover:border-teal-300 hover:bg-teal-50"
-        >
-          I have a thing. Help me move it forward...
-        </a>
+        <FreeTaskListGenerator
+          signUpHref={hasClerk ? "/sign-up" : "/do"}
+          example={
+            <section aria-labelledby="example-plan" className="mt-6 rounded-[1.6rem] border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Example goal</p>
+              <p className="mt-1 font-medium text-slate-900">{EXAMPLE_PLAN.goal}</p>
+              <h2 id="example-plan" className="mt-4 text-base font-semibold text-teal-950">Your AI-generated action plan</h2>
+              <ol className="mt-3 space-y-2">
+                {EXAMPLE_PLAN.steps.map((step, index) => (
+                  <li key={step} className="flex gap-3 text-sm text-slate-700">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-800">
+                      {index + 1}
+                    </span>
+                    {step}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          }
+        />
 
+        <p className="text-sm text-slate-600">AI task management for consultants and small businesses. Free to start, full access for $3/month.</p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           {hasClerk ? (
             <HomeClerkAuthControls nextTarget={nextTarget} />
@@ -121,19 +144,6 @@ export default async function Home({
         <Link href="/about" className="text-sm font-medium text-teal-700 underline-offset-4 hover:text-teal-900 hover:underline">
           What is Mate-E? Learn more →
         </Link>
-      </section>
-
-      <section
-        aria-labelledby="free-task-list-generator"
-        className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/88 p-8 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] backdrop-blur sm:p-12"
-      >
-        <div className="space-y-2">
-          <h2 id="free-task-list-generator" className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">
-            Free AI Task List Generator
-          </h2>
-          <p className="text-base leading-7 text-slate-700">Turn any goal into an actionable plan.</p>
-        </div>
-        <FreeTaskListGenerator signUpHref={hasClerk ? "/sign-up" : "/do"} />
       </section>
 
       <section aria-labelledby="planning-and-follow-ups" className="mx-auto w-full max-w-3xl text-center">

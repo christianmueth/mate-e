@@ -2,9 +2,9 @@
 export const SITE_URL = "https://mate-e.com";
 export const SITE_NAME = "Mate-E";
 
-export const HOME_TITLE = "Mate-E – AI Task Manager & Project Planner";
+export const HOME_TITLE = "Free AI Task List Generator & Project Planner | Mate-E";
 export const HOME_DESCRIPTION =
-  "Turn goals into actionable tasks, organize projects, and track client follow-ups with Mate-E. Free to start, full access for $3/month.";
+  "Generate actionable task lists and project plans with AI. No signup required. Organize tasks, schedule work and track client follow-ups with Mate-E.";
 
 export const ABOUT_TITLE = "AI Productivity Software for Consultants | Mate-E";
 export const ABOUT_DESCRIPTION =
