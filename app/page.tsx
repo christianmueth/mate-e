@@ -99,9 +99,11 @@ export default async function Home({
           priority
         />
         <div className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E · Your AI productivity workspace</p>
           <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Free AI Task List Generator</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Turn any goal into actionable tasks with your AI project planner.
+            Generate a plan, then bring it to life with Mate-E&rsquo;s AI-powered project management, calendar scheduling and email
+            follow-ups.
           </p>
         </div>
 
@@ -142,7 +144,7 @@ export default async function Home({
           )}
         </div>
         <Link href="/about" className="text-sm font-medium text-teal-700 underline-offset-4 hover:text-teal-900 hover:underline">
-          What is Mate-E? Learn more →
+          Explore the full AI workspace →
         </Link>
       </section>
 
