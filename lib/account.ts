@@ -73,7 +73,7 @@ export async function exportUserData(userId: string) {
       take,
       select: { contactName: true, contactEmail: true, subject: true, reason: true, sentAt: true, status: true, createdAt: true },
     }),
-    prisma.betaTester.findMany({ where, select: { email: true, createdAt: true, approvedAt: true, startedAt: true } }),
+    prisma.betaTester.findMany({ where, select: { email: true, createdAt: true, approvedAt: true, startedAt: true, promoCode: true } }),
   ]);
 
   return {

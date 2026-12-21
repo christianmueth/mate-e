@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { confirmDialog } from "@/components/AppDialog";
 
-type Tester = { email: string; asked: string; status: "pending" | "approved" | "started" };
+type Tester = { email: string; asked: string; status: "pending" | "approved" | "started"; code?: string | null };
 
 const STATUS = {
   pending: { label: "Waiting for you", tone: "bg-amber-50 text-amber-900" },
@@ -74,7 +74,7 @@ export default function BetaTesterList({ initial, open }: { initial: Tester[]; o
             <li key={tester.email} className="ai-card flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate text-sm font-semibold text-slate-950">{tester.email}</p>
-                <p suppressHydrationWarning className="text-xs text-slate-500">Added {new Date(tester.asked).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</p>
+                <p suppressHydrationWarning className="text-xs text-slate-500">Added {new Date(tester.asked).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}{tester.code ? ` with code ${tester.code}` : ""}</p>
               </div>
               <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[tester.status].tone}`}>{STATUS[tester.status].label}</span>
               {tester.status === "pending" ? (

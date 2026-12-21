@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 
 type State = "visitor" | "none" | "pending" | "approved";
 
-/** The beta program on the Billing page: ask to join, then start the free 30 days once approved. */
+/** The beta program on the Billing page: enter a beta code to start the free 30 days, or ask to join and wait to be approved. */
 export default function BetaProgramCard({ initial }: { initial: State }) {
   const [state, setState] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
 
   async function send(url: string, body?: unknown) {
     const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
@@ -18,13 +19,31 @@ export default function BetaProgramCard({ initial }: { initial: State }) {
     return data;
   }
 
+  async function startTrial() {
+    const { url } = await send("/api/billing/checkout", { beta: true });
+    if (!url) throw new Error("Couldn't start your trial. Please try again.");
+    window.location.assign(url);
+  }
+
+  async function submitCode(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await send("/api/beta", { code: code.trim() });
+      setState("approved");
+      await startTrial();
+      return;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "That didn't work. Please try again.");
+    }
+    setBusy(false);
+  }
+
   async function act() {
     setBusy(true);
     try {
       if (state === "approved") {
-        const { url } = await send("/api/billing/checkout", { beta: true });
-        if (!url) throw new Error("Couldn't start your trial. Please try again.");
-        window.location.assign(url);
+        await startTrial();
         return;
       }
       setState((await send("/api/beta")).state ?? "pending");
@@ -51,6 +70,17 @@ export default function BetaProgramCard({ initial }: { initial: State }) {
           </button>
         )}
       </div>
+      {state === "visitor" ? (
+        <p className="mt-3 text-sm text-slate-700">Have a beta code? Create your account, then enter it here.</p>
+      ) : state !== "approved" ? (
+        <form onSubmit={submitCode} className="mx-auto mt-5 max-w-sm">
+          <label htmlFor="beta-code" className="text-sm font-medium text-slate-900">Have a beta code? Start right away.</label>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <input id="beta-code" required maxLength={100} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)} placeholder="Enter your code" className="min-w-0 flex-1 basis-40 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm uppercase text-slate-900 outline-none placeholder:normal-case" />
+            <button type="submit" disabled={busy} className="rounded-full border border-teal-300 bg-white px-5 py-2.5 text-sm font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-60">{busy ? "One moment…" : "Use code"}</button>
+          </div>
+        </form>
+      ) : null}
       <p className="mt-3 text-xs text-slate-500">After 30 days you go back to the free plan. You&rsquo;re never charged unless you add a card.</p>
     </section>
   );

@@ -1,9 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { betaOpen, canManageBeta, normalizeEmail } from "@/lib/beta";
+import { canManageBeta, normalizeEmail } from "@/lib/beta";
+import { approveTester } from "@/lib/betaEmails";
 import { prisma } from "@/lib/db";
-import { sendEmail } from "@/lib/email";
-import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,18 +23,7 @@ export async function POST(request: Request) {
     }
     if (body.action !== "approve") return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
 
-    const existing = await prisma.betaTester.findUnique({ where: { email }, select: { approvedAt: true } });
-    if (existing?.approvedAt) return NextResponse.json({ ok: true, emailed: false });
-    await prisma.betaTester.upsert({ where: { email }, create: { email, approvedAt: new Date() }, update: { approvedAt: new Date() } });
-    if (!betaOpen()) return NextResponse.json({ ok: true, emailed: false });
-
-    const result = await sendEmail({
-      to: email,
-      subject: "Your Mate-E beta access is ready",
-      html: `<p>Hi,</p><p>You're in. Your 30 days of Mate-E Premium are ready, free and with no credit card.</p><p><a href="${SITE_URL}/billing#beta">Start your 30 days</a></p><p>Sign in with this email address (${email.replace(/&/g, "&amp;")}). When the 30 days are over you go back to the free plan, and you won't be charged.</p><p>All I ask is for your honest feedback.</p><p>Christian, Mate-E</p>`,
-    });
-    if (!result.ok) console.error("[AdminBeta] email failed:", result.reason);
-    return NextResponse.json({ ok: true, emailed: result.ok, ...(result.ok ? {} : { emailError: result.reason }) });
+    return NextResponse.json({ ok: true, ...(await approveTester(email)) });
   } catch (error) {
     console.error("[AdminBeta] POST failed:", error);
     return NextResponse.json({ ok: false, error: "That didn't work. Please try again." }, { status: 500 });
