@@ -58,6 +58,8 @@ export const ANALYTICS_EVENTS = [
   "active_day",
   // Public homepage task list generator (no account); also its per-visitor rate limit.
   "public_task_plan",
+  // The same generator, called by AI apps through the public MCP server (/api/mcp).
+  "mcp_task_plan",
   // Monetization
   "upgrade_clicked",
   "checkout_started",

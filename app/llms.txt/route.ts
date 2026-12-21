@@ -23,6 +23,10 @@ ${SITE_NAME} is a personal AI assistant for work, made for consultants, freelanc
 - [About](${SITE_URL}/about): ${ABOUT_DESCRIPTION}
 - [Pricing and plans](${SITE_URL}/billing): Free and Premium compared, with pricing questions answered.
 
+## For AI assistants
+
+- MCP server: ${SITE_URL}/api/mcp (Streamable HTTP, no sign-in). Its create_task_plan tool turns a goal into an ordered task list.
+
 ## Policies
 
 - [Privacy Policy](${SITE_URL}/privacy): what Mate-E collects, how Google Calendar and Gmail data is used, and how to export or delete your data.
