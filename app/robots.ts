@@ -4,6 +4,8 @@ import { SITE_URL } from "@/lib/site";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
+      // Link previews: X reads any page someone shares, and its image.
+      { userAgent: "Twitterbot", allow: "/" },
       {
         userAgent: "*",
         allow: "/",
