@@ -18,6 +18,8 @@ const isPublicRoute = createRouteMatcher([
   "/api/webhooks/stripe(.*)",
   // Homepage task list generator for visitors; rate limited per visitor and per day.
   "/api/public/task-plan",
+  // Public MCP server for AI apps: free tools only, no account data, rate limited.
+  "/api/mcp",
   // Vercel Cron sends no session; each cron route checks CRON_SECRET itself.
   "/api/cron(.*)",
   // Links in briefing emails; each checks a signed token.
