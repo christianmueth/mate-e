@@ -50,3 +50,26 @@ body {
 .capture-doc img.ProseMirror-selectednode { outline: 3px solid #22d3ee; }
 .capture-doc mark { border-radius: 2px; padding: 0 0.1em; }
 .capture-doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #94a3b8; float: left; height: 0; pointer-events: none; }
+
+/* Scroll-in animation (components/Reveal.tsx). */
+.reveal[data-reveal="hidden"] { opacity: 0; }
+.reveal-drop[data-reveal="hidden"] { transform: translateY(-36px); }
+.reveal-pop[data-reveal="hidden"] { transform: translateY(32px) scale(0.9); }
+.reveal[data-reveal="shown"] { transition: opacity 0.5s ease-out, transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1); }
+@media print { .reveal[data-reveal="hidden"] { opacity: 1; transform: none; } }
+
+/* Feature cards that light up on hover (or tap, on touch screens). */
+.glow-card { transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.25s ease; }
+.glow-card-icon { transition: background-color 0.25s ease, color 0.25s ease, transform 0.25s ease; }
+.glow-card:hover {
+  transform: translateY(-6px);
+  border-color: #2dd4bf;
+  background-color: #f0fdfa;
+  background-image: radial-gradient(circle at top left, rgba(45, 212, 191, 0.32), transparent 65%);
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.22), 0 18px 44px rgba(20, 184, 166, 0.3);
+}
+.glow-card:hover .glow-card-icon { background-color: #0d9488; color: #ffffff; transform: scale(1.1) rotate(-4deg); }
+@media (prefers-reduced-motion: reduce) {
+  .glow-card, .glow-card-icon { transition: none; }
+  .glow-card:hover, .glow-card:hover .glow-card-icon { transform: none; }
+}
