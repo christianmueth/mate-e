@@ -3,7 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
-import { CaptureBriefingPreview } from "@/components/ProductPreviews";
+import ProductCarousel from "@/components/ProductCarousel";
+import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD } from "@/lib/site";
 
@@ -140,13 +141,9 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
-          <figure className="mx-auto mt-6 max-w-4xl">
-            <CaptureBriefingPreview />
-            <figcaption className="mt-3 text-center text-sm text-slate-600">
-              A capture briefing: Mate-E turns notes, links and documents into an editable summary with decisions and action items.
-            </figcaption>
-          </figure>
         </section>
+
+        <ProductCarousel slides={PRODUCT_SLIDES} label="A closer look at Mate-E" />
 
         <FaqSection id="about-faq" title="Questions from consultants and small businesses" items={ABOUT_FAQ} className="max-w-5xl" />
 
