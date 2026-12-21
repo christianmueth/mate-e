@@ -14,6 +14,8 @@ import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/capt
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
 import { EXPORT_FORMATS, type ExportFormat } from "@/lib/captureExport";
 import { captureHref } from "@/lib/routes";
+import { OpenInGmail } from "@/components/EmailDraftActions";
+import { briefingAsEmail } from "@/lib/emailText";
 import CaptureEmailPanel from "@/components/CaptureEmailPanel";
 import { confirmDialog } from "@/components/AppDialog";
 
@@ -223,7 +225,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
               </button>
             </div>
           ) : briefing ? (
-            <div className="flex gap-2 print:hidden">
+            <div className="flex flex-wrap gap-2 print:hidden">
               {briefing.deckId ? (
                 <>
                   <button type="button" onClick={startEditing} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
@@ -237,6 +239,10 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
               <button type="button" onClick={() => void copy()} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
                 Copy
               </button>
+              <OpenInGmail
+                email={briefingAsEmail(briefing.title, briefing.notes)}
+                className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+              />
               <div ref={downloadRef} className="relative">
                 <button
                   type="button"

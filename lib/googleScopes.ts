@@ -7,8 +7,10 @@ export const CALENDAR_SCOPES = [CALENDAR_READONLY_SCOPE, CALENDAR_EVENTS_SCOPE];
 /** Read mail, to notice replies to follow-ups and summarize their threads (Google "restricted" scope). */
 export const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 /**
- * Save drafts to Gmail and send email the user reviewed, only when they press Send or schedule it
- * (Google "restricted" scope). Mate-E never sends on its own.
+ * Send email the user reviewed, only when they press Send or schedule it (Google "sensitive"
+ * scope). It can't read, create or change drafts. Mate-E never sends on its own.
  */
-export const GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
-export const GMAIL_SCOPES = [GMAIL_READONLY_SCOPE, GMAIL_COMPOSE_SCOPE];
+export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+/** What Mate-E asked for before gmail.send. No longer requested; connections that still hold it can send with it. */
+export const LEGACY_GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
+export const GMAIL_SCOPES = [GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE];

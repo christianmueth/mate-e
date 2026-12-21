@@ -521,7 +521,7 @@ model StudentState {
 /// Two-way sync between a user's Mate-E calendar and their Google primary calendar.
 /// OAuth tokens are held by Clerk, never here.
 // Gmail for follow-ups (build guide: email integration): notice replies, summarize threads,
-// save drafts. Tokens stay with Clerk; no mail content is stored.
+// send reviewed email. Tokens stay with Clerk; no mail content is stored.
 model GmailConnection {
   id            String    @id @default(cuid())
   userId        String    @unique

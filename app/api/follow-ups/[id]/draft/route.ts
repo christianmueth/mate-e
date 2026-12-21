@@ -6,7 +6,7 @@ import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/follow-ups/:id/draft — { timeZone?, tone?, instruction? } → { subject, message, mailto, tone, inThread, instruction }.
+// POST /api/follow-ups/:id/draft — { timeZone?, tone?, instruction? } → { subject, message, tone, inThread, instruction }.
 // A nudge, or with an instruction a reply saying that. Mate-E drafts; the user sends.
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {

@@ -19,7 +19,6 @@ const USAGE_LABELS: Record<string, string> = {
   web_research: "Web searches",
   agent_job_started: "Background jobs started",
   gmail_connected: "Gmail connected",
-  gmail_draft_saved: "Drafts saved to Gmail",
   briefing_action: "Actions taken from briefings",
   memory_edited: "Memory edited",
   assistant_action_undone: "Assistant actions undone",

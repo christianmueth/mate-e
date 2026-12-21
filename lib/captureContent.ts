@@ -21,7 +21,9 @@ export function notesToPlainText(notes: string) {
     .replace(/<\/p>\s*<\/li>/gi, "</li>")
     .replace(/<li[^>]*>\s*<p[^>]*>/gi, "<li>")
     .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, "\n[image: $1]\n")
-    .replace(/<(br|\/p|\/h[1-6]|\/li|\/blockquote|\/pre)\s*\/?>/gi, "\n")
+    // A new paragraph is a blank line, so an email keeps its spacing.
+    .replace(/<\/(p|h[1-6]|blockquote|pre)\s*>/gi, "\n\n")
+    .replace(/<(br|\/li|\/ul|\/ol)\s*\/?>/gi, "\n")
     .replace(/<li[^>]*>/gi, "- ")
     .replace(/<[^>]+>/g, "")
     .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name] ?? "")

@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const ACTIONS: ComposeAction[] = ["send", "schedule", "draft"];
+const ACTIONS: ComposeAction[] = ["send", "schedule"];
 
 function failure(error: unknown, fallback: string) {
   if (error instanceof OutboxError || error instanceof GmailError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
@@ -28,9 +28,9 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/emails — { action: "send" | "schedule" | "draft", followUpId? | deckId? | standalone: true, to, subject, body, sendAt?, checkBackDays?, contactName? }.
-// Only ever called when the user presses Send, Schedule or Save to Gmail drafts.
-// { action: "track", to, contactName?, subject?, checkBackDays? }: the user sent it from their own mail app; wait for the reply.
+// POST /api/emails — { action: "send" | "schedule", followUpId? | deckId? | standalone: true, to, subject, body, sendAt?, checkBackDays?, contactName? }.
+// Only ever called when the user presses Send or Schedule.
+// { action: "track", to, contactName?, subject?, checkBackDays? }: the user sent it themselves, from Gmail or elsewhere; wait for the reply.
 export async function POST(request: Request) {
   const userId = await getRouteUserId();
   if (!userId) return unauthorizedResponse();

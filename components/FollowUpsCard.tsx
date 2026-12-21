@@ -8,7 +8,8 @@ import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import WaitOnForm, { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { useUser } from "@clerk/nextjs";
 import { clerkErrorText, startGoogleConsent } from "@/lib/googleConsent";
-import EmailComposer, { PendingEmailNotice, type ComposeResult, type OutgoingEmail } from "@/components/EmailComposer";
+import EmailComposer, { PendingEmailNotice, type OutgoingEmail } from "@/components/EmailComposer";
+import { OpenInGmail, SaveToCaptures } from "@/components/EmailDraftActions";
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
 import NewEmail from "@/components/NewEmail";
 import ThreadPicker from "@/components/ThreadPicker";
@@ -43,7 +44,7 @@ const TONES: Array<{ tone: Tone; label: string }> = [
   { tone: "friendly", label: "Friendly" },
   { tone: "firm", label: "Firm" },
 ];
-type Draft = { subject: string; message: string; mailto: string | null; tone: Tone; inThread: boolean; instruction: string | null; sources?: WebSource[]; version: number };
+type Draft = { subject: string; message: string; tone: Tone; inThread: boolean; instruction: string | null; sources?: WebSource[]; version: number };
 type Summary = { summary: string | null; url: string | null; found: boolean };
 type GmailState = {
   access: "allowed" | "upgrade" | "unavailable";
@@ -296,7 +297,7 @@ export default function FollowUpsCard() {
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't draft that.");
       setDrafts((current) => ({
         ...current,
-        [item.id]: { subject: data.subject, message: data.message, mailto: data.mailto, tone: data.tone ?? "direct", inThread: Boolean(data.inThread), instruction: data.instruction ?? null, sources: data.sources ?? [], version: (current[item.id]?.version ?? 0) + 1 },
+        [item.id]: { subject: data.subject, message: data.message, tone: data.tone ?? "direct", inThread: Boolean(data.inThread), instruction: data.instruction ?? null, sources: data.sources ?? [], version: (current[item.id]?.version ?? 0) + 1 },
       }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't draft that.");
@@ -314,8 +315,7 @@ export default function FollowUpsCard() {
     });
   }
 
-  function composed(item: FollowUp, result: ComposeResult) {
-    if (result.action === "draft") return;
+  function composed(item: FollowUp) {
     closeDraft(item.id);
     void load();
     changed();
@@ -495,9 +495,11 @@ export default function FollowUpsCard() {
                 inThread={current.inThread}
                 initialBody={current.message}
                 canSend={gmailOn}
+                gmailAccount={gmail?.connection?.account}
+                toName={item.contactName}
                 sendHint={sendHint}
                 checkBack="always"
-                onDone={(result) => composed(item, result)}
+                onDone={() => composed(item)}
                 extra={sentMyself}
               />
             ) : (
@@ -512,6 +514,8 @@ export default function FollowUpsCard() {
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
+                  {item.channel === "email" ? <OpenInGmail email={{ subject: current.subject || `Following up: ${item.taskTitle}`, body: current.message }} account={gmail?.connection?.account} /> : null}
+                  {item.channel === "email" ? <SaveToCaptures key={current.version} email={{ subject: current.subject || `Following up: ${item.taskTitle}`, body: current.message }} toName={item.contactName} followUpId={item.id} disabled={busy !== null} /> : null}
                   <button type="button" onClick={() => void copy(current.message)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100">
                     Copy
                   </button>
@@ -542,7 +546,7 @@ export default function FollowUpsCard() {
         onDisconnect={() => void disconnectGmail()}
         onSuggest={(enabled, scanOnly) => void setSuggest(enabled, scanOnly)}
       />
-      {composing ? <NewEmail canSend={gmailOn} sendHint={sendHint} onClose={() => setComposing(false)} /> : null}
+      {composing ? <NewEmail canSend={gmailOn} gmailAccount={gmail?.connection?.account} sendHint={sendHint} onClose={() => setComposing(false)} /> : null}
 
       {replies.length ? (
         <Group title="New replies" tone="text-emerald-800">

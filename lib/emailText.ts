@@ -1,4 +1,4 @@
-import { notesToPlainText } from "@/lib/captureContent";
+import { HTML_MARKER, notesToPlainText } from "@/lib/captureContent";
 
 /** Markdown marks that don't belong in a plain-text email. */
 function plain(line: string) {
@@ -63,4 +63,35 @@ export function emailFromNotes(notes: string): { subject: string; body: string; 
   }
   const body = bodyLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return subject && body ? { subject, body, to: to || null, toName } : null;
+}
+
+/** Any briefing as an email to open: the email it holds, or its title as the subject and its text as the body. */
+export function briefingAsEmail(title: string, notes: string): { to: string | null; subject: string; body: string } {
+  const email = emailFromNotes(notes);
+  if (email) return { to: email.to, subject: email.subject, body: email.body };
+  return { to: null, subject: title.trim(), body: notesToPlainText(notes).replace(/\r\n/g, "\n").split("\n").map(plain).join("\n").trim() };
+}
+
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** A drafted email as capture text, in the form emailFromNotes reads back: To, Subject, then the message. */
+export function emailAsNotes(email: { to?: string | null; toName?: string | null; subject: string; body: string }) {
+  const to = email.to?.trim() ?? "";
+  const name = (email.toName ?? "").replace(/[<>()"]/g, "").trim();
+  const toLine = to ? `To: ${name && name.toLowerCase() !== to.toLowerCase() ? `${name} (${to})` : to}` : name ? `To: ${name}` : "";
+  const head = [toLine, email.subject.trim() ? `Subject: ${email.subject.trim()}` : ""].filter(Boolean).join("\n");
+  const blocks = [head, ...email.body.replace(/\r\n/g, "\n").trim().split(/\n{2,}/)].filter(Boolean);
+  return `${HTML_MARKER}${blocks.map((block) => `<p>${escapeHtml(block).replace(/\n/g, "<br>")}</p>`).join("")}`;
+}
+
+/** Longest link that Gmail reliably opens. */
+export const MAX_GMAIL_URL = 6000;
+
+/** Gmail's compose window with the email filled in. A plain link: it needs no permission from the user. */
+export function gmailComposeUrl(email: { to?: string | null; subject: string; body: string }, account?: string | null) {
+  const to = email.to?.trim() ?? "";
+  const fields: Array<[string, string]> = [["view", "cm"], ["fs", "1"], ["to", /^[^\s@]+@[^\s@]+$/.test(to) ? to : ""], ["su", email.subject.trim()], ["body", email.body.replace(/\r?\n/g, "\r\n")]];
+  // Opens the account Mate-E is connected to when several are signed in.
+  if (account) fields.unshift(["authuser", account]);
+  return `https://mail.google.com/mail/?${fields.filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&")}`;
 }

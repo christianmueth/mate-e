@@ -18,7 +18,7 @@ export type PlanFeatures = {
   /** Morning briefing: every day, or a weekly digest on Mondays. */
   briefing: "daily" | "weekly";
   calendarSync: boolean;
-  /** Gmail for follow-ups (reply detection, thread summaries, drafts). */
+  /** Gmail for follow-ups (reply detection, thread summaries, sending). */
   gmail: boolean;
   /** Active follow-ups at a time; null = unlimited. */
   followUps: number | null;

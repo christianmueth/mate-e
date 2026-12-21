@@ -35,7 +35,7 @@ const FEATURES = [
   {
     title: "Email that sounds like you",
     body: "Say what you want to get across and get a draft in your voice, ready to edit.",
-    points: ["Send from Gmail", "Schedule", "Save to drafts"],
+    points: ["Send from Gmail", "Schedule", "Open drafts in Gmail"],
     icon: "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm-1 1.5 9 6 9-6",
   },
   {
@@ -110,7 +110,7 @@ const GMAIL_USES = [
   "Let you know in Mate-E when they reply: on your Do page, with a count in the top bar.",
   "If you turn it on, suggest follow-ups from your recent sent email that are still waiting for an answer, with the reason. You choose what to track.",
   "Summarize your email thread with that person when you ask.",
-  "Use that thread to draft your nudge or reply, and save the draft to your Gmail drafts when you ask.",
+  "Use that thread to draft your nudge or reply, for you to edit and send.",
   "Suggest people as you type in a \u201cTo\u201d box, from the names and addresses on your recent email (never the message text).",
   "Send a follow-up or a drafted email from your Gmail after you review it and press Send, or at a time you pick. You can cancel a scheduled email until it goes out.",
 ];
@@ -275,7 +275,7 @@ export default function AboutPage() {
                   </summary>
                 <p className="mt-3 text-sm leading-6 text-slate-600">
                   You can connect Gmail so Mate-E keeps track of the people you&rsquo;re waiting on. Connecting is optional. If you connect,
-                  Mate-E asks to <strong>read your email, create drafts and send email</strong>, and uses that access only for the follow-ups you set up and the emails it drafts for you, to:
+                  Mate-E asks to <strong>read your email and send email</strong>, and uses that access only for the follow-ups you set up and the emails it drafts for you, to:
                 </p>
                 <ul className="mt-3 list-disc space-y-1.5 pl-6 text-sm leading-6 text-slate-600">
                   {GMAIL_USES.map((use) => <li key={use}>{use}</li>)}
