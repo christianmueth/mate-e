@@ -9,7 +9,7 @@ import { prisma } from "@/lib/db";
  */
 
 /** Turn on once the trial has been checked in Stripe's sandbox. BETA_PROGRAM=on opens it for one environment. */
-const BETA_LIVE = false;
+const BETA_LIVE = true;
 
 export const BETA_TRIAL_DAYS = 30;
 
