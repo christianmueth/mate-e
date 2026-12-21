@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/AnimatedLogo";
 import CaptureLibrary from "@/components/CaptureLibrary";
 import CaptureAssistant, { type CapturePreview } from "@/components/CaptureAssistant";
 import dynamic from "next/dynamic";
@@ -130,6 +131,22 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
   const [deleting, setDeleting] = useState(false);
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [preview, setPreview] = useState<CapturePreview | null>(null);
+  // On phones the Mate-E panel is a sheet over the page, opened from a button that stays in view.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+  const hasPreview = Boolean(preview);
+  useEffect(() => {
+    if (!hasPreview || !window.matchMedia("(max-width: 767px)").matches) return;
+    // The suggested version is shown on the page, so get the sheet out of its way.
+    setSheetOpen(false);
+    articleRef.current?.scrollIntoView({ block: "start" });
+  }, [hasPreview]);
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setSheetOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheetOpen]);
   const showing = !editing && preview ? { ...briefing, title: preview.title, notes: preview.notes } : briefing;
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
@@ -190,7 +207,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
   }
 
   return (
-    <div className="mx-auto grid max-w-[1200px] gap-6 p-4 md:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mx-auto grid max-w-[1200px] gap-6 p-4 pb-24 md:grid-cols-[minmax(0,1fr)_280px] md:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <main className="min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href="/capture" className="text-sm font-medium text-slate-600 hover:text-slate-950">
@@ -262,7 +279,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
             <div className="h-4 w-2/3 rounded bg-slate-200" />
           </div>
         ) : (
-          <article className={!editing && preview ? "rounded-[1.5rem] border-2 border-emerald-300 bg-white p-6 shadow-sm md:p-8" : "rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8"}>
+          <article ref={articleRef} className={!editing && preview ? "scroll-mt-20 rounded-[1.5rem] border-2 border-emerald-300 bg-white p-6 shadow-sm md:p-8" : "rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8"}>
             {!editing && preview ? (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 print:hidden">
                 <div className="min-w-0">
@@ -327,8 +344,16 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
         )}
       </main>
 
-      <aside className="flex flex-col gap-4 print:hidden lg:sticky lg:top-6 lg:h-[calc(100vh-6.5rem)]">
-        <div className="flex h-[32rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm lg:h-auto lg:flex-[2]">
+      {/* Sits just under the 64px site header and always fits the window, however far the briefing scrolls. */}
+      <aside className="flex min-w-0 flex-col gap-4 print:hidden md:sticky md:top-[5.5rem] md:h-[calc(100dvh-6.5rem)] md:self-start">
+        {sheetOpen ? <div aria-hidden="true" onClick={() => setSheetOpen(false)} className="fixed inset-0 z-[55] bg-slate-950/30 md:hidden" /> : null}
+        <div
+          id="capture-assistant-panel"
+          className={`${sheetOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-[56] h-[min(34rem,85dvh)] flex-col rounded-t-[1.5rem] border border-slate-200 bg-white p-4 shadow-2xl md:static md:z-auto md:flex md:h-auto md:min-h-0 md:flex-[2] md:overflow-y-auto md:rounded-[1.5rem] md:shadow-sm`}
+        >
+          <button type="button" onClick={() => setSheetOpen(false)} className="mb-2 self-end rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 md:hidden">
+            Close
+          </button>
           <CaptureAssistant
             currentId={briefing?.deckId || undefined}
             currentTitle={briefing?.title}
@@ -345,13 +370,25 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
             }}
           />
         </div>
-        <div className="flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm lg:max-h-none lg:min-h-[13rem] lg:flex-1">
+        <div className="flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm md:max-h-none md:min-h-[13rem] md:flex-1 md:[@media(max-height:640px)]:hidden">
           <CaptureLibrary currentId={briefing?.deckId || undefined} compact refreshKey={libraryVersion} />
           <Link href="/capture" className="mt-3 rounded-full bg-slate-950 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800">
             New capture
           </Link>
         </div>
       </aside>
+      {!sheetOpen ? (
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          aria-controls="capture-assistant-panel"
+          aria-expanded={false}
+          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border border-teal-200 bg-white py-2 pl-2 pr-4 text-sm font-semibold text-slate-950 shadow-lg print:hidden md:hidden"
+        >
+          <LogoMark small />
+          Edit with Mate-E
+        </button>
+      ) : null}
     </div>
   );
 }
