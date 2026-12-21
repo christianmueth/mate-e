@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import styles from "./AnimatedLogo.module.css";
 
 /**
- * The Mate-E robot, alive: it powers on in front of a glowing core, its eyes blink and follow the
+ * The Mate-E robot, alive: it powers on in front of a pale blue sphere, its eyes blink and follow the
  * pointer, its chest shows a live readout and its spyglass scans. Everything is CSS and SVG over
  * /logo-base.webp, which is /logo.png with the eyes, smile and chart erased so they can be drawn
  * here. All drawings share the artwork's 1000 x 1000 coordinates.
@@ -73,9 +73,9 @@ export default function AnimatedLogo({ className = "" }: { className?: string })
       <svg aria-hidden="true" viewBox="0 0 1000 1000" className={styles.layer}>
         <defs>
           <radialGradient id="logo-core" cx="50%" cy="42%" r="62%">
-            <stop offset="0" stopColor="#12616b" />
-            <stop offset="0.5" stopColor="#0a2f45" />
-            <stop offset="1" stopColor="#050d1f" />
+            <stop offset="0" stopColor="#f6fdff" />
+            <stop offset="0.5" stopColor="#e3f5fe" />
+            <stop offset="1" stopColor="#c6e9fa" />
           </radialGradient>
           <linearGradient id="logo-rim" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#5eead4" />
@@ -83,7 +83,7 @@ export default function AnimatedLogo({ className = "" }: { className?: string })
             <stop offset="1" stopColor="#818cf8" />
           </linearGradient>
           <pattern id="logo-grid" width="46" height="46" patternUnits="userSpaceOnUse">
-            <path d="M46 0H0V46" fill="none" stroke="#5eead4" strokeOpacity="0.16" strokeWidth="1.5" />
+            <path d="M46 0H0V46" fill="none" stroke="#0284c7" strokeOpacity="0.13" strokeWidth="1.5" />
           </pattern>
           <clipPath id="logo-disc"><circle cx="500" cy="500" r="372" /></clipPath>
         </defs>
