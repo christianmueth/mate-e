@@ -125,7 +125,10 @@ body {
 .ai-card:hover, .ai-card:focus-within, .ai-glow:hover { box-shadow: 0 18px 50px rgba(13, 148, 136, 0.15), 0 2px 8px rgba(15, 23, 42, 0.05); }
 .ai-glow:hover { border-color: #2dd4bf; }
 
-/* Buttons and pills light up. The whiteboard (.ai-quiet) is left out. */
+/* Dots behind the capture board. */
+.ai-board-grid { background-color: #fbfffe; background-image: radial-gradient(circle, #b9dcdc 1.1px, transparent 1.6px); }
+
+/* Buttons and pills light up. The drawing area of the whiteboard (.ai-quiet) is left out. */
 .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(.ai-quiet *) {
   transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, background-position 0.45s ease, border-color 0.18s ease, color 0.18s ease, width 0.25s ease;
 }

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/AnimatedLogo";
 import { upload } from "@vercel/blob/client";
 import { uploadCaptureImage } from "@/components/CaptureEditor";
 import { captureHref } from "@/lib/routes";
@@ -386,6 +387,18 @@ export default function CreateForm({
       )}
 
       {isMinimalCapture ? (
+        <div className="flex items-start gap-3">
+          <LogoMark busy={pending} />
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-950">New capture briefing</h2>
+            <p role="status" className={`mt-0.5 text-sm ${pending ? "ai-shimmer w-fit" : "text-slate-600"}`}>
+              {pending ? "Mate-E is turning this into a briefing…" : "Paste notes, write, or upload a file. Mate-E turns it into a capture briefing you can come back to."}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {isMinimalCapture ? (
         <div
           className="space-y-4"
           onDragOver={(event) => {
@@ -403,15 +416,17 @@ export default function CreateForm({
             attachDropped(event.dataTransfer.files);
           }}
         >
-          <textarea
-            ref={writeRef}
-            name="writeContent"
-            rows={12}
-            value={captureContent}
-            onChange={(e) => setCaptureContent(e.target.value)}
-            placeholder={dropping ? "Let go to attach your file" : "What do you need to remember? Write, paste, or drop a file here."}
-            className={`min-h-[280px] w-full rounded-[1.5rem] border border-slate-300 px-4 py-4 text-base text-slate-900 outline-none focus:border-slate-900 ${dropping ? "ai-drop" : ""}`}
-          />
+          <div className={`ai-composer ${pending ? "ai-composer-busy" : ""}`} style={{ borderRadius: "1.5rem" }}>
+            <textarea
+              ref={writeRef}
+              name="writeContent"
+              rows={12}
+              value={captureContent}
+              onChange={(e) => setCaptureContent(e.target.value)}
+              placeholder={dropping ? "Let go to attach your file" : "What do you need to remember? Write, paste, or drop a file here."}
+              className={`block min-h-[280px] w-full rounded-[1.4rem] bg-white px-4 py-4 text-base text-slate-900 outline-none ${dropping ? "ai-drop" : ""}`}
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <input
               ref={uploadRef}

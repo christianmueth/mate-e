@@ -388,16 +388,14 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
 
 /** Email the user that the job is done (or failed). The Do page shows it either way. */
 async function notify(jobId: string) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
   const job = await prisma.agentJob.findUnique({
     where: { id: jobId },
     select: { id: true, status: true, instruction: true, summary: true, deckId: true, error: true, notifiedAt: true, user: { select: { clerkUserId: true } } },
   });
-  if (!job || job.notifiedAt || !apiKey || !from || !job.user.clerkUserId) return;
-  const { clerkClient } = await import("@clerk/nextjs/server");
-  const user = await (await clerkClient()).users.getUser(job.user.clerkUserId).catch(() => null);
-  const to = user?.emailAddresses.find((address) => address.id === user.primaryEmailAddressId)?.emailAddress ?? user?.emailAddresses[0]?.emailAddress;
+  if (!job || job.notifiedAt || !job.user.clerkUserId) return;
+  const { canSendEmail, emailAddressFor, sendEmail } = await import("@/lib/email");
+  if (!canSendEmail()) return;
+  const to = await emailAddressFor(job.user.clerkUserId);
   if (!to) return;
   const { getAppUrl } = await import("@/lib/stripe");
   const base = getAppUrl().replace(/\/$/, "");
@@ -415,10 +413,9 @@ async function notify(jobId: string) {
       <a href="${escape(ready ? link : `${base}/do`)}" style="display:inline-block;padding:10px 16px;border-radius:999px;background:#0f172a;color:#fff;text-decoration:none;font-size:14px">${ready ? "Open the document" : "Open Mate-E"}</a>
       ${ready ? `<p style="margin:16px 0 0;font-size:13px;color:#64748b">Suggested next goals are waiting on your Do page.</p>` : ""}
     </div></body></html>`;
-  const { Resend } = await import("resend");
-  const response = await new Resend(apiKey).emails.send({ from, to, subject, html });
-  if (response.error) {
-    console.error("[agents] Resend failed:", response.error);
+  const result = await sendEmail({ to, subject, html });
+  if (!result.ok) {
+    console.error("[agents] Resend failed:", result.reason);
     return;
   }
   await prisma.agentJob.update({ where: { id: job.id }, data: { notifiedAt: new Date() } });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/AnimatedLogo";
 import type { UsageEntitlement } from "@/lib/subscriptionAccess";
 import {
   additionBounds,
@@ -1108,13 +1109,13 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   }, [annotations.length, boardImages.length, notes.length, selectedImageIds.length, selectedNoteIds.length, selectedShapeIds.length, selectedStrokeIds.length, shapes.length, strokes.length]);
 
   const toolRail = [
-    { mode: "select" as ToolMode, short: "Sel", label: "Select" },
-    { mode: "draw" as ToolMode, short: "Pen", label: "Draw" },
-    { mode: "erase" as ToolMode, short: "Erase", label: "Eraser" },
-    { mode: "pan" as ToolMode, short: "Pan", label: "Pan" },
-    { mode: "rectangle" as ToolMode, short: "Box", label: "Rectangle" },
-    { mode: "arrow" as ToolMode, short: "Arr", label: "Arrow" },
-    { mode: "note" as ToolMode, short: "Note", label: "Sticky note" },
+    { mode: "select" as ToolMode, icon: "M5 3l14 8-6 1.5L10 19 5 3Z", label: "Select" },
+    { mode: "draw" as ToolMode, icon: "M4 20l1-4L16 5l3 3L8 19l-4 1Z", label: "Draw" },
+    { mode: "erase" as ToolMode, icon: "M8 19h12M4 14 13 5l6 6-8 8H8l-4-4v-1Z", label: "Eraser" },
+    { mode: "pan" as ToolMode, icon: "M12 3v18M3 12h18M9.5 5.5 12 3l2.5 2.5M9.5 18.5 12 21l2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5", label: "Pan" },
+    { mode: "rectangle" as ToolMode, icon: "M4 6h16v12H4V6Z", label: "Rectangle" },
+    { mode: "arrow" as ToolMode, icon: "M5 19 19 5m0 0h-8m8 0v8", label: "Arrow" },
+    { mode: "note" as ToolMode, icon: "M5 4h14v10l-5 6H5V4Zm9 16v-6h5", label: "Sticky note" },
   ];
 
   const boardTransform = useMemo(
@@ -2274,8 +2275,10 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   }
 
   const panelButtonClass = (open: boolean) => open
-    ? "rounded-full border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-medium text-white"
-    : "rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
+    ? "ai-tab-on flex items-center gap-1.5 rounded-full border border-transparent bg-slate-950 px-4 py-2 text-sm font-medium text-white"
+    : "flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
+  const boardEmpty = !strokes.length && !shapes.length && !notes.length && !boardImages.length && !draftShape && !sourceAttachmentUrl;
+  const working = assistLoading === "organize" ? "Organizing your board…" : assistLoading === "drawing" ? "Drawing…" : assistLoading === "from-note" ? "Building it on your board…" : null;
   const sectionTitleClass = "text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500";
   // One side panel at a time.
   function togglePanel(panel: "boards" | "settings" | "assistant") {
@@ -2286,7 +2289,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
 
   return (
     <div className="space-y-3">
-      <section className="flex flex-col gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-4 py-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+      <section className="ai-card relative z-10 flex flex-col gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0 flex-1">
           <input
             value={boardName}
@@ -2295,15 +2298,18 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
             aria-label="Board name"
             className="w-full max-w-xl border-0 bg-transparent p-0 text-xl font-semibold tracking-tight text-slate-950 outline-none placeholder:text-slate-400"
           />
-          <p className="mt-0.5 text-xs text-slate-500">{activeBoardId ? "Saved to your account" : "Not saved yet"}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+            <span aria-hidden="true" className={activeBoardId ? "h-2 w-2 rounded-full bg-teal-500 shadow-[0_0_8px_#2dd4bf]" : "h-2 w-2 rounded-full bg-amber-400"} />
+            {activeBoardId ? "Saved to your account" : "Not saved yet"}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={undoBoardState} disabled={!canUndo} title="Undo (Ctrl+Z)" className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-40">
-            Undo
+          <button type="button" onClick={undoBoardState} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 disabled:opacity-40">
+            <BoardIcon path="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3" />
           </button>
-          <button type="button" onClick={redoBoardState} disabled={!canRedo} title="Redo" className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-40">
-            Redo
+          <button type="button" onClick={redoBoardState} disabled={!canRedo} title="Redo" aria-label="Redo" className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 disabled:opacity-40">
+            <BoardIcon path="m16 5 4 4-4 4m4-4H10a5 5 0 0 0 0 10h3" />
           </button>
           <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
           <button
@@ -2326,12 +2332,13 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
             type="button"
             aria-expanded={showCopilot}
             onClick={() => togglePanel("assistant")}
-            className={panelButtonClass(showCopilot)}
+            className={`${panelButtonClass(showCopilot)} !pl-2`}
           >
+            <LogoMark small busy={assistLoading !== null} />
             Assistant
           </button>
           <details className="relative">
-            <summary className="list-none cursor-pointer rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
+            <summary className="list-none ai-glow cursor-pointer rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50">
               {exportingFormat ? `Exporting ${exportingFormat.toUpperCase()}...` : "Share"}
             </summary>
             <div className="absolute right-0 z-30 mt-2 w-[220px] rounded-3xl border border-slate-200 bg-white p-3 shadow-xl">
@@ -2365,9 +2372,9 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 py-2">
-          <div role="toolbar" aria-label="Drawing tools" className="flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1">
+      <section className={`ai-card overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white shadow-sm ${working ? "ai-ring" : ""}`}>
+        <div className="flex items-center gap-2 overflow-x-auto border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-white to-indigo-50/80 px-3 py-2.5">
+          <div role="toolbar" aria-label="Drawing tools" className="flex shrink-0 items-center gap-0.5 rounded-full border border-teal-100 bg-white p-1 shadow-sm">
             {toolRail.map((item) => (
               <button
                 key={item.mode}
@@ -2375,10 +2382,11 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                 aria-pressed={toolMode === item.mode}
                 onClick={() => setToolMode(item.mode)}
                 className={toolMode === item.mode
-                  ? "rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
-                  : "rounded-full px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  ? "ai-tab-on flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white"
+                  : "flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-teal-50 hover:text-teal-900"
                 }
               >
+                <BoardIcon path={item.icon} />
                 {item.label}
               </button>
             ))}
@@ -2392,8 +2400,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                 aria-pressed={penColor === color}
                 onClick={() => setPenColor(color)}
                 className={penColor === color
-                  ? "h-6 w-6 rounded-full ring-2 ring-slate-950 ring-offset-2"
-                  : "h-6 w-6 rounded-full ring-1 ring-slate-300"
+                  ? "h-6 w-6 rounded-full ring-2 ring-teal-500 ring-offset-2"
+                  : "h-6 w-6 rounded-full ring-1 ring-slate-300 transition-transform hover:scale-110"
                 }
                 style={{ backgroundColor: color }}
               />
@@ -2404,7 +2412,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
               Delete selected ({selectedCount})
             </button>
           ) : null}
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-white p-1">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-full border border-teal-100 bg-white p-1 shadow-sm">
             <button type="button" onClick={() => nudgeZoom(-0.1)} aria-label="Zoom out" className="rounded-full px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100">−</button>
             <button type="button" onClick={resetViewport} title="Reset zoom" className="min-w-[3.5rem] rounded-full px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">{Math.round(viewportScale * 100)}%</button>
             <button type="button" onClick={() => nudgeZoom(0.1)} aria-label="Zoom in" className="rounded-full px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100">+</button>
@@ -2417,10 +2425,29 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
             onDragOver={handleBoardDragOver}
             onDragLeave={handleBoardDragLeave}
             onDrop={handleBoardDrop}
-            className={isCompactViewport ? "relative h-[62vh] min-h-[420px] flex-1 overflow-hidden bg-white" : "relative h-[72vh] min-h-[480px] flex-1 overflow-hidden bg-white"}
+            className={`ai-quiet relative flex-1 overflow-hidden ${isCompactViewport ? "h-[62vh] min-h-[420px]" : "h-[72vh] min-h-[480px]"}`}
           >
+            {/* Dots that move and zoom with the board. They aren't part of the drawing, so exports stay plain. */}
+            <div
+              aria-hidden="true"
+              className="ai-board-grid pointer-events-none absolute inset-0"
+              style={{ backgroundSize: `${28 * viewportScale}px ${28 * viewportScale}px`, backgroundPosition: `${viewportOffset.x}px ${viewportOffset.y}px` }}
+            />
+            {boardEmpty && !working ? (
+              <div className="pointer-events-none absolute inset-0 m-auto flex h-fit w-fit flex-col items-center gap-2 rounded-3xl bg-[#fbfffe] px-6 py-4 text-center">
+                <LogoMark />
+                <p className="ai-title text-lg font-semibold">Start anywhere</p>
+                <p className="max-w-xs text-sm text-slate-500">Draw, paste an image, or open the Assistant and describe what you want to see.</p>
+              </div>
+            ) : null}
+            {working ? (
+              <div role="status" className="ai-rise pointer-events-none absolute inset-x-0 top-4 z-20 mx-auto flex w-fit items-center gap-2.5 rounded-full border border-teal-200 bg-white/95 py-1.5 pl-2 pr-4 text-sm font-medium shadow-lg">
+                <LogoMark small busy />
+                <span className="ai-shimmer">{working}</span>
+              </div>
+            ) : null}
             {imageDropActive ? (
-              <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-sky-400 bg-sky-50/70 text-sm font-semibold text-sky-700">
+              <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-teal-400 bg-teal-50/80 text-sm font-semibold text-teal-800">
                 Drop the image to add it to the board
               </div>
             ) : null}
@@ -2446,7 +2473,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   <div
                     key={shape.id}
                     className={selected
-                      ? "absolute rounded-2xl border-2 border-sky-500 bg-white/10 shadow-sm"
+                      ? "absolute rounded-2xl border-2 border-teal-500 bg-white/10 shadow-sm"
                       : "absolute rounded-2xl border border-slate-300 bg-white/10 shadow-sm"
                     }
                     style={{ left: shape.x, top: shape.y, width: shape.width, minHeight: shape.height }}
@@ -2494,8 +2521,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                       y={Math.max(0, bounds.y - 8)}
                       width={Math.max(16, bounds.width + 16)}
                       height={Math.max(16, bounds.height + 16)}
-                      fill="rgba(14,165,233,0.06)"
-                      stroke="#0284c7"
+                      fill="rgba(20,184,166,0.06)"
+                      stroke="#0d9488"
                       strokeDasharray="8 6"
                       strokeWidth={2}
                     />
@@ -2512,8 +2539,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                       width={Math.max(16, image.width + 16)}
                       height={Math.max(16, image.height + 16)}
                       rx={20}
-                      fill="rgba(14,165,233,0.06)"
-                      stroke="#0284c7"
+                      fill="rgba(20,184,166,0.06)"
+                      stroke="#0d9488"
                       strokeDasharray="8 6"
                       strokeWidth={2}
                     />
@@ -2527,8 +2554,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                     y={selectionBoxRect.y}
                     width={selectionBoxRect.width}
                     height={selectionBoxRect.height}
-                    fill="rgba(14,165,233,0.08)"
-                    stroke="#0284c7"
+                    fill="rgba(20,184,166,0.08)"
+                    stroke="#0d9488"
                     strokeDasharray="8 6"
                     strokeWidth={2}
                   />
@@ -2556,7 +2583,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                       onDoubleClick={() => setEditingNoteId(note.id)}
                       title="Double-click to edit"
                     >
-                      {note.variant === "node" ? renderNodeBackground(note, selected) : selected ? <div className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-sky-500" /> : null}
+                      {note.variant === "node" ? renderNodeBackground(note, selected) : selected ? <div className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-teal-500" /> : null}
                       {editingThis ? (
                         <textarea
                           autoFocus
@@ -2565,7 +2592,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                           onBlur={() => setEditingNoteId(null)}
                           onKeyDown={(event) => event.key === "Escape" && setEditingNoteId(null)}
                           onPointerDown={(event) => event.stopPropagation()}
-                          className="absolute inset-1 resize-none rounded-lg bg-white/90 p-1 text-center text-sm leading-5 text-slate-900 outline-none ring-2 ring-sky-400"
+                          className="absolute inset-1 resize-none rounded-lg bg-white/90 p-1 text-center text-sm leading-5 text-slate-900 outline-none ring-2 ring-teal-400"
                         />
                       ) : (
                         <div
@@ -2584,7 +2611,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                 return (
                   <div
                     key={note.id}
-                    className={selected ? "absolute rounded-2xl border-2 border-sky-500 shadow-sm" : "absolute rounded-2xl border border-amber-200 shadow-sm"}
+                    className={selected ? "absolute rounded-2xl border-2 border-teal-500 shadow-sm" : "absolute rounded-2xl border border-amber-200 shadow-sm"}
                     style={{ left: note.x, top: note.y, width: note.width, minHeight: note.height, backgroundColor: note.color }}
                     onPointerDown={(event) => handleNoteBodyPointerDown(note.id, event)}
                   >
@@ -2620,7 +2647,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
           </div>
 
           {showBoardsPanel ? (
-            <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
+            <aside className="ai-rise border-t border-teal-100 bg-gradient-to-b from-teal-50/60 to-indigo-50/50 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
               <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-slate-950">Boards</p>
@@ -2641,11 +2668,11 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </button>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                   <p className={sectionTitleClass}>Saved boards in this project</p>
                   <div className="mt-3 space-y-2">
                     {remoteBoards.length ? remoteBoards.map((board) => (
-                      <div key={board.boardId} className={board.boardId === activeBoardId ? "rounded-2xl border border-cyan-300 bg-cyan-50 px-3 py-3" : "rounded-2xl border border-slate-200 bg-white px-3 py-3"}>
+                      <div key={board.boardId} className={board.boardId === activeBoardId ? "rounded-2xl border border-teal-300 bg-teal-50 px-3 py-3" : "rounded-2xl border border-slate-200 bg-white px-3 py-3"}>
                         <div className="flex flex-col gap-2">
                           <div className="min-w-0">
                             {renamingBoardId === board.boardId ? (
@@ -2688,7 +2715,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </div>
                 </div>
 
-                <details className="rounded-2xl border border-slate-200 bg-white p-3">
+                <details className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                   <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">New board from a template</summary>
                   <div className="mt-3">
                   <div>
@@ -2709,7 +2736,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
           ) : null}
 
           {showControlsPanel ? (
-            <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
+            <aside className="ai-rise border-t border-teal-100 bg-gradient-to-b from-teal-50/60 to-indigo-50/50 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
               <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-slate-950">Settings</p>
@@ -2718,7 +2745,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </button>
                 </div>
 
-                <details className="rounded-2xl border border-slate-200 bg-white p-3" open>
+                <details className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5" open>
                   <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Pen &amp; notes</summary>
                   <div className="mt-3">
                   <div>
@@ -2757,7 +2784,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </div>
                 </details>
 
-                <details className="rounded-2xl border border-slate-200 bg-white p-3">
+                <details className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                   <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Images &amp; overlays</summary>
                   <div className="mt-3">
                   <div>
@@ -2798,10 +2825,10 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
           ) : null}
 
           {showCopilot ? (
-            <aside className="border-t border-slate-200 bg-slate-50/70 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
+            <aside className="ai-rise border-t border-teal-100 bg-gradient-to-b from-teal-50/60 to-indigo-50/50 lg:w-[340px] lg:shrink-0 lg:border-l lg:border-t-0">
               <div className="space-y-4 p-4 lg:h-[72vh] lg:overflow-y-auto">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-slate-950">Assistant</p>
+                  <p className="flex items-center gap-2.5 text-sm font-semibold text-slate-950"><LogoMark busy={assistLoading !== null} />Assistant</p>
                   <button type="button" onClick={() => setShowCopilot(false)} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     Close
                   </button>
@@ -2821,7 +2848,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </div>
                 ) : null}
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                   <p className={sectionTitleClass}>Add from a note</p>
                   <div role="radiogroup" aria-label="What to add" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
                     {([
@@ -2837,28 +2864,30 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                         aria-checked={noteMode === mode}
                         onClick={() => setNoteMode(mode)}
                         className={noteMode === mode
-                          ? "rounded-lg bg-white px-2 py-1.5 text-xs font-semibold text-slate-950 shadow-sm"
+                          ? "rounded-lg bg-white px-2 py-1.5 text-xs font-semibold text-teal-900 shadow-sm ring-1 ring-teal-200"
                           : "rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-950"}
                       >
                         {label}
                       </button>
                     ))}
                   </div>
-                  <textarea
-                    value={annotationDraft}
-                    onChange={(event) => setAnnotationDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void addFromNote();
-                    }}
-                    placeholder={noteMode === "note"
-                      ? "Type a note to drop on the board"
-                      : noteMode === "flowchart"
-                        ? "Describe a process: who does what, in what order, and what decisions come up"
-                        : noteMode === "concept-map"
-                          ? "Paste notes on a topic; Mate-E maps the ideas and how they connect"
-                          : "Describe a system, plan or structure; Mate-E draws its parts and links"}
-                    className="mt-2 min-h-[88px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-                  />
+                  <div className="ai-composer mt-2">
+                    <textarea
+                      value={annotationDraft}
+                      onChange={(event) => setAnnotationDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void addFromNote();
+                      }}
+                      placeholder={noteMode === "note"
+                        ? "Type a note to drop on the board"
+                        : noteMode === "flowchart"
+                          ? "Describe a process: who does what, in what order, and what decisions come up"
+                          : noteMode === "concept-map"
+                            ? "Paste notes on a topic; Mate-E maps the ideas and how they connect"
+                            : "Describe a system, plan or structure; Mate-E draws its parts and links"}
+                      className="block min-h-[88px] w-full rounded-[0.9rem] bg-white px-3 py-2 text-sm text-slate-900 outline-none"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => void addFromNote()}
@@ -2871,18 +2900,20 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </button>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                   <p className={sectionTitleClass}>Organize the board</p>
                   <p className="mt-1 text-xs leading-5 text-slate-500">Rearranges what&apos;s already here: groups, sequences and connects your notes, sketches and images, and adds titles and frames.</p>
-                  <textarea
-                    value={organizePrompt}
-                    onChange={(event) => setOrganizePrompt(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void organizeWithMateE();
-                    }}
-                    placeholder="How should it be organized? e.g. group by owner, make it a timeline, or add the missing steps"
-                    className="mt-2 min-h-[64px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-                  />
+                  <div className="ai-composer mt-2">
+                    <textarea
+                      value={organizePrompt}
+                      onChange={(event) => setOrganizePrompt(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void organizeWithMateE();
+                      }}
+                      placeholder="How should it be organized? e.g. group by owner, make it a timeline, or add the missing steps"
+                      className="block min-h-[64px] w-full rounded-[0.9rem] bg-white px-3 py-2 text-sm text-slate-900 outline-none"
+                    />
+                  </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {[
                       ["Group by theme", "Group these by theme and name each group."],
@@ -2895,7 +2926,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                         type="button"
                         onClick={() => void organizeWithMateE(instruction)}
                         disabled={assistLoading !== null || Boolean(assistEntitlement?.locked)}
-                        className="rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1 text-xs font-medium text-cyan-950 hover:bg-cyan-100 disabled:opacity-60"
+                        className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-950 hover:bg-teal-100 disabled:opacity-60"
                       >
                         {label}
                       </button>
@@ -2911,17 +2942,19 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </button>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                   <p className={sectionTitleClass}>Generate a drawing</p>
-                  <textarea
-                    value={drawPrompt}
-                    onChange={(event) => setDrawPrompt(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void drawWithMateE();
-                    }}
-                    placeholder="e.g. the water cycle, a labeled plant cell, our office layout"
-                    className="mt-2 min-h-[64px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
-                  />
+                  <div className="ai-composer mt-2">
+                    <textarea
+                      value={drawPrompt}
+                      onChange={(event) => setDrawPrompt(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void drawWithMateE();
+                      }}
+                      placeholder="e.g. the water cycle, a labeled plant cell, our office layout"
+                      className="block min-h-[64px] w-full rounded-[0.9rem] bg-white px-3 py-2 text-sm text-slate-900 outline-none"
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => void drawWithMateE()}
@@ -2950,7 +2983,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                 ) : null}
 
                 {copilotObservations.length ? (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                     <p className={sectionTitleClass}>What I notice</p>
                     <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
                       {copilotObservations.map((observation) => <li key={observation}>{observation}</li>)}
@@ -2959,7 +2992,7 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                 ) : null}
 
                 {workspaceMemory.length ? (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                  <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
                     <p className={sectionTitleClass}>Project context</p>
                     <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
                       {workspaceMemory.map((item) => <li key={item}>{item}</li>)}
@@ -2998,13 +3031,21 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-teal-100 px-4 py-2 text-xs text-slate-500">
           <span>{boardSummary}</span>
           {sourceAttachmentName ? <span>Overlay: {sourceAttachmentName}</span> : null}
           <span className="ml-auto hidden sm:inline">Paste images with Ctrl+V</span>
         </div>
       </section>
     </div>
+  );
+}
+
+function BoardIcon({ path }: { path: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+      <path d={path} />
+    </svg>
   );
 }
 
@@ -3076,7 +3117,7 @@ function renderRectangleHandles(shape: BoardRectangle, onStartResize: (shape: Bo
       cy={item.y}
       r={7}
       fill="#ffffff"
-      stroke="#0284c7"
+      stroke="#0d9488"
       strokeWidth={2}
       pointerEvents="auto"
       onPointerDown={(event) => onStartResize(shape, item.handle, event)}
@@ -3092,7 +3133,7 @@ function renderArrowHandles(shape: BoardArrow, onStartDrag: (shape: BoardArrow, 
       cy={shape.start.y}
       r={7}
       fill="#ffffff"
-      stroke="#0284c7"
+      stroke="#0d9488"
       strokeWidth={2}
       pointerEvents="auto"
       onPointerDown={(event) => onStartDrag(shape, "start", event)}
@@ -3103,7 +3144,7 @@ function renderArrowHandles(shape: BoardArrow, onStartDrag: (shape: BoardArrow, 
       cy={shape.end.y}
       r={7}
       fill="#ffffff"
-      stroke="#0284c7"
+      stroke="#0d9488"
       strokeWidth={2}
       pointerEvents="auto"
       onPointerDown={(event) => onStartDrag(shape, "end", event)}
@@ -3124,7 +3165,7 @@ function renderNoteHandles(note: BoardNote, onStartResize: (note: BoardNote, han
       type="button"
       aria-label={`Resize note ${item.handle}`}
       onPointerDown={(event) => onStartResize(note, item.handle, event)}
-      className={`absolute h-3.5 w-3.5 rounded-full border-2 border-sky-500 bg-white ${item.className}`}
+      className={`absolute h-3.5 w-3.5 rounded-full border-2 border-teal-500 bg-white ${item.className}`}
     />
   ));
 }
@@ -3958,7 +3999,7 @@ function renderImageHandles(image: BoardImage, onStartResize: (image: BoardImage
       cy={item.y}
       r={7}
       fill="#ffffff"
-      stroke="#0284c7"
+      stroke="#0d9488"
       strokeWidth={2}
       pointerEvents="auto"
       onPointerDown={(event) => onStartResize(image, item.handle, event)}

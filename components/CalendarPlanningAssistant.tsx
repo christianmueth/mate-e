@@ -2,6 +2,7 @@
 
 import { FormEvent, forwardRef, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/AnimatedLogo";
 import { trackClientEvent } from "@/lib/clientAnalytics";
 import { formatDuration, toDateInput, toLocalIso, toTimeInput } from "@/components/calendar/calendarUtils";
 
@@ -183,7 +184,10 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
           <h3 className="mt-1 text-xl font-semibold text-slate-950">Find time for a piece of work</h3>
         </>
       )}
-      <p className={embedded ? "text-sm leading-6 text-slate-600" : "mt-1 text-sm leading-6 text-slate-700"}>Tell Mate-E what needs time and when it’s due. It finds a free slot around everything on your calendar, and you can edit the suggestion before anything is added.</p>
+      <div className={`flex items-start gap-3 ${embedded ? "" : "mt-2"}`}>
+        <LogoMark busy={busy === "propose" || busy === "resuggest"} />
+        <p className="text-sm leading-6 text-slate-600">Tell Mate-E what needs time and when it’s due. It finds a free slot around everything on your calendar, and you can edit the suggestion before anything is added.</p>
+      </div>
 
       <form onSubmit={requestProposal} className="mt-4 grid gap-3">
         <label className="text-sm font-medium text-slate-800">What needs time?<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Draft the final report" className={inputClass} /></label>

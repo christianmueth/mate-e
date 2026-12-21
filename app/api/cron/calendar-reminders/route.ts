@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { Resend } from "resend";
 import { prisma } from "@/lib/db";
+import { emailAddressFor, missingEmailSettings, sendEmail } from "@/lib/email";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,17 +8,17 @@ export const dynamic = "force-dynamic";
 const LOOK_AHEAD_MINUTES = 5;
 
 export async function GET(request: Request) {
+  // Checked before the secret, so opening this address shows whether email is set up at all.
+  const missing = missingEmailSettings();
+  if (missing.length) {
+    console.error("[CalendarReminders] Missing settings:", missing.join(", "));
+    return NextResponse.json({ ok: false, error: "Email reminders are not configured.", missing }, { status: 503 });
+  }
+
   const expectedSecret = process.env.CRON_SECRET;
   const authorization = request.headers.get("authorization");
   if (!expectedSecret || authorization !== `Bearer ${expectedSecret}`) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
-
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from) {
-    console.error("[CalendarReminders] Missing RESEND_API_KEY or RESEND_FROM_EMAIL.");
-    return NextResponse.json({ ok: false, error: "Email reminders are not configured." }, { status: 503 });
   }
 
   try {
@@ -27,7 +27,6 @@ export async function GET(request: Request) {
     const events = await prisma.calendarEvent.findMany({
       where: {
         reminderMinutes: { not: null },
-        reminderEmail: { not: null },
         reminderSentAt: null,
         deletedAt: null,
         startsAt: { gt: now, lte: new Date(now.getTime() + 30 * 24 * 60 * 60_000) },
@@ -40,8 +39,10 @@ export async function GET(request: Request) {
         timezone: true,
         reminderMinutes: true,
         reminderEmail: true,
+        user: { select: { clerkUserId: true } },
       },
-      take: 100,
+      orderBy: { startsAt: "asc" },
+      take: 500,
     });
 
     const due = events.filter((event) => {
@@ -49,19 +50,19 @@ export async function GET(request: Request) {
       const reminderAt = event.startsAt.getTime() - event.reminderMinutes * 60_000;
       return reminderAt <= latestStart.getTime();
     });
-    const resend = new Resend(apiKey);
     let sent = 0;
 
     for (const event of due) {
-      if (!event.reminderEmail) continue;
-      const response = await resend.emails.send({
-        from,
-        to: event.reminderEmail,
+      // A reminder added while editing an event has no address saved with it.
+      const to = event.reminderEmail ?? (event.user.clerkUserId ? await emailAddressFor(event.user.clerkUserId) : null);
+      if (!to) continue;
+      const result = await sendEmail({
+        to,
         subject: `Reminder: ${event.title}`,
         html: buildEmail(event),
       });
-      if (response.error) {
-        console.error("[CalendarReminders] Resend failed:", response.error);
+      if (!result.ok) {
+        console.error("[CalendarReminders] Resend failed:", result.reason);
         continue;
       }
 

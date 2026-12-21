@@ -3,6 +3,7 @@
 import { FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import Skeleton from "@/components/Skeleton";
+import { LogoMark } from "@/components/AnimatedLogo";
 import SectionIcon from "@/components/SectionIcon";
 import CalendarPlanningAssistant, { type ScheduleDraft, type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import TimeGrid from "@/components/calendar/TimeGrid";
@@ -681,7 +682,7 @@ function ProjectTasksPanel({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => onSchedule(task)} className="rounded-full bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800">Schedule with Mate-E</button>
+                    <button type="button" onClick={() => onSchedule(task)} className="flex items-center gap-1.5 rounded-full bg-teal-700 py-1 pl-1.5 pr-3 text-xs font-medium text-white hover:bg-teal-800"><LogoMark small />Schedule with Mate-E</button>
                     <button type="button" onClick={() => onAddEvent(task)} className={smallButton}>Add event</button>
                     {linked.length ? <button type="button" onClick={() => onShowEvents(task)} aria-pressed={showing} className={showing ? smallButtonActive : smallButton}>{showing ? "Showing on calendar" : "Show on calendar"}</button> : null}
                   </div>

@@ -51,8 +51,11 @@
 .mark .face { stroke-width: 15; }
 .mark .art { animation: none; }
 .mark { transition: box-shadow 0.3s ease; }
-.mark:hover .eyes { opacity: 0; }
-.mark:hover .happy { opacity: 1; }
+.small { width: 1.4rem; height: 1.4rem; box-shadow: 0 0 8px rgba(45, 212, 191, 0.55); }
+.small .markFace { inset: 1.5px; }
+.small .face { stroke-width: 20; }
+.mark:hover .eyes, button:hover .mark .eyes { opacity: 0; }
+.mark:hover .happy, button:hover .mark .happy { opacity: 1; }
 .busy { box-shadow: 0 0 22px rgba(45, 212, 191, 0.95); }
 .busy::before { animation-duration: 1.1s; }
 .busy .look { animation: look-around 1.6s ease-in-out infinite; }

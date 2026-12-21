@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import EmailTest from "@/components/EmailTest";
 import SectionIcon from "@/components/SectionIcon";
 import { browserTimeZone, fetchBriefings, SCHEDULES_CHANGED_EVENT, type BriefingsPayload, type InstructionView } from "@/components/BriefingCard";
 
@@ -255,6 +256,7 @@ export default function ScheduledInstructionsCard() {
           </span>
         </div>
       )}
+      {payload.canTestEmail ? <EmailTest onSent={changed} /> : null}
     </section>
   );
 }

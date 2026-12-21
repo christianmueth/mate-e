@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
-import { can } from "@/lib/entitlements";
+import { can, entitlementsFor } from "@/lib/entitlements";
+import { hasComplimentaryPremium } from "@/lib/complimentaryAccess";
 import { ensureWeeklyReview } from "@/lib/weeklyReview";
 import { customInstructionLimit, emailDeliveryWorks, ensureBriefingInstruction, instructionForClient, runForClient } from "@/lib/scheduledRuns";
 
@@ -31,7 +32,11 @@ export async function GET(request: Request) {
       customInstructionLimit(userId),
       emailDeliveryWorks(),
     ]);
-    const dailyBriefing = await can(userId, "dailyBriefing");
+    const [dailyBriefing, { internal }, account] = await Promise.all([
+      can(userId, "dailyBriefing"),
+      entitlementsFor(userId),
+      prisma.user.findUnique({ where: { id: userId }, select: { clerkUserId: true } }),
+    ]);
     // Only the newest briefing matters, and only while it is from the last day.
     const latestBriefing = runs.find((run) => run.kind === "briefing" && Date.now() - run.createdAt.getTime() < 20 * 3_600_000);
     const others = runs.filter((run) => run.kind !== "briefing").slice(0, 5);
@@ -41,6 +46,8 @@ export async function GET(request: Request) {
       instructions: instructions.map(instructionForClient),
       limit,
       emailWorks,
+      // The site's own accounts can send themselves a test email (/api/email/test).
+      canTestEmail: internal || (await hasComplimentaryPremium(account?.clerkUserId)),
       // "weekly": the plan sends the briefing on Mondays only.
       briefingFrequency: dailyBriefing ? "daily" : "weekly",
       runs: [...(latestBriefing ? [latestBriefing] : []), ...others].map(runForClient),

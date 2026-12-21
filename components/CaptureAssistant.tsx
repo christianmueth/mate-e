@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/AnimatedLogo";
 import type { CaptureSummary } from "@/lib/captures";
 import { HTML_MARKER, htmlBody } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
@@ -203,8 +204,11 @@ export default function CaptureAssistant({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-slate-950">Edit with Mate-E</h2>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <LogoMark busy={sending} />
+          <h2 className="text-sm font-semibold text-slate-950">Edit with Mate-E</h2>
+        </div>
         {entries.length ? (
           <button type="button" onClick={() => setEntries([])} className="text-xs text-slate-500 hover:text-slate-900">
             Clear
@@ -289,7 +293,7 @@ export default function CaptureAssistant({
             />
           ),
         )}
-        {sending ? <div className="mr-6 animate-pulse rounded-2xl rounded-bl-md bg-slate-100 px-3 py-2 text-sm text-slate-500">Editing “{targetTitle}”…</div> : null}
+        {sending ? <div role="status" className="mr-6 flex items-center gap-2.5 rounded-2xl rounded-bl-md bg-slate-100 px-3 py-2 text-sm"><span aria-hidden="true" className="ai-dots shrink-0"><i /><i /><i /></span><span className="ai-shimmer min-w-0">Editing “{targetTitle}”…</span></div> : null}
       </div>
 
       <form
@@ -299,22 +303,24 @@ export default function CaptureAssistant({
           void send(draft);
         }}
       >
-        <textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              void send(draft);
-            }
-          }}
-          rows={2}
-          maxLength={2000}
-          disabled={!targetId || blocked}
-          placeholder={blocked ? "Save or cancel your edits to use Mate-E" : targetId ? "e.g. Make the intro shorter" : "Choose a capture first"}
-          aria-label="What should Mate-E change?"
-          className="w-full resize-none rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-slate-900 disabled:bg-slate-50"
-        />
+        <div className={`ai-composer ${sending ? "ai-composer-busy" : ""}`}>
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                void send(draft);
+              }
+            }}
+            rows={2}
+            maxLength={2000}
+            disabled={!targetId || blocked}
+            placeholder={blocked ? "Save or cancel your edits to use Mate-E" : targetId ? "e.g. Make the intro shorter" : "Choose a capture first"}
+            aria-label="What should Mate-E change?"
+            className="block w-full resize-none rounded-[0.9rem] bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 disabled:bg-slate-50"
+          />
+        </div>
         <button
           type="submit"
           disabled={!draft.trim() || !targetId || sending || blocked}
