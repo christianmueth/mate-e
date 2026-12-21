@@ -3,7 +3,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { LogoMark } from "@/components/AnimatedLogo";
+import RobotText from "@/components/RobotText";
 
 const NavBarClerkControls = dynamic(() => import("@/components/NavBarClerkControls"), {
   ssr: false,
@@ -15,9 +15,8 @@ export default function NavBar() {
   return (
     <header className="sticky top-0 z-50 border-b border-teal-100 bg-white/70 backdrop-blur-xl">
       <nav className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold text-teal-950">
-          <LogoMark />
-          Mate-E
+        <Link href="/" className="text-xl leading-9">
+          <RobotText text="Mate-E" />
         </Link>
 
         <div className="flex items-center gap-3">

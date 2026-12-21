@@ -42,7 +42,7 @@
 .scan::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 24%; background: linear-gradient(to bottom, transparent, rgba(94, 234, 212, 0.45) 82%, #ecfeff 97%, transparent); transform: translateY(-110%); animation: scan 5s 1.500s ease-in-out infinite; }
 .logo:hover .scan::before { animation-duration: 1.8s; }
 
-/* Small mark: top bar and assistant. */
+/* Small mark, wherever Mate-E does the work. */
 .mark { position: relative; display: inline-block; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 9999px; box-shadow: 0 0 14px rgba(45, 212, 191, 0.5); }
 .mark::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(#14b8a6, #22d3ee, #818cf8, #042f2e, #14b8a6); animation: turn 5s linear infinite; }
 .markFace { position: absolute; inset: 2px; overflow: hidden; border-radius: inherit; background: radial-gradient(circle at 50% 35%, #12616b, #050d1f); }

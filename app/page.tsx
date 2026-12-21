@@ -9,6 +9,7 @@ import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import AnimatedLogo from "@/components/AnimatedLogo";
+import RobotText from "@/components/RobotText";
 import Reveal from "@/components/Reveal";
 import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SHARE_DESCRIPTION, SHARE_TITLE, shareMetadata, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -103,6 +104,7 @@ export default async function Home({
     <main className="flex min-h-[calc(100vh-64px)] flex-col items-center justify-center gap-8 px-6 py-10">
       <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-8 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
         <AnimatedLogo className="w-48 sm:w-60" />
+        <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
         <div className="space-y-3">
           <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">Your Personal AI Assistant for Work</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">

@@ -7,6 +7,7 @@ import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import AnimatedLogo from "@/components/AnimatedLogo";
+import RobotText from "@/components/RobotText";
 import Reveal from "@/components/Reveal";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
@@ -123,7 +124,7 @@ export default function AboutPage() {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 sm:gap-14">
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <AnimatedLogo className="w-52 sm:w-72" />
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
+          <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
           <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">AI productivity software for consultants and small businesses</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
             Your personal AI assistant for work. Mate-E plans your tasks, finds time for them, and helps you follow through.

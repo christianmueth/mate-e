@@ -2332,9 +2332,10 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
             type="button"
             aria-expanded={showCopilot}
             onClick={() => togglePanel("assistant")}
-            className={`${panelButtonClass(showCopilot)} !pl-2`}
+            className={`${panelButtonClass(showCopilot)} ${showCopilot ? "" : "!pl-2"}`}
           >
-            <LogoMark small busy={assistLoading !== null} />
+            {/* While the panel is open, the face is at the top of it instead. */}
+            {showCopilot ? null : <LogoMark small busy={assistLoading !== null} />}
             Assistant
           </button>
           <details className="relative">
