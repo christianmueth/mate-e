@@ -93,6 +93,7 @@ export default function WorkspaceCalendarFoundation({
   const [saving, setSaving] = useState(false);
   const [prefill, setPrefill] = useState<SchedulePrefill | null>(null);
   const assistantRef = useRef<HTMLElement>(null);
+  const plannerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (schedulePrefill) setPrefill(schedulePrefill);
@@ -309,7 +310,8 @@ export default function WorkspaceCalendarFoundation({
       nonce: Date.now(),
     });
     onScheduleFocus?.();
-    window.setTimeout(() => assistantRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    // Scroll to the top of the planning card (heading and tabs included), after the tab switch renders.
+    window.setTimeout(() => (plannerRef.current ?? assistantRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
 
   // Arriving from a task's Plan link: open that task ready to schedule, once.
@@ -342,7 +344,10 @@ export default function WorkspaceCalendarFoundation({
 
   return (
     <div className="space-y-5">
-      {renderPlanner ? renderPlanner(scheduleAssistant) : null}
+      {renderPlanner ? (
+        // scroll-mt clears the sticky site header (64px) with some room to spare.
+        <div ref={plannerRef} className="scroll-mt-24">{renderPlanner(scheduleAssistant)}</div>
+      ) : null}
 
       <section className="rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
