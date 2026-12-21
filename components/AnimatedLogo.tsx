@@ -136,10 +136,10 @@ export default function AnimatedLogo({ className = "" }: { className?: string })
   );
 }
 
-/** The small version in the top bar: the robot's blinking face inside a turning ring. */
-export function LogoMark() {
+/** The small version, in the top bar and on the assistant: the robot's blinking face in a turning ring. While `busy` it glows and looks around. */
+export function LogoMark({ busy = false }: { busy?: boolean }) {
   return (
-    <span aria-hidden="true" className={styles.mark}>
+    <span aria-hidden="true" className={`${styles.mark} ${busy ? styles.busy : ""}`}>
       <span className={styles.markFace}>
         <Image src="/logo-base.webp" alt="" fill sizes="88px" className={styles.art} />
         <svg viewBox="0 0 1000 1000" className={styles.layer}><Face /></svg>

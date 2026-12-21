@@ -42,14 +42,20 @@
 .scan::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 24%; background: linear-gradient(to bottom, transparent, rgba(94, 234, 212, 0.45) 82%, #ecfeff 97%, transparent); transform: translateY(-110%); animation: scan 5s 1.500s ease-in-out infinite; }
 .logo:hover .scan::before { animation-duration: 1.8s; }
 
-/* Top bar mark. */
+/* Small mark: top bar and assistant. */
 .mark { position: relative; display: inline-block; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 9999px; box-shadow: 0 0 14px rgba(45, 212, 191, 0.5); }
 .mark::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(#14b8a6, #22d3ee, #818cf8, #042f2e, #14b8a6); animation: turn 5s linear infinite; }
 .markFace { position: absolute; inset: 2px; overflow: hidden; border-radius: inherit; background: radial-gradient(circle at 50% 35%, #12616b, #050d1f); }
 /* Zoomed in on the head. */
-.markFace > * { transform: scale(2.150); transform-origin: 45% 21%; }
+.markFace > * { transform: scale(2.45); transform-origin: 45% 22%; }
 .mark .face { stroke-width: 15; }
 .mark .art { animation: none; }
+.mark { transition: box-shadow 0.3s ease; }
+.mark:hover .eyes { opacity: 0; }
+.mark:hover .happy { opacity: 1; }
+.busy { box-shadow: 0 0 22px rgba(45, 212, 191, 0.95); }
+.busy::before { animation-duration: 1.1s; }
+.busy .look { animation: look-around 1.6s ease-in-out infinite; }
 
 @keyframes breathe { 50% { transform: scale(1.06); opacity: 0.72; } }
 @keyframes power-on { from { transform: scale(0.3); opacity: 0; } }
@@ -64,6 +70,7 @@
 @keyframes build { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
 @keyframes switch-on { 0% { opacity: 0; } 30% { opacity: 1; } 45% { opacity: 0.15; } 60% { opacity: 1; } 75% { opacity: 0.4; } 90% { opacity: 1; } }
 @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.06); } }
+@keyframes look-around { 0%, 100% { transform: translateX(-13px); } 50% { transform: translateX(13px); } }
 @keyframes level { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
 @keyframes sweep { 0%, 100% { transform: rotate(-12deg); opacity: 0.35; } 50% { transform: rotate(14deg); opacity: 1; } }
 @keyframes scan { 0% { transform: translateY(-110%); } 55%, 100% { transform: translateY(430%); } }
