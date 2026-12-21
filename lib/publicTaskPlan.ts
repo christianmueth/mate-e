@@ -15,21 +15,23 @@ export const MAX_GOAL_CHARS = 200;
 const PLAN_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["need", "size", "title", "steps"],
+  required: ["need", "size", "requestedTasks", "title", "steps"],
   properties: {
     // Written first, so the model settles what the goal needs before listing tasks. Not shown.
     need: { type: "string" },
     size: { type: "string", enum: ["small", "medium", "large"] },
+    requestedTasks: { type: ["integer", "null"] },
     title: { type: "string" },
     steps: {
       type: "array",
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["task", "detail"],
+        required: ["task", "detail", "importance"],
         properties: {
           task: { type: "string" },
           detail: { type: "string" },
+          importance: { type: "integer" },
         },
       },
     },
@@ -39,8 +41,9 @@ const PLAN_SCHEMA = {
 const SYSTEM_PROMPT = [
   "You are Mate-E's free task list generator.",
   "The user gives a goal. Work out the need behind it and how big it really is, then reply with a short title and only the concrete, ordered tasks it takes to get there.",
-  "Fit the number of tasks to the goal. Small (one sitting or a single errand, like sending an invoice or preparing for a call): 1 to 3. Medium (a few days or one deliverable, like a client workshop): 3 to 5. Large (weeks of work with several stages, like launching a business): 5 to 8.",
-  "When unsure, choose fewer. If the user gives a number of tasks, a deadline or an amount of time, fit the list to it, up to 8 tasks.",
+  "Fit the number of tasks to the goal. Small (one sitting or a single errand, like sending an invoice or preparing for a call): 1 to 3, and just 1 if one task covers it. Medium (one event, document, trip or deliverable, or one day or week to plan, even if it has several parts, like a client workshop): 3 to 5. Large (weeks or months of work with several stages, like launching a business): 5 to 8.",
+  "When unsure, choose the smaller size and fewer tasks. Set requestedTasks only if the user names a number of tasks, otherwise null, and then give exactly that many, up to 8.",
+  "Set importance to 1 for the task the goal depends on most, 2 for the next, and so on, with no ties. The tasks themselves stay in the order they are done.",
   "Every task must be needed for this particular goal. Merge tasks done together, and leave out generic ones such as researching, defining goals or reviewing progress unless this goal truly depends on them.",
   "Each task starts with a verb and fits on one line (under 80 characters). Each detail is one sentence (under 160 characters) on how to do it or what done looks like.",
   "Write for a busy professional. No filler, no motivational language, no numbering inside the text.",
@@ -63,6 +66,22 @@ export type TaskPlanResult =
 
 export function cleanText(value: unknown, max: number) {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+
+const MAX_STEPS = 8;
+const MAX_STEPS_BY_SIZE: Record<string, number> = { small: 3, medium: 5, large: MAX_STEPS };
+
+/**
+ * Models tend to list too much, so the size of the goal sets a firm limit: the most important
+ * tasks stay, in the order they are done. A number the user asked for wins over the size.
+ */
+export function fitSteps<T extends { importance?: unknown }>(steps: T[], size: unknown, requested: unknown): T[] {
+  const asked = typeof requested === "number" && requested >= 1 ? Math.min(MAX_STEPS, Math.round(requested)) : null;
+  const limit = asked ?? MAX_STEPS_BY_SIZE[String(size)] ?? MAX_STEPS;
+  if (steps.length <= limit) return steps;
+  const rank = (step: T) => (typeof step.importance === "number" ? step.importance : Infinity);
+  const kept = new Set(steps.map((_, index) => index).sort((a, b) => (rank(steps[a]) === rank(steps[b]) ? a - b : rank(steps[a]) - rank(steps[b]))).slice(0, limit));
+  return steps.filter((_, index) => kept.has(index));
 }
 
 /**
@@ -105,17 +124,17 @@ export async function generateTaskPlan(goal: string, userId: string | null, feat
     return { ok: false, status: 502, error: "Mate-E couldn't build a plan just now. Please try again." };
   }
 
-  let parsed: { title?: unknown; steps?: unknown } = {};
+  let parsed: { size?: unknown; requestedTasks?: unknown; title?: unknown; steps?: unknown } = {};
   try {
     parsed = JSON.parse(result.content);
   } catch {
     return { ok: false, status: 502, error: "Mate-E couldn't build a plan just now. Please try again." };
   }
 
-  const steps: PlanStep[] = (Array.isArray(parsed.steps) ? parsed.steps : [])
-    .map((step: { task?: unknown; detail?: unknown }) => ({ task: cleanText(step?.task, 120), detail: cleanText(step?.detail, 240) }))
-    .filter((step) => step.task)
-    .slice(0, 8);
+  const listed = (Array.isArray(parsed.steps) ? parsed.steps : [])
+    .map((step: { task?: unknown; detail?: unknown; importance?: unknown }) => ({ task: cleanText(step?.task, 120), detail: cleanText(step?.detail, 240), importance: step?.importance }))
+    .filter((step) => step.task);
+  const steps: PlanStep[] = fitSteps(listed, parsed.size, parsed.requestedTasks).map(({ task, detail }) => ({ task, detail }));
 
   if (steps.length === 0) {
     return { ok: false, status: 422, error: "Tell Mate-E a goal you want to accomplish, like \u201cLaunch my consulting business\u201d." };
