@@ -1,9 +1,8 @@
 import { NextResponse, after } from "next/server";
 import { trackActiveDay } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
-import { hasPremiumAccess } from "@/lib/billing";
+import { entitlementsFor } from "@/lib/entitlements";
 import { prisma } from "@/lib/db";
-import { fromStoredPlan } from "@/lib/billing";
 
 export async function GET() {
   try {
@@ -30,9 +29,7 @@ export async function GET() {
       if (Number(d) === Number(today)) xpToday = user?.xpToday ?? 0;
     }
 
-    const stripeCurrentPeriodEnd = user?.stripeCurrentPeriodEnd ? new Date(user.stripeCurrentPeriodEnd) : null;
-    const normalizedPlan = fromStoredPlan(user?.plan);
-    const premiumActive = normalizedPlan === "premium" || hasPremiumAccess(user?.stripeSubscriptionStatus, stripeCurrentPeriodEnd);
+    const premiumActive = user?.id ? (await entitlementsFor(String(user.id))).premium : false;
 
     return NextResponse.json({
       ok: true,
@@ -41,7 +38,7 @@ export async function GET() {
       streak: user?.studyStreak ?? 0,
       xpToday,
       dailyGoal: goal,
-      plan: normalizedPlan,
+      plan: premiumActive ? "premium" : "free",
       premiumActive,
       billingStatus: user?.stripeSubscriptionStatus ?? null,
     });
