@@ -4,7 +4,7 @@ import LegalPage, { LEGAL_CONTACT } from "@/components/LegalPage";
 
 export const metadata: Metadata = {
   title: "Terms of Service - Mate-E",
-  description: "The terms for using Mate-E.",
+  description: "The terms for using Mate-E, the AI assistant for work: your content, AI-generated output, connected accounts, plans, payment and cancellation.",
 };
 
 export default function TermsPage() {

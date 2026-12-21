@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
@@ -20,14 +21,14 @@ export const metadata: Metadata = {
 };
 
 const AUDIENCES = [
-  { title: "Consultants", benefit: "Win the room.", scene: <ConsultantScene /> },
-  { title: "Freelancers", benefit: "Finish early.", scene: <FreelancerScene /> },
-  { title: "Small businesses", benefit: "Look bigger than you are.", scene: <SmallBusinessScene /> },
+  { title: "Consultants", benefit: "Win the room.", detail: "Turn a client call into a proposal, a project plan and a pitch deck.", scene: <ConsultantScene /> },
+  { title: "Freelancers", benefit: "Finish early.", detail: "Hand off the emails, research and admin that eat into your paid hours.", scene: <FreelancerScene /> },
+  { title: "Small businesses", benefit: "Look bigger than you are.", detail: "Send polished documents and timely follow-ups without hiring extra help.", scene: <SmallBusinessScene /> },
 ];
 
 const INTEGRATIONS = [
-  { id: "google-calendar", title: "Google Calendar", benefit: "Work that fits around your meetings.", scene: <CalendarScene /> },
-  { id: "gmail", title: "Gmail", benefit: "Know who\u2019s replied, with your answer drafted.", scene: <InboxScene /> },
+  { id: "google-calendar", title: "Google Calendar", benefit: "Work that fits around your meetings.", detail: "Two-way sync keeps your plans and your calendar the same. Included with Premium.", scene: <CalendarScene /> },
+  { id: "gmail", title: "Gmail", benefit: "Know who\u2019s replied, with your answer drafted.", detail: "Track client replies and send follow-ups you have approved. Included with Premium.", scene: <InboxScene /> },
 ];
 
 /** The full Google data-use disclosures, shown when someone opens the dropdown. Google's review expects them here. */
@@ -49,6 +50,25 @@ const GMAIL_USES = [
   "Send a follow-up or a drafted email from your Gmail after you review it and press Send, or at a time you pick. You can cancel a scheduled email until it goes out.",
 ];
 
+const ABOUT_FAQ: FaqItem[] = [
+  {
+    question: "What kind of work can I hand off to Mate-E?",
+    answer: "Emails, client follow-ups, proposals, reports, meeting notes, web research and presentations. You can also ask it to plan a project, break a goal into tasks or schedule the work. Each job comes back as a draft you can edit.",
+  },
+  {
+    question: "Does Mate-E send emails or change my work without asking?",
+    answer: "It never sends an email you have not reviewed. When the assistant adds a task or books time, it shows you what it did, with an Undo button. When it suggests an edit to a document, you see the result before anything is saved.",
+  },
+  {
+    question: "What files can I add?",
+    answer: "PDFs, PowerPoint slides, pictures, web links and plain text. Mate-E can turn any of them into a briefing or a presentation, and everything you save stays searchable, so past work is easy to find.",
+  },
+  {
+    question: "Can it replace my project management software?",
+    answer: "For one person or a small business it often can. Mate-E covers goals, tasks, due dates, a calendar and client follow-ups, and it also does some of the work on the list. You can start on the free plan and see whether it fits how you work.",
+  },
+];
+
 export default function AboutPage() {
   const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
@@ -61,6 +81,7 @@ export default function AboutPage() {
           <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
           <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">From idea to finished work, with AI.</h1>
           <p className="text-balance text-base leading-7 text-slate-700 sm:text-xl">Less busywork. More of what you&rsquo;re good at.</p>
+          <p className="text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is AI productivity software for consultants, freelancers and small businesses. It writes, researches and plans alongside you, so a rough idea becomes a proposal, a presentation or a finished project.</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
               <HomeClerkAuthControls nextTarget="/do" startLabel="Get started" />
@@ -74,7 +95,7 @@ export default function AboutPage() {
 
         <section aria-labelledby="who-we-serve">
           <Reveal>
-            <h2 id="who-we-serve" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Made for people who do it all</h2>
+            <h2 id="who-we-serve" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">AI productivity software for people who do it all</h2>
           </Reveal>
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             {AUDIENCES.map((audience, index) => (
@@ -89,7 +110,7 @@ export default function AboutPage() {
 
         <section aria-labelledby="integrations">
           <Reveal>
-            <h2 id="integrations" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Works with what you use</h2>
+            <h2 id="integrations" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Works with Google Calendar and Gmail</h2>
           </Reveal>
           <div className="mx-auto mt-6 grid max-w-4xl gap-5 sm:grid-cols-2">
             {INTEGRATIONS.map((item, index) => (
@@ -166,6 +187,10 @@ export default function AboutPage() {
           </section>
         </Reveal>
 
+        <Reveal effect="pop">
+          <FaqSection id="about-faq" title="Questions about Mate-E" items={ABOUT_FAQ} />
+        </Reveal>
+
         <Reveal>
         <section className="flex flex-col items-center ai-card ai-ring gap-4 rounded-[2rem] border border-teal-100 bg-white p-7 text-center shadow-sm">
           <h2 className="text-xl font-semibold text-teal-950 sm:text-2xl">Ready to hand off some work?</h2>
@@ -191,14 +216,15 @@ export default function AboutPage() {
   );
 }
 
-/** The picture says it; the words are a name and what you gain. */
-function PictureCard({ id, title, benefit, scene }: { id?: string; title: string; benefit: string; scene: ReactNode }) {
+/** The picture leads; the words are a name, what you gain and one sentence on how. */
+function PictureCard({ id, title, benefit, detail, scene }: { id?: string; title: string; benefit: string; detail: string; scene: ReactNode }) {
   return (
     <div className="ai-card glow-card h-full overflow-hidden rounded-[1.75rem] border border-teal-100 bg-white text-center shadow-sm">
       {scene}
       <div className="px-5 pb-6 pt-4">
         <h3 id={id} className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{title}</h3>
         <p className="mt-1 text-xl font-semibold leading-snug tracking-tight text-teal-950">{benefit}</p>
+        <p className="mt-2 text-balance text-sm leading-6 text-slate-700">{detail}</p>
       </div>
     </div>
   );

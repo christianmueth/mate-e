@@ -8,7 +8,7 @@ export const HOME_TITLE = "AI Personal Assistant That Does Your Work | Mate-E";
 export const HOME_DESCRIPTION =
   "Mate-E, your AI assistant for work, writes emails, documents, research and presentations, and plans projects and goals with Google Calendar. Free to start.";
 
-export const ABOUT_TITLE = "AI Productivity Software for Consultants & Small Businesses | Mate-E";
+export const ABOUT_TITLE = "AI Productivity Software for Small Businesses | Mate-E";
 export const ABOUT_DESCRIPTION =
   "AI productivity software that does the work: emails, documents, cited research and presentations, plus AI project management, tasks and client follow-ups.";
 
