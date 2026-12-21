@@ -158,9 +158,7 @@ body {
 
 .ai-title { text-wrap: balance; background: linear-gradient(100deg, #042f2e, #0f766e 50%, #4338ca); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-/* The assistant: a living orb, a lit composer, and motion while it works. */
-.ai-orb { width: 1.75rem; height: 1.75rem; flex: none; border-radius: 9999px; background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9), transparent 34%), conic-gradient(from var(--ai-angle), #14b8a6, #818cf8, #22d3ee, #5eead4, #14b8a6); box-shadow: 0 0 18px rgba(45, 212, 191, 0.55); animation: ai-turn 9s linear infinite; }
-.ai-orb-busy { animation-duration: 1.4s; box-shadow: 0 0 28px rgba(45, 212, 191, 0.9); }
+/* The assistant: a lit composer, and motion while it works. */
 .ai-composer { padding: 1.5px; border-radius: 1rem; background: #cbd5e1; transition: box-shadow 0.25s ease; }
 .ai-composer:focus-within, .ai-composer-busy { background: conic-gradient(from var(--ai-angle), #14b8a6, #818cf8, #22d3ee, #5eead4, #14b8a6); animation: ai-turn 5s linear infinite; box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.16), 0 10px 30px rgba(20, 184, 166, 0.2); }
 .ai-composer-busy { animation-duration: 1.6s; }
@@ -171,7 +169,7 @@ body {
 .ai-shimmer { background: linear-gradient(90deg, #475569 35%, #2dd4bf 50%, #475569 65%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ai-shimmer 1.8s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-ui::before, .ai-stagger > *, .ai-rise, .ai-ring, .ai-card.ai-ring, .ai-skeleton, .ai-orb, .ai-composer, .ai-composer:focus-within, .ai-dots i, .ai-shimmer, .ai-ui div[class*="h-1.5"][style*="width"] { animation: none; }
+  .ai-ui::before, .ai-stagger > *, .ai-rise, .ai-ring, .ai-card.ai-ring, .ai-skeleton, .ai-composer, .ai-composer:focus-within, .ai-dots i, .ai-shimmer, .ai-ui div[class*="h-1.5"][style*="width"] { animation: none; }
   .ai-shimmer { background: none; color: #475569; }
   .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(.ai-quiet *) { transition: none; transform: none !important; }
 }

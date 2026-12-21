@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import Skeleton from "@/components/Skeleton";
+import { LogoMark } from "@/components/AnimatedLogo";
 import ChatHistoryMenu from "@/components/ChatHistoryMenu";
 import HandoffSheet from "@/components/HandoffSheet";
 import MarkdownText from "@/components/MarkdownText";
@@ -219,7 +220,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   return (
     <section id="assistant" className="ai-card scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span aria-hidden="true" className={`ai-orb ${sending ? "ai-orb-busy" : ""}`} />
+        <LogoMark busy={sending} />
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
         <div className="ml-auto flex items-center gap-1.5">
           <button
