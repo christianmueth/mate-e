@@ -181,3 +181,6 @@ body {
   .ai-card, .ai-card.ai-ring { background: none; box-shadow: none; }
   .ai-title { background: none; color: #0f172a; }
 }
+
+/* Sample labels inside the product previews (components/ProductPreviews.tsx). */
+.mock-label::before { content: attr(data-label); }

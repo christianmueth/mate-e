@@ -6,7 +6,7 @@ export const SITE_NAME = "Mate-E";
 
 export const HOME_TITLE = "AI Personal Assistant That Does Your Work | Mate-E";
 export const HOME_DESCRIPTION =
-  "Mate-E, your personal AI assistant for work, writes emails, creates documents, researches topics, builds presentations and plans your projects. Free to start.";
+  "Mate-E, your AI assistant for work, writes emails, documents, research and presentations, and plans projects and goals with Google Calendar. Free to start.";
 
 export const ABOUT_TITLE = "AI Productivity Software for Consultants & Small Businesses | Mate-E";
 export const ABOUT_DESCRIPTION =

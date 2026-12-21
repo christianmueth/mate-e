@@ -74,7 +74,12 @@ const HOME_FAQ: FaqItem[] = [
   {
     question: "What work can Mate-E do for me?",
     answer:
-      "Ask for an email, a proposal, a plan, a checklist, a research report or a slide deck, and Mate-E writes a complete first version from your notes and project details. You review it, edit it or ask for changes, then send, copy or download it. Longer research runs in the background, and you get an email when it is ready.",
+      "Ask for an email, a proposal, a plan, a checklist, a research report or a slide deck, and you get a complete first version written from your notes and project details. You review it, edit it or ask for changes, then send, copy or download it. Longer research runs in the background, and you get an email when it is ready.",
+  },
+  {
+    question: "Can Mate-E plan my projects and goals?",
+    answer:
+      "Yes. Tell Mate-E what you want to get done and it breaks the goal into next steps, keeps your tasks in order, and suggests what to do next. Each project keeps its goals, notes and decisions together, so the emails and documents Mate-E prepares fit the plan.",
   },
   {
     question: "How does the free AI task list generator work?",
