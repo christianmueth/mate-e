@@ -679,7 +679,7 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
       ) : null}
       <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
         What should it cover? (optional)
-        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} rows={2} placeholder={kind === "presentation" ? "e.g. 8 slides for Acme's facilities manager; end by asking for a site visit" : "e.g. For Acme's facilities manager; weekly lawn care, $400/month"} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} rows={2} placeholder={kind === "presentation" ? "e.g. 8 slides for Wrenfield's office manager; end by asking for a site visit" : "e.g. For Wrenfield's office manager; weekly lawn care, $400/month"} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
       </label>
       {research ? (
         <label className="flex items-center gap-2 text-xs text-slate-700">

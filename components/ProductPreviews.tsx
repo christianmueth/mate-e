@@ -44,14 +44,14 @@ const eyebrow = "text-[9px] font-semibold uppercase tracking-[0.16em] text-slate
 
 export function PlannerPreview() {
   const goals = [
-    { title: "Send the Acme proposal", meta: "Due Thu", done: 2, total: 4 },
+    { title: "Send the Wrenfield proposal", meta: "Due Thu", done: 2, total: 4 },
     { title: "Launch the consulting website", meta: "Due Jan 15", done: 3, total: 5 },
     { title: "Q1 client newsletter", meta: "No date", done: 0, total: 2 },
   ];
   return (
     <BrowserFrame
       url="mate-e.com/do"
-      label="Preview of the Mate-E Do page: the AI assistant answers What should I do next? by picking the Acme proposal and booking time for it, next to a goals list with progress bars"
+      label="Preview of the Mate-E Do page: the AI assistant answers What should I do next? by picking the Wrenfield proposal and booking time for it, next to a goals list with progress bars"
     >
       <div className="grid gap-3 sm:grid-cols-[1.25fr_1fr]">
         <div className={card}>
@@ -59,7 +59,7 @@ export function PlannerPreview() {
           <div className="mt-2 space-y-2 text-[11px] leading-4">
             <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-teal-600 px-3 py-1.5 text-white">What should I do next?</p>
             <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-slate-50 px-3 py-2 text-slate-700">
-              Start the Acme proposal. It&rsquo;s due Thursday and it unblocks the kickoff call.
+              Start the Wrenfield proposal. It&rsquo;s due Thursday and it unblocks the kickoff call.
               <span className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] text-emerald-900">
                 ✓ Booked Wed 9:00–11:00
                 <span className="ml-auto font-medium underline">Undo</span>
@@ -111,7 +111,7 @@ export function CalendarPreview() {
     { day: 0, start: 0, span: 1, title: "Team standup", tone: "meeting" },
     { day: 0, start: 4, span: 1, title: "Client call", tone: "meeting" },
     { day: 1, start: 0, span: 1, title: "Team standup", tone: "meeting" },
-    { day: 1, start: 2, span: 2, title: "Acme proposal", tone: "booked" },
+    { day: 1, start: 2, span: 2, title: "Wrenfield proposal", tone: "booked" },
     { day: 2, start: 0, span: 2, title: "Final report", tone: "booked" },
     { day: 2, start: 3, span: 1, title: "Lunch with Sam", tone: "meeting" },
     { day: 3, start: 1, span: 2, title: "Client workshop", tone: "meeting" },
@@ -185,11 +185,11 @@ export function DocumentPreview() {
               ))}
             </span>
           </div>
-          <p className="mt-1 text-sm font-semibold leading-5 text-slate-950">Proposal: Acme client portal</p>
-          <p className="text-[9px] text-slate-500">For the goal: Send the Acme proposal</p>
+          <p className="mt-1 text-sm font-semibold leading-5 text-slate-950">Proposal: Wrenfield client portal</p>
+          <p className="text-[9px] text-slate-500">For the goal: Send the Wrenfield proposal</p>
           <p className="mt-2 text-[10px] font-semibold text-slate-900">Summary</p>
           <p className="mt-0.5 text-[10px] leading-4 text-slate-700">
-            Acme&rsquo;s clients wait too long for updates. A shared portal gives them one place to see progress, and saves your team the weekly email round-up.
+            Wrenfield&rsquo;s clients wait too long for updates. A shared portal gives them one place to see progress, and saves your team the weekly email round-up.
           </p>
           {sections.map((section) => (
             <div key={section.heading}>
@@ -258,7 +258,7 @@ export function ResearchPreview() {
 }
 
 const SAMPLE_DECK: Slide[] = [
-  { ...emptySlide("title"), title: "Acme can launch its client portal by January", subtitle: "Proposal for the leadership team" },
+  { ...emptySlide("title"), title: "Wrenfield can launch its client portal by January", subtitle: "Proposal for Wrenfield Interiors" },
   { ...emptySlide("bullets"), title: "Clients wait too long for updates", bullets: ["Status lives in four email threads", "Weekly calls repeat the same questions", "New staff can\u2019t find past decisions"] },
   { ...emptySlide("steps"), title: "Three steps to launch", steps: [{ label: "Design", detail: "Review with Dana on Tuesday" }, { label: "Build", detail: "Dashboard first, reporting later" }, { label: "Launch", detail: "Go live January 15" }] },
   { ...emptySlide("closing"), title: "Approve phase one this week", bullets: ["Sign the proposal", "Book the design review"] },
@@ -268,13 +268,13 @@ export function PresentationPreview() {
   return (
     <BrowserFrame
       url="mate-e.com/capture"
-      label="Preview of a slide deck built by Mate-E: the title slide says Acme can launch its client portal by January, with more slides below it and a Download PowerPoint button"
+      label="Preview of a slide deck built by Mate-E: the title slide says Wrenfield can launch its client portal by January, with more slides below it and a Download PowerPoint button"
     >
       <div className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal-700">Capture presentation</p>
-            <p className="text-sm font-semibold leading-5 text-slate-950">Acme pitch</p>
+            <p className="text-sm font-semibold leading-5 text-slate-950">Wrenfield pitch</p>
           </div>
           <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2.5 py-0.5 text-[9px] font-medium text-white">Download PowerPoint</span>
         </div>
@@ -294,7 +294,7 @@ export function PresentationPreview() {
 
 export function EmailPreview() {
   const waiting = [
-    { name: "Jordan Lee", subject: "Website redesign proposal", status: "Replied · asked for pricing", tone: "bg-emerald-50 text-emerald-800", action: "Draft reply" },
+    { name: "Jordan Lee", subject: "Wrenfield proposal", status: "Replied · asked for pricing", tone: "bg-emerald-50 text-emerald-800", action: "Draft reply" },
     { name: "Sam Patel", subject: "Contract review", status: "No reply in 4 days", tone: "bg-amber-50 text-amber-800", action: "Follow up" },
     { name: "Priya Shah", subject: "Kickoff call times", status: "Waiting · nudge Fri", tone: "bg-slate-100 text-slate-600", action: null },
   ];
