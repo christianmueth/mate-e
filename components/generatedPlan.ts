@@ -48,6 +48,42 @@ export function clearPendingPlan() {
   }
 }
 
+/** True when Clerk's browser SDK has a signed-in user on this page. */
+export function isSignedInBrowser() {
+  return Boolean((window as unknown as { Clerk?: { user?: unknown } }).Clerk?.user);
+}
+
+/**
+ * Adds every to-do of the plan as its own goal in the active project (the Do page's Goals
+ * list), in the plan's order. Needs a signed-in user. Returns how many were added and failed.
+ */
+export async function addStepsAsGoals(plan: GeneratedPlan) {
+  let added = 0;
+  let failed = 0;
+  let firstError: string | null = null;
+  for (const step of plan.steps) {
+    try {
+      const response = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: step.task, description: step.detail || null }),
+      });
+      if (response.ok) {
+        added += 1;
+      } else {
+        failed += 1;
+        const data = (await response.json().catch(() => null)) as { error?: string } | null;
+        firstError ??= data?.error ?? null;
+        // Signed out mid-way: the rest would fail the same way.
+        if (response.status === 401) break;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+  return { added, failed: plan.steps.length - added, firstError: failed ? firstError : null };
+}
+
 export function planAsText(plan: GeneratedPlan) {
   return [plan.title, "", ...plan.steps.map((step, index) => `${index + 1}. ${step.task}\n   ${step.detail}`)].join("\n");
 }
