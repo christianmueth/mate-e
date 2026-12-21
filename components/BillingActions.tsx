@@ -15,6 +15,10 @@ type BillingActionsProps = {
   priceLabels?: { month?: string; year?: string };
   /** e.g. "Save 18%" */
   annualSavings?: string | null;
+  /** Show the Upgrade button (default true). */
+  showUpgrade?: boolean;
+  /** Stretch the buttons to the card width. */
+  fullWidth?: boolean;
 };
 
 export default function BillingActions({
@@ -25,6 +29,8 @@ export default function BillingActions({
   annualConfigured = false,
   priceLabels = {},
   annualSavings = null,
+  showUpgrade = true,
+  fullWidth = false,
 }: BillingActionsProps) {
   const [pendingAction, setPendingAction] = useState<"checkout" | "portal" | null>(null);
   const [interval, setBillingInterval] = useState<"month" | "year">(annualConfigured ? "year" : "month");
@@ -70,9 +76,9 @@ export default function BillingActions({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {!isPremium && annualConfigured ? (
-        <div role="radiogroup" aria-label="Billing period" className="inline-flex w-fit rounded-full border border-slate-200 bg-slate-50 p-1 text-sm">
+    <div className={`flex flex-col gap-3 ${fullWidth ? "items-stretch" : ""}`}>
+      {showUpgrade && !isPremium && annualConfigured ? (
+        <div role="radiogroup" aria-label="Billing period" className={`inline-flex w-fit rounded-full border border-teal-100 bg-teal-50/60 p-1 text-sm ${fullWidth ? "self-center" : ""}`}>
           {(["month", "year"] as const).map((value) => (
             <button
               key={value}
@@ -88,8 +94,8 @@ export default function BillingActions({
           ))}
         </div>
       ) : null}
-      <div className="flex flex-wrap gap-3">
-      {!isPremium ? (
+      <div className={fullWidth ? "flex flex-col gap-3" : "flex flex-wrap gap-3"}>
+      {showUpgrade && !isPremium ? (
         <button
           type="button"
           onClick={() => {
@@ -97,9 +103,9 @@ export default function BillingActions({
             launch("/api/billing/checkout", "checkout", "Unable to start checkout.", { interval });
           }}
           disabled={isPending || !checkoutConfigured}
-          className="rounded-full bg-teal-600 px-5 py-3 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          {pendingAction === "checkout" ? "Opening Checkout..." : `Upgrade to Premium${priceLabels[interval] ? ` · ${priceLabels[interval]}` : ""}`}
+          {pendingAction === "checkout" ? "Opening checkout…" : `Upgrade to Premium${priceLabels[interval] ? ` · ${priceLabels[interval]}` : ""}`}
         </button>
       ) : null}
 
@@ -108,9 +114,9 @@ export default function BillingActions({
           type="button"
           onClick={() => launch("/api/billing/portal", "portal", "Unable to open the billing portal.")}
           disabled={isPending || !portalConfigured}
-          className="rounded-full border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:cursor-not-allowed disabled:bg-slate-100"
+          className="rounded-full border border-teal-200 bg-white px-6 py-3 text-sm font-medium text-teal-900 transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:bg-slate-100"
         >
-          {pendingAction === "portal" ? "Opening Portal..." : "Manage Subscription"}
+          {pendingAction === "portal" ? "Opening billing portal…" : "Manage subscription & payment"}
         </button>
       ) : null}
       </div>
