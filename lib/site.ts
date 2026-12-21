@@ -14,8 +14,9 @@ export const ABOUT_DESCRIPTION =
 
 /** The homepage's title and text when it is shared on X, LinkedIn, Slack and so on. */
 export const SHARE_TITLE = "Mate-E | AI Productivity Workspace";
-export const SHARE_DESCRIPTION = "Turn your goals into actionable work.";
-export const SHARE_IMAGE = { url: "/og-image.png", width: 1200, height: 630, alt: "Mate-E: turn your goals into actionable work" };
+export const SHARE_DESCRIPTION = "Turn your goals into actionable work. Plan projects, schedule your day and follow up with clients in one AI workspace.";
+/** Raise the version when the image changes, so apps that saved the old one fetch it again. */
+export const SHARE_IMAGE = { url: "/og-image.png?v=2", width: 1200, height: 630, alt: "Mate-E: turn your goals into actionable work. Try it free at mate-e.com" };
 
 /**
  * Link preview tags for a page. A page's openGraph replaces the layout's instead of merging
