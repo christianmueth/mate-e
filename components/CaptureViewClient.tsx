@@ -280,9 +280,9 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
               </div>
             ) : null}
             {briefing.source === "do" ? (
-              <p className="mb-4 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900 print:hidden">
+              <p className="mb-4 rounded-xl bg-teal-50 px-3 py-2 text-sm text-teal-900 print:hidden">
                 Built from your Do conversation ·{" "}
-                <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
+                <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-teal-950">View conversation</Link>
               </p>
             ) : null}
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture briefing</p>

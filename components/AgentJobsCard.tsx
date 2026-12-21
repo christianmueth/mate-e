@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import Skeleton from "@/components/Skeleton";
+import SectionIcon from "@/components/SectionIcon";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
 type Proposal = { title: string; notes: string; due: string | null; taskId?: string | null };
@@ -121,7 +123,7 @@ export default function AgentJobsCard() {
 
   return (
     <section aria-labelledby="agents-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <h2 id="agents-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Background jobs</h2>
+      <h2 id="agents-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="jobs" />Background jobs</h2>
       <p className="mt-1 text-sm text-slate-600">Hand off research. Mate-E writes it up with sources while you work.</p>
 
       <form onSubmit={(event) => void start(event)} className="mt-3 grid gap-2">
@@ -141,14 +143,14 @@ export default function AgentJobsCard() {
               {goals.map((goal) => <option key={goal.id} value={goal.id}>For: {goal.title}</option>)}
             </select>
           ) : null}
-          <button type="submit" disabled={starting || instruction.trim().length < 8} className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
+          <button type="submit" disabled={starting || instruction.trim().length < 8} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
             {starting ? "Starting…" : "Start job"}
           </button>
         </div>
       </form>
 
       {jobs === null ? (
-        <p className="mt-4 text-sm text-slate-500">Loading…</p>
+        <Skeleton label="Loading…" rows={2} />
       ) : jobs.length ? (
         <ul className="mt-4 space-y-3">
           {jobs.map((job) => (

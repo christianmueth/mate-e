@@ -14,7 +14,7 @@ export default function NavBarClerkControls() {
       </SignedIn>
 
       <SignedIn>
-        <Link href="/do" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50 md:hidden">
+        <Link href="/do" className="text-sm px-3 py-1.5 nav-glow rounded-full border border-teal-200 bg-white text-teal-900 md:hidden">
           Execute
         </Link>
       </SignedIn>
@@ -24,7 +24,7 @@ export default function NavBarClerkControls() {
       </Suspense>
 
       <SignedIn>
-        <Link href="/billing" className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50">
+        <Link href="/billing" className="text-sm px-3 py-1.5 nav-glow rounded-full border border-teal-200 bg-white text-teal-900">
           Billing
         </Link>
       </SignedIn>
@@ -51,10 +51,10 @@ function SignedOutAuthButtons({ nextTarget }: { nextTarget: string }) {
   return (
     <SignedOut>
       <SignInButton mode="modal" forceRedirectUrl={nextTarget} signUpForceRedirectUrl={nextTarget}>
-        <button className="text-sm px-3 py-1.5 rounded bg-teal-600 text-white hover:bg-teal-700">Sign in</button>
+        <button className="text-sm px-3 py-1.5 nav-glow rounded-full bg-teal-700 text-white">Sign in</button>
       </SignInButton>
       <SignUpButton mode="modal" forceRedirectUrl={nextTarget} signInForceRedirectUrl={nextTarget}>
-        <button className="text-sm px-3 py-1.5 rounded border border-teal-200 bg-white text-teal-900 hover:bg-teal-50">Create account</button>
+        <button className="text-sm px-3 py-1.5 nav-glow rounded-full border border-teal-200 bg-white text-teal-900">Create account</button>
       </SignUpButton>
     </SignedOut>
   );

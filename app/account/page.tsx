@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
+import AiSurface from "@/components/AiSurface";
 import AccountDataControls from "@/components/AccountDataControls";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { ROUTES } from "@/lib/routes";
@@ -25,6 +26,7 @@ export default async function AccountPage() {
   const hasSubscription = Boolean(user?.stripeSubscriptionId) && !["canceled", "incomplete_expired"].includes(status);
 
   return (
+    <AiSurface>
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-10">
       <section>
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Account</p>
@@ -40,5 +42,6 @@ export default async function AccountPage() {
         hasSubscription={hasSubscription}
       />
     </main>
+    </AiSurface>
   );
 }

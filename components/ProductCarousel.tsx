@@ -74,7 +74,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
         ))}
       </div>
 
-      <div className="overflow-hidden rounded-[2rem] border border-teal-100 bg-white/90 shadow-[0_24px_80px_rgba(15,118,110,0.10)]">
+      <div className="ai-card overflow-hidden rounded-[2rem] border border-teal-100 bg-white shadow-[0_24px_80px_rgba(15,118,110,0.10)]">
         <div
           ref={trackRef}
           className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import Skeleton from "@/components/Skeleton";
+import SectionIcon from "@/components/SectionIcon";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 
 type MemoryKind = "decision" | "fact" | "preference" | "blocker";
@@ -163,7 +165,7 @@ export default function ProjectMemoryCard() {
     <section aria-labelledby="memory-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h2 id="memory-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">What Mate-E remembers</h2>
+          <h2 id="memory-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="memory" />What Mate-E remembers</h2>
           <p className="mt-1 text-sm text-slate-600">Mate-E reads this before every answer. Fix anything that&apos;s wrong or out of date.</p>
         </div>
         <button
@@ -217,7 +219,7 @@ export default function ProjectMemoryCard() {
               <input type="checkbox" checked={newAboutUser} onChange={(event) => setNewAboutUser(event.target.checked)} />
               About me (all projects)
             </label>
-            <button type="submit" disabled={!newContent.trim() || busy === "new"} className="ml-auto rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-medium text-white disabled:bg-slate-300">
+            <button type="submit" disabled={!newContent.trim() || busy === "new"} className="ml-auto rounded-full bg-slate-950 px-3 py-1.5 text-xs font-medium text-white disabled:bg-slate-300">
               Save
             </button>
           </div>
@@ -225,7 +227,7 @@ export default function ProjectMemoryCard() {
       ) : null}
 
       {items === null ? (
-        <p className="mt-4 text-sm text-slate-500">Loading…</p>
+        <Skeleton label="Loading…" />
       ) : ordered.length === 0 ? (
         <p className="mt-4 text-sm text-slate-600">
           Nothing yet. As you make decisions with Mate-E and finish tasks, it keeps the important points here. You can also add them yourself.

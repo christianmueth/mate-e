@@ -58,20 +58,16 @@ body {
 .reveal[data-reveal="shown"] { transition: opacity 0.5s ease-out, transform 0.6s cubic-bezier(0.34, 1.4, 0.64, 1); }
 @media print { .reveal[data-reveal="hidden"] { opacity: 1; transform: none; } }
 
-/* Feature cards that light up on hover (or tap, on touch screens). */
-.glow-card { transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.25s ease; }
+/* Smaller cards (with .ai-card) that also lift toward you, and whose icon lights up. */
 .glow-card-icon { transition: background-color 0.25s ease, color 0.25s ease, transform 0.25s ease; }
-.glow-card:hover {
-  transform: translateY(-6px);
-  border-color: #2dd4bf;
-  background-color: #f0fdfa;
-  background-image: radial-gradient(circle at top left, rgba(45, 212, 191, 0.32), transparent 65%);
-  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.22), 0 18px 44px rgba(20, 184, 166, 0.3);
-}
-.glow-card:hover .glow-card-icon { background-color: #0d9488; color: #ffffff; transform: scale(1.1) rotate(-4deg); }
+.ai-card.glow-card { transition: transform 0.25s ease, box-shadow 0.3s ease, border-color 0.3s ease; }
+.ai-card.glow-card:hover { transform: translateY(-5px); box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18), 0 20px 48px rgba(20, 184, 166, 0.26); }
+.glow-card:hover .glow-card-icon { background-color: #0f766e; color: #ffffff; transform: scale(1.1) rotate(-4deg); }
+/* A tap has no pointer to follow, so the light comes from the top of the card. */
+@media (hover: none) { .glow-card:hover { --mx: 50%; --my: 0px; } }
 @media (prefers-reduced-motion: reduce) {
-  .glow-card, .glow-card-icon { transition: none; }
-  .glow-card:hover, .glow-card:hover .glow-card-icon { transform: none; }
+  .ai-card.glow-card, .glow-card-icon { transition: none; }
+  .ai-card.glow-card:hover, .glow-card:hover .glow-card-icon { transform: none; }
 }
 
 /* Content that pops open under a button, such as the homepage's example plan. */
@@ -82,7 +78,7 @@ body {
 .pop-in { animation: pop-in 0.6s 0.5s cubic-bezier(0.34, 1.4, 0.64, 1) backwards; }
 @media (prefers-reduced-motion: reduce) { .pop-open, .pop-in { animation: none; } }
 
-/* Signed-in workspace: Do, Plan and Capture (components/AiSurface.tsx). */
+/* The look of the whole site: ambient light, lit cards and glowing buttons (components/AiSurface.tsx). */
 @property --ai-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes ai-turn { to { --ai-angle: 360deg; } }
 @keyframes ai-drift { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(4%, 3%, 0) scale(1.12); } }
@@ -116,13 +112,22 @@ body {
     radial-gradient(460px circle at var(--glow-at), #14b8a6, rgba(129, 140, 248, 0.75) 45%, transparent 72%) border-box,
     linear-gradient(#d5e5e6, #d5e5e6) border-box;
 }
+/* The page's main card: its edge is a slowly turning band of color. */
+.ai-card.ai-ring {
+  border: 2px solid transparent;
+  background:
+    radial-gradient(420px circle at var(--glow-at), rgba(45, 212, 191, 0.12), transparent 70%) padding-box,
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    conic-gradient(from var(--ai-angle), #5eead4, #a5b4fc, #67e8f9, #14b8a6, #5eead4) border-box;
+  animation: ai-turn 14s linear infinite;
+}
 .ai-card, .ai-glow { transition: box-shadow 0.3s ease, border-color 0.3s ease; }
 .ai-card:hover, .ai-card:focus-within, .ai-glow:hover { box-shadow: 0 18px 50px rgba(13, 148, 136, 0.15), 0 2px 8px rgba(15, 23, 42, 0.05); }
 .ai-glow:hover { border-color: #2dd4bf; }
 
 /* Buttons and pills light up. The whiteboard (.ai-quiet) is left out. */
 .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(.ai-quiet *) {
-  transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, background-position 0.45s ease, border-color 0.18s ease, color 0.18s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, background-position 0.45s ease, border-color 0.18s ease, color 0.18s ease, width 0.25s ease;
 }
 @media (hover: hover) {
   .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(:disabled):not(.ai-quiet *):hover { transform: translateY(-1px); box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.2), 0 8px 22px rgba(20, 184, 166, 0.24); }
@@ -133,6 +138,8 @@ body {
 .ai-ui li[class*="rounded-"], .ai-ui .group.rounded-2xl { transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease; }
 .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(:disabled):not(.ai-quiet *):active { transform: scale(0.97); }
 .ai-ui :is(button, a).bg-slate-950:not(:disabled):not(.ai-quiet *) { background-image: linear-gradient(110deg, #020617 0%, #134e4a 55%, #0f766e 100%); background-size: 220% 100%; }
+.ai-ui :is(button, a).bg-teal-600:not(:disabled), .ai-ui :is(button, a).bg-teal-700:not(:disabled) { background-image: linear-gradient(110deg, #0f766e 0%, #0d9488 45%, #4f46e5 130%); background-size: 180% 100%; }
+@media (hover: hover) { .ai-ui :is(button, a):is(.bg-teal-600, .bg-teal-700):not(:disabled):hover { background-position: 70% 0; } }
 .ai-ui .ai-tab-on { background-position: 100% 0 !important; box-shadow: 0 4px 16px rgba(15, 118, 110, 0.35); }
 .ai-ui :is(textarea, select, input:not([type="checkbox"]):not([type="radio"])):not(.ai-quiet *):not(.ai-composer *) { transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .ai-ui :is(textarea, select, input:not([type="checkbox"]):not([type="radio"])):not(.ai-quiet *):not(.ai-composer *):focus { border-color: #14b8a6; box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.2); }
@@ -140,7 +147,16 @@ body {
 /* Progress bars fill up when they appear. */
 .ai-ui div[class*="h-1.5"][style*="width"] { transform-origin: left; animation: ai-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 
-.ai-title { background: linear-gradient(100deg, #042f2e, #0f766e 50%, #4338ca); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Icons beside section labels, and placeholder lines while loading. */
+.ai-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; flex: none; border-radius: 0.6rem; color: #0f766e; background: linear-gradient(135deg, #ccfbf1, #e0e7ff); transition: color 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease; }
+.ai-icon svg { width: 1.05rem; height: 1.05rem; }
+.ai-card:hover .ai-icon, .ai-card:focus-within .ai-icon { color: #ffffff; background: linear-gradient(135deg, #0d9488, #6366f1); box-shadow: 0 0 16px rgba(45, 212, 191, 0.5); }
+.ai-skeleton { background: linear-gradient(100deg, #eef6f7 35%, #cff5ee 50%, #eef6f7 65%); background-size: 220% 100%; animation: ai-shimmer 1.6s linear infinite; }
+/* The top bar sits outside .ai-ui, so its buttons bring their own light. */
+.nav-glow { white-space: nowrap; transition: box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease; }
+.nav-glow:hover { border-color: #2dd4bf; box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.2), 0 6px 18px rgba(20, 184, 166, 0.24); }
+
+.ai-title { text-wrap: balance; background: linear-gradient(100deg, #042f2e, #0f766e 50%, #4338ca); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* The assistant: a living orb, a lit composer, and motion while it works. */
 .ai-orb { width: 1.75rem; height: 1.75rem; flex: none; border-radius: 9999px; background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.9), transparent 34%), conic-gradient(from var(--ai-angle), #14b8a6, #818cf8, #22d3ee, #5eead4, #14b8a6); box-shadow: 0 0 18px rgba(45, 212, 191, 0.55); animation: ai-turn 9s linear infinite; }
@@ -155,7 +171,7 @@ body {
 .ai-shimmer { background: linear-gradient(90deg, #475569 35%, #2dd4bf 50%, #475569 65%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: ai-shimmer 1.8s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-ui::before, .ai-stagger > *, .ai-rise, .ai-orb, .ai-composer, .ai-composer:focus-within, .ai-dots i, .ai-shimmer, .ai-ui div[class*="h-1.5"][style*="width"] { animation: none; }
+  .ai-ui::before, .ai-stagger > *, .ai-rise, .ai-ring, .ai-card.ai-ring, .ai-skeleton, .ai-orb, .ai-composer, .ai-composer:focus-within, .ai-dots i, .ai-shimmer, .ai-ui div[class*="h-1.5"][style*="width"] { animation: none; }
   .ai-shimmer { background: none; color: #475569; }
   .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(.ai-quiet *) { transition: none; transform: none !important; }
 }

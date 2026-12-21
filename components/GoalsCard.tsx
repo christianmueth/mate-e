@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import Skeleton from "@/components/Skeleton";
+import SectionIcon from "@/components/SectionIcon";
 import ContactInput from "@/components/ContactInput";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
@@ -196,7 +198,7 @@ export default function GoalsCard() {
     <section aria-labelledby="goals-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex items-baseline justify-between gap-3">
         <div className="min-w-0">
-          <p id="goals-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals</p>
+          <p id="goals-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="goals" />Goals</p>
           {payload ? <p className="mt-0.5 truncate text-xs text-slate-500">in {payload.project.title}</p> : null}
         </div>
         {payload && !adding ? (
@@ -239,7 +241,7 @@ export default function GoalsCard() {
       ) : null}
 
       {payload === null ? (
-        <p className="mt-3 text-sm text-slate-500">{failed ? "Couldn't load your goals." : "Loading goals…"}</p>
+        failed ? <p className="mt-3 text-sm text-slate-500">Couldn&apos;t load your goals.</p> : <Skeleton label="Loading goals…" rowClassName="h-16" />
       ) : openGoals.length === 0 && !adding ? (
         <p className="mt-3 text-sm leading-6 text-slate-600">
           No goals yet. Add what you want to achieve in this project, then put events for it on your calendar. Progress counts the events you check off.

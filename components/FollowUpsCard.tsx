@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import Skeleton from "@/components/Skeleton";
+import SectionIcon from "@/components/SectionIcon";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import WaitOnForm, { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { useUser } from "@clerk/nextjs";
@@ -526,7 +528,7 @@ export default function FollowUpsCard() {
   return (
     <section aria-labelledby="follow-ups-heading" className="ai-card scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="follow-ups-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Email</h2>
+        <h2 id="follow-ups-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="email" />Email</h2>
         {!composing ? (
           <button type="button" onClick={() => setComposing(true)} className="shrink-0 rounded-full bg-slate-950 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-800">
             Write an email
@@ -622,7 +624,7 @@ export default function FollowUpsCard() {
           noEmail={[...due, ...waiting].filter((item) => !item.contactEmail && item.channel === "email").map((item) => item.contactName)}
         />
         {items === null ? (
-          <p className="mt-2 text-sm text-slate-500">Loading…</p>
+          <Skeleton label="Loading…" rows={2} className="mt-3" />
         ) : !items.length && !addingWait ? (
           <p className="mt-2 text-sm text-slate-500">
             No one yet. Press + Add, or write an email with &ldquo;remind me if they don&rsquo;t reply&rdquo;.

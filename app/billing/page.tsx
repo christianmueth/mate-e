@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
+import AiSurface from "@/components/AiSurface";
 import BillingActions from "@/components/BillingActions";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
@@ -20,9 +21,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/billing" },
 };
 
-const PAGE_BACKGROUND =
-  "min-h-[calc(100vh-64px)] bg-[radial-gradient(circle_at_top,rgba(45,212,191,0.12),transparent_42%),linear-gradient(180deg,#f7fffd_0%,#ffffff_100%)] px-4 py-10 sm:px-6 sm:py-14";
-const CARD = "rounded-[2rem] border border-teal-100 bg-white/90 shadow-sm";
+const PAGE_LAYOUT =
+  "min-h-[calc(100vh-64px)] px-4 py-10 sm:px-6 sm:py-14";
+const CARD = "ai-card rounded-[2rem] border border-teal-100 bg-white shadow-sm";
 
 type BillingPageSearchParams = Promise<{
   checkout?: string | string[];
@@ -80,7 +81,8 @@ export default async function BillingPage({
   const hasSubscriptionHistory = Boolean(billingState.stripeCustomerId && billingState.stripeSubscriptionStatus);
 
   return (
-    <main className={PAGE_BACKGROUND}>
+    <AiSurface>
+    <main className={PAGE_LAYOUT}>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <PageHeading
           eyebrow="Plans & billing"
@@ -203,6 +205,7 @@ export default async function BillingPage({
         </footer>
       </div>
     </main>
+    </AiSurface>
   );
 }
 
@@ -223,7 +226,8 @@ async function PublicPlans() {
     );
 
   return (
-    <main className={PAGE_BACKGROUND}>
+    <AiSurface>
+    <main className={PAGE_LAYOUT}>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <PageHeading
           eyebrow="Pricing"
@@ -257,6 +261,7 @@ async function PublicPlans() {
         </footer>
       </div>
     </main>
+    </AiSurface>
   );
 }
 
@@ -264,7 +269,7 @@ function PageHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: str
   return (
     <header className="mx-auto max-w-3xl text-center">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">{eyebrow}</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">{title}</h1>
+      <h1 className="ai-title mt-2 pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">{title}</h1>
       <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">{subtitle}</p>
     </header>
   );
@@ -309,7 +314,7 @@ function PlanCards({ free, premium, premiumAmount, currentPremium, freeAction, p
         <div className="mt-auto pt-7">{freeAction}</div>
       </article>
 
-      <article className="relative flex flex-col rounded-[2rem] border-2 border-teal-500 bg-white p-7 shadow-[0_24px_80px_rgba(15,118,110,0.14)] sm:p-8">
+      <article className="ai-card ai-ring relative flex flex-col rounded-[2rem] border-2 border-teal-500 bg-white p-7 shadow-[0_24px_80px_rgba(15,118,110,0.14)] sm:p-8">
         <span className="absolute -top-3 left-7 rounded-full bg-teal-600 px-3 py-1 text-xs font-semibold text-white">
           {currentPremium ? "Your plan" : "Full workspace"}
         </span>

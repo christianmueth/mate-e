@@ -176,10 +176,10 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
   const requestedMinutes = proposal?.totalMinutes ?? 0;
 
   return (
-    <section ref={ref} id="schedule-assistant" className={embedded ? "scroll-mt-24" : "scroll-mt-24 rounded-[2rem] border border-violet-200 bg-violet-50/50 p-5 shadow-sm"}>
+    <section ref={ref} id="schedule-assistant" className={embedded ? "scroll-mt-24" : "scroll-mt-24 rounded-[2rem] border border-teal-200 bg-teal-50/50 p-5 shadow-sm"}>
       {embedded ? null : (
         <>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Schedule with Mate-E</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Schedule with Mate-E</p>
           <h3 className="mt-1 text-xl font-semibold text-slate-950">Find time for a piece of work</h3>
         </>
       )}
@@ -192,7 +192,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
           <div className="text-sm font-medium text-slate-800">Finish by<div className="mt-1.5 flex gap-2"><input required type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} aria-label="Finish by date" className={`${compactInput} min-w-0 flex-1`} /><input required type="time" step={900} value={deadlineTime} onChange={(event) => setDeadlineTime(event.target.value)} aria-label="Finish by time" className={`${compactInput} w-36 shrink-0`} /></div></div>
           <label className="text-sm font-medium text-slate-800">For goal<select value={taskId} onChange={(event) => setTaskId(event.target.value)} className={inputClass}><option value="">No goal</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
         </div>
-        <details className="rounded-xl border border-violet-200 bg-white/70 px-3 py-2">
+        <details className="rounded-xl border border-teal-200 bg-white/70 px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium text-slate-800">Working hours: {minutesToLabel(availability.startMinutes)}–{minutesToLabel(availability.endMinutes)}, {availability.workdays.length} days a week</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-medium text-slate-800">Workday starts<input type="time" value={minutesToTime(availability.startMinutes)} onChange={(event) => setAvailability({ ...availability, startMinutes: timeToMinutes(event.target.value) })} className={inputClass} /></label>
@@ -204,7 +204,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
       </form>
 
       {proposal ? (
-        <div className="mt-5 rounded-2xl border border-violet-200 bg-white p-4">
+        <div className="mt-5 rounded-2xl border border-teal-200 bg-white p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="font-semibold text-slate-950">Suggested time for “{proposal.title}”</p>
             <p className={scheduledMinutes < requestedMinutes ? "text-sm text-amber-700" : "text-sm text-slate-600"}>
@@ -234,17 +234,17 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
             <button type="button" onClick={addBlock} className="rounded-full border border-dashed border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">+ Add a block</button>
           </div>
 
-          <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50/60 p-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-violet-800">Want something different?</p>
+          <div className="mt-4 rounded-xl border border-teal-100 bg-teal-50/60 p-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-800">Want something different?</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <input
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void resuggest(true); } }}
                 placeholder="e.g. mornings only, not Friday, 2-hour sessions"
-                className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-violet-600"
+                className="min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-600"
               />
-              <button type="button" disabled={busy !== null || !instruction.trim()} onClick={() => void resuggest(true)} className="rounded-full bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-50">
+              <button type="button" disabled={busy !== null || !instruction.trim()} onClick={() => void resuggest(true)} className="rounded-full bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50">
                 {busy === "resuggest" && instruction.trim() ? "Asking…" : "Ask Mate-E"}
               </button>
               <button type="button" disabled={busy !== null} onClick={() => void resuggest(false)} className={buttonClass}>
@@ -267,11 +267,11 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
 
 export default CalendarPlanningAssistant;
 
-const compactInput = "rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100";
-const inputClass = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100";
-const smallInput = "rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 outline-none focus:border-violet-600";
+const compactInput = "rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100";
+const inputClass = "mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100";
+const smallInput = "rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 outline-none focus:border-teal-600";
 const buttonClass = "rounded-full border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50";
-const activeClass = "rounded-full bg-violet-700 px-3 py-2 text-sm font-medium text-white";
+const activeClass = "rounded-full bg-teal-700 px-3 py-2 text-sm font-medium text-white";
 function minutesToTime(minutes: number) { return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`; }
 function minutesToLabel(minutes: number) { return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: minutes % 60 ? "2-digit" : undefined }).format(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60)); }
 function timeToMinutes(value: string) { const [h, m] = value.split(":").map(Number); return h * 60 + m; }

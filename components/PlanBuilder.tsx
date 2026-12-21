@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import SectionIcon from "@/components/SectionIcon";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
 import type { ScheduleDraft, SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import { clearHandoffDraft, readHandoffDraft } from "@/components/HandoffSheet";
@@ -528,9 +529,9 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   const buildPanel = (
       <div>
         {fromDo ? (
-          <p className="mb-3 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">
+          <p className="mb-3 rounded-xl bg-teal-50 px-3 py-2 text-sm text-teal-900">
             Built from your Do conversation ·{" "}
-            <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
+            <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-teal-950">View conversation</Link>
           </p>
         ) : null}
         <p className="text-sm leading-6 text-slate-600">For bigger goals: Mate-E breaks the goal into steps and books each one as an event in the free gaps of your calendar. Check events off as you do them to track progress. You can change anything before it’s added.</p>
@@ -768,7 +769,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
               </button>
             ) : null}
 
-            <div className="mt-4 rounded-2xl border border-violet-200 bg-white p-3">
+            <div className="mt-4 rounded-2xl border border-teal-200 bg-white p-3">
               <p className="text-sm font-medium text-slate-900">Want Mate-E to change something?</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <input
@@ -778,13 +779,13 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                     if (event.key === "Enter" && revision.trim()) void generate(revision.trim());
                   }}
                   placeholder="e.g. fewer steps, add a review step, nothing on weekends"
-                  className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-violet-500"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500"
                 />
                 <button
                   type="button"
                   onClick={() => void generate(revision.trim())}
                   disabled={!revision.trim() || generating}
-                  className="rounded-full bg-violet-700 px-4 py-2 text-sm font-medium text-white hover:bg-violet-800 disabled:opacity-50"
+                  className="rounded-full bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
                 >
                   {generating ? "Revising…" : "Revise plan"}
                 </button>
@@ -832,11 +833,11 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         onScheduleDraftChange={onScheduleDraftChange}
         onScheduleFocus={onScheduleFocus}
         renderPlanner={(scheduleAssistant) => (
-          <section aria-label="Put a goal on your calendar" className="ai-card rounded-[2rem] border border-violet-200 bg-white p-5 shadow-sm md:p-6">
+          <section aria-label="Put a goal on your calendar" className="ai-card rounded-[2rem] border border-teal-200 bg-white p-5 shadow-sm md:p-6">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Plan with Mate-E</p>
-                <h2 className="mt-1 text-xl font-semibold text-slate-950">Put a goal on your calendar</h2>
+                <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-teal-800"><SectionIcon name="calendar" />Plan with Mate-E</p>
+                <h2 className="mt-2 text-xl font-semibold text-slate-950">Put a goal on your calendar</h2>
               </div>
               <p className="text-xs text-slate-500">Switch any time. Your goal and deadline come with you.</p>
             </div>
@@ -852,9 +853,9 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
                     aria-selected={active}
                     aria-controls={`plan-panel-${tab.id}`}
                     onClick={() => switchMode(tab.id)}
-                    className={`rounded-xl px-4 py-2.5 text-left transition ${active ? "bg-white shadow-sm ring-1 ring-violet-200" : "hover:bg-white/60"}`}
+                    className={`rounded-xl px-4 py-2.5 text-left transition ${active ? "bg-white shadow-sm ring-1 ring-teal-200" : "hover:bg-white/60"}`}
                   >
-                    <span className={`block text-sm font-semibold ${active ? "text-violet-900" : "text-slate-700"}`}>{tab.label}</span>
+                    <span className={`block text-sm font-semibold ${active ? "text-teal-900" : "text-slate-700"}`}>{tab.label}</span>
                     <span className="block text-xs text-slate-500">{tab.hint}</span>
                   </button>
                 );
