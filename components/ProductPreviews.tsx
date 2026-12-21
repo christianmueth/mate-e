@@ -9,19 +9,19 @@ import type { ReactNode } from "react";
 export function BrowserFrame({ url, label, children }: { url: string; label: string; children: ReactNode }) {
   return (
     <div role="img" aria-label={label} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,118,110,0.14)]">
-      <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
-        <span className="flex gap-1.5" aria-hidden="true">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
+      {/* A plain browser toolbar (back, forward, reload, address bar), not any one OS's window chrome. */}
+      <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-2.5 py-1.5">
+        <span className="flex items-center gap-0.5 text-slate-400" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5l-5 5 5 5" /></svg>
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 text-slate-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5l5 5-5 5" /></svg>
+          <svg viewBox="0 0 20 20" className="ml-0.5 h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" /><path d="M15.5 4v3.5H12" /></svg>
         </span>
-        <span className="mx-auto flex min-w-0 max-w-[70%] items-center gap-1.5 truncate rounded-full border border-slate-200 bg-white px-3 py-0.5 text-[11px] text-slate-500">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate rounded-md border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-500">
           <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 text-slate-400" fill="currentColor" aria-hidden="true">
             <path d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm2 5H6V4.5a2 2 0 1 1 4 0V6Z" />
           </svg>
-          {url}
+          <span className="truncate">{url}</span>
         </span>
-        <span className="w-[46px]" aria-hidden="true" />
       </div>
       <div className="flex items-center justify-between border-b border-teal-50 bg-white px-4 py-2">
         <span className="text-xs font-semibold text-teal-950">Mate-E</span>
