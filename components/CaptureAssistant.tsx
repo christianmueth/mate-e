@@ -203,7 +203,7 @@ export default function CaptureAssistant({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <LogoMark busy={sending} />
@@ -250,7 +250,7 @@ export default function CaptureAssistant({
         </p>
       ) : null}
 
-      <div ref={threadRef} className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+      <div ref={threadRef} className="mt-3 min-h-[6rem] flex-1 space-y-3 overflow-y-auto pr-1">
         {!entries.length ? (
           <div className="space-y-2">
             <p className="text-xs text-slate-500">

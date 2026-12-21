@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/AnimatedLogo";
+import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import type { UsageEntitlement } from "@/lib/subscriptionAccess";
 import {
   additionBounds,
@@ -313,6 +314,13 @@ const BOARD_PRESETS: Array<{
   },
 ];
 
+const PRESET_CONTENT = BOARD_PRESETS.map((preset) => preset.create());
+const TEMPLATE_TIPS = new Set(PRESET_CONTENT.flatMap((preset) => preset.annotations));
+/** Text that is only there to be replaced. */
+const PLACEHOLDER_TEXTS = new Set(["", "New note", ...PRESET_CONTENT.flatMap((preset) => preset.notes.map((note) => note.text))]);
+
+type BoardObservation = { id: string; text: string; action: string; needsAi?: boolean; run: () => void };
+
 /**
  * projectId keys the browser's copy of the board, so each project has its own board.
  * ownsLegacyBoard: this is the user's first project, which inherits the board saved
@@ -352,6 +360,9 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   const [boardImages, setBoardImages] = useState<BoardImage[]>([]);
   const [annotationDraft, setAnnotationDraft] = useState("");
   const [annotations, setAnnotations] = useState<string[]>([]);
+  // To-dos already sent to the goals list from this board, so they aren't offered twice.
+  const [addedGoals, setAddedGoals] = useState<ReadonlySet<string>>(new Set());
+  const [addingGoals, setAddingGoals] = useState(false);
   const [workspaceGoal, setWorkspaceGoal] = useState("");
   const [sourceAttachmentName, setSourceAttachmentName] = useState<string | null>(null);
   const [sourceAttachmentUrl, setSourceAttachmentUrl] = useState<string | null>(null);
@@ -1105,8 +1116,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   const boardSummary = useMemo(() => {
     const selectedCount = selectedStrokeIds.length + selectedNoteIds.length + selectedShapeIds.length + selectedImageIds.length;
     const selectionText = selectedCount ? `, ${selectedCount} selected` : "";
-    return `${strokes.length} sketch stroke${strokes.length === 1 ? "" : "s"}, ${shapes.length} shape${shapes.length === 1 ? "" : "s"}, ${notes.length} note${notes.length === 1 ? "" : "s"}, ${boardImages.length} image${boardImages.length === 1 ? "" : "s"}, ${annotations.length} annotation${annotations.length === 1 ? "" : "s"}${selectionText}`;
-  }, [annotations.length, boardImages.length, notes.length, selectedImageIds.length, selectedNoteIds.length, selectedShapeIds.length, selectedStrokeIds.length, shapes.length, strokes.length]);
+    return `${strokes.length} sketch stroke${strokes.length === 1 ? "" : "s"}, ${shapes.length} shape${shapes.length === 1 ? "" : "s"}, ${notes.length} note${notes.length === 1 ? "" : "s"}, ${boardImages.length} image${boardImages.length === 1 ? "" : "s"}${selectionText}`;
+  }, [boardImages.length, notes.length, selectedImageIds.length, selectedNoteIds.length, selectedShapeIds.length, selectedStrokeIds.length, shapes.length, strokes.length]);
 
   const toolRail = [
     { mode: "select" as ToolMode, icon: "M5 3l14 8-6 1.5L10 19 5 3Z", label: "Select" },
@@ -1126,55 +1137,12 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
   const selectionBoxRect = selectionBox ? normalizeSelectionBox(selectionBox) : null;
   const canManipulateSelection = toolMode === "select";
   const selectedCount = selectedStrokeIds.length + selectedNoteIds.length + selectedShapeIds.length + selectedImageIds.length;
-  const inferredTaskCount = useMemo(
-    () => inferTaskCount(notes.map((note) => note.text), annotations, workspaceGoal),
-    [annotations, notes, workspaceGoal]
-  );
+  /** Notes saved beside older boards. Template tips were stored the same way and aren't shown. */
+  const savedNotes = annotations.filter((text) => !TEMPLATE_TIPS.has(text));
   const recentActivity = useMemo(
     () => workspaceContext.recentTutorInteractions.slice(-2).reverse(),
     [workspaceContext.recentTutorInteractions]
   );
-  const copilotObservations = useMemo(
-    () => buildWhiteboardObservations({
-      noteCount: notes.length,
-      shapeCount: shapes.length,
-      strokeCount: strokes.length,
-      annotationCount: annotations.length,
-      selectedCount,
-      sourceAttachmentName,
-      workspaceGoal,
-      inferredTaskCount,
-      hasAssistSuggestion: false,
-      recentTutorInteractionCount: workspaceContext.recentTutorInteractions.length,
-    }),
-    [annotations.length, inferredTaskCount, notes.length, selectedCount, shapes.length, sourceAttachmentName, strokes.length, workspaceContext.recentTutorInteractions.length, workspaceGoal]
-  );
-  const workspaceMemory = useMemo(() => {
-    const items: string[] = [];
-    if (workspaceContext.whiteboardReference?.updatedAt) {
-      items.push(`Last active ${formatSavedAt(workspaceContext.whiteboardReference.updatedAt)}`);
-    }
-    if (workspaceContext.whiteboardReference?.workspaceGoal) {
-      items.push(`Focus: ${workspaceContext.whiteboardReference.workspaceGoal}`);
-    }
-    if (workspaceContext.whiteboardReference?.sourceAttachmentName) {
-      items.push(`Source: ${workspaceContext.whiteboardReference.sourceAttachmentName}`);
-    }
-    if (workspaceContext.tutorMemory?.recentGuidance?.[0]) {
-      items.push(`Recent guidance: ${workspaceContext.tutorMemory.recentGuidance[0]}`);
-    }
-    return items.slice(0, 4);
-  }, [workspaceContext]);
-  const workspaceChatHref = useMemo(
-    () => buildWorkspaceChatHref({
-      boardName,
-      workspaceGoal,
-      inferredTaskCount,
-      observations: copilotObservations,
-    }),
-    [boardName, copilotObservations, inferredTaskCount, workspaceGoal]
-  );
-
   function undoBoardState() {
     if (!undoStackRef.current.length) return;
     const previous = undoStackRef.current[undoStackRef.current.length - 1];
@@ -1591,6 +1559,120 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     diagrams.forEach((d, index) => blocks.set(`diagram:${index}`, { ids: new Set([...d.noteIds, ...d.arrowIds, ...d.strokeIds]), origin: d.bounds }));
     sketches.forEach((cluster, index) => blocks.set(`sketch:${index}`, { ids: new Set(cluster.ids), origin: cluster.bounds }));
     return { items, blocks };
+  }
+
+  /** Loose ends on the board, each with a button that deals with it. */
+  function noticeOnBoard(): BoardObservation[] {
+    const found: BoardObservation[] = [];
+    const own = notes.filter((note) => note.variant !== "label" && !isOrganizeNote(note.id));
+    const written = own.filter((note) => !PLACEHOLDER_TEXTS.has(note.text.trim()));
+
+    const todos = [...new Map(written.flatMap((note) => note.text.split(/\r?\n/)).map(todoText).filter((text): text is string => Boolean(text)).map((text) => [text.toLowerCase(), text])).values()]
+      .filter((text) => !addedGoals.has(text.toLowerCase()));
+    if (todos.length) {
+      found.push({
+        id: "todos",
+        text: `${todos.length === 1 ? "This looks like a to-do" : `${todos.length} of these look like to-dos`}: ${quoteSome(todos)}.`,
+        action: addingGoals ? "Adding…" : "Add to my goals",
+        run: () => void addTodosToGoals(todos),
+      });
+    }
+
+    const seen = new Set<string>();
+    const copies = written.filter((note) => {
+      const key = note.text.trim().toLowerCase();
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    });
+    if (copies.length) {
+      found.push({
+        id: "copies",
+        text: `You have the same note more than once: ${quoteSome([...new Set(copies.map((note) => note.text.trim()))])}.`,
+        action: copies.length === 1 ? "Remove the copy" : "Remove the copies",
+        run: () => {
+          pushHistoryCheckpoint();
+          const ids = new Set(copies.map((note) => note.id));
+          setNotes((current) => current.filter((note) => !ids.has(note.id)));
+          clearSelection();
+          setLastAiChange(copies.length === 1 ? "Removed the repeated note." : `Removed ${copies.length} repeated notes.`);
+        },
+      });
+    }
+
+    // Notes already grouped by Organize, or placed inside a frame, are where they belong.
+    if (!notes.some((note) => isOrganizeNote(note.id))) {
+      const loose = new Set(boardUnits().items.filter((item) => item.kind === "note").map((item) => item.id));
+      const framed = (note: BoardNote) => shapes.some((shape) => shape.kind === "rectangle"
+        && note.x + note.width / 2 > shape.x && note.x + note.width / 2 < shape.x + shape.width
+        && note.y + note.height / 2 > shape.y && note.y + note.height / 2 < shape.y + shape.height);
+      const unlinked = written.filter((note) => loose.has(note.id) && !framed(note));
+      if (unlinked.length >= 3) {
+        found.push({
+          id: "unlinked",
+          text: `${unlinked.length} notes aren't linked to anything: ${quoteSome(unlinked.map((note) => note.text.trim()))}.`,
+          action: assistLoading === "organize" ? "Linking…" : "Link them",
+          needsAi: true,
+          run: () => void organizeWithMateE("Work out how these notes relate, place related ones together and connect them with arrows."),
+        });
+      }
+    }
+
+    const blanks = own.filter((note) => PLACEHOLDER_TEXTS.has(note.text.trim()));
+    if (blanks.length) {
+      found.push({
+        id: "blanks",
+        text: blanks.length === 1 ? "One note still needs your words." : `${blanks.length} notes still need your words.`,
+        action: blanks.length === 1 ? "Show me" : "Show them",
+        run: () => {
+          setToolMode("select");
+          clearSelection();
+          setSelectedNoteIds(blanks.map((note) => note.id));
+          fitViewTo(boundsOf(blanks));
+        },
+      });
+    }
+    return found;
+  }
+
+  async function addTodosToGoals(todos: string[]) {
+    if (addingGoals) return;
+    setAddingGoals(true);
+    const added: string[] = [];
+    try {
+      // One at a time, so they keep the order they have on the board.
+      for (const title of todos) {
+        const response = await fetch("/api/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, ...(projectId ? { projectId } : {}) }),
+        });
+        const data = (await safeJson(response)) as { ok?: boolean; error?: string } | null;
+        if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add that to your goals.");
+        added.push(title);
+      }
+      toast.success(added.length === 1 ? "Added to your goals." : `Added ${added.length} goals.`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Couldn't add that to your goals.";
+      toast.error(added.length ? `Added ${added.length} of ${todos.length}. ${reason}` : reason);
+    } finally {
+      if (added.length) {
+        setAddedGoals((current) => new Set([...current, ...added.map((title) => title.toLowerCase())]));
+        window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+      }
+      setAddingGoals(false);
+    }
+  }
+
+  function placeSavedNote(text: string) {
+    pushHistoryCheckpoint();
+    const spot = findFreeSpot({ width: DEFAULT_NOTE_WIDTH, height: DEFAULT_NOTE_HEIGHT }, occupiedRects(), getBoardViewportCenter(), 20);
+    const note = createNote(text, spot.x, spot.y, noteColor);
+    setNotes((current) => [...current, note]);
+    setAnnotations((current) => current.filter((item) => item !== text));
+    setToolMode("select");
+    clearSelection();
+    setSelectedNoteIds([note.id]);
   }
 
   async function organizeWithMateE(promptOverride?: string) {
@@ -2279,6 +2361,8 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
     : "flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50";
   const boardEmpty = !strokes.length && !shapes.length && !notes.length && !boardImages.length && !draftShape && !sourceAttachmentUrl;
   const working = assistLoading === "organize" ? "Organizing your board…" : assistLoading === "drawing" ? "Drawing…" : assistLoading === "from-note" ? "Building it on your board…" : null;
+  // Only worked out while the panel is open: it goes through every note and arrow.
+  const observations = showCopilot ? noticeOnBoard() : [];
   const sectionTitleClass = "text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500";
   // One side panel at a time.
   function togglePanel(panel: "boards" | "settings" | "assistant") {
@@ -2983,23 +3067,30 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </div>
                 ) : null}
 
-                {copilotObservations.length ? (
-                  <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
-                    <p className={sectionTitleClass}>What I notice</p>
-                    <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
-                      {copilotObservations.map((observation) => <li key={observation}>{observation}</li>)}
+                <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
+                  <p className={sectionTitleClass}>What I notice</p>
+                  {observations.length ? (
+                    <ul className="mt-2 space-y-2">
+                      {observations.map((item) => (
+                        <li key={item.id} className="rounded-xl border border-teal-100 bg-teal-50/50 px-3 py-2.5 text-sm leading-5 text-slate-700">
+                          <p className="break-words">{item.text}</p>
+                          <button
+                            type="button"
+                            onClick={item.run}
+                            disabled={assistLoading !== null || addingGoals || Boolean(item.needsAi && assistEntitlement?.locked)}
+                            className="mt-2 rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-medium text-teal-950 hover:bg-teal-100 disabled:opacity-60"
+                          >
+                            {item.action}
+                          </button>
+                        </li>
+                      ))}
                     </ul>
-                  </div>
-                ) : null}
-
-                {workspaceMemory.length ? (
-                  <div className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
-                    <p className={sectionTitleClass}>Project context</p>
-                    <ul className="mt-2 space-y-1.5 text-sm leading-6 text-slate-700">
-                      {workspaceMemory.map((item) => <li key={item}>{item}</li>)}
-                    </ul>
-                  </div>
-                ) : null}
+                  ) : (
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                      {notes.length ? "No loose ends right now." : "Add a few notes and I'll point out to-dos, repeats and notes that aren't linked yet."}
+                    </p>
+                  )}
+                </div>
 
                 {recentActivity.length ? (
                   <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
@@ -3015,16 +3106,20 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
                   </details>
                 ) : null}
 
-                {annotations.length ? (
-                  <details className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Saved notes</summary>
-                    <div className="mt-3 space-y-2">
-                      {annotations.map((annotation) => (
-                        <div key={annotation} className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700">
-                          {annotation}
-                        </div>
+                {savedNotes.length ? (
+                  <details className="ai-card rounded-2xl border border-slate-200 bg-white p-3.5">
+                    <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Saved notes ({savedNotes.length})</summary>
+                    <p className="mt-2 text-xs leading-5 text-slate-500">Notes kept with an older version of this board.</p>
+                    <ul className="mt-2 space-y-2">
+                      {savedNotes.map((text) => (
+                        <li key={text} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+                          <p className="break-words">{text}</p>
+                          <button type="button" onClick={() => placeSavedNote(text)} className="mt-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-950 hover:bg-teal-100">
+                            Put on board
+                          </button>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   </details>
                 ) : null}
               </div>
@@ -3864,101 +3959,22 @@ function hasMeaningfulBoardContent(snapshot: PersistedWhiteboardState) {
   return Boolean(snapshot.workspaceGoal.trim() || snapshot.annotations.length || snapshot.notes.length || snapshot.images.length || snapshot.shapes.length || snapshot.strokes.length);
 }
 
-function inferTaskCount(noteTexts: string[], annotations: string[], workspaceGoal: string) {
-  const checklistMatches = [...noteTexts, ...annotations, workspaceGoal]
-    .join("\n")
-    .match(/(^|\n)\s*(?:\[ \]|\[x\]|-|\*|\d+[.)])\s+/g);
-  if (checklistMatches?.length) {
-    return checklistMatches.length;
-  }
-
-  const taskLikeLines = [...noteTexts, ...annotations]
-    .flatMap((entry) => entry.split(/\r?\n/))
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .filter((entry) => /^(review|ship|fix|map|plan|draft|send|call|align|deploy|update|create|prepare|investigate|resolve)\b/i.test(entry));
-
-  return taskLikeLines.length;
+/** The words of a to-do: a checklist line, or one that starts with a verb. Null for anything else. */
+function todoText(line: string) {
+  const trimmed = line.trim();
+  if (/^(?:[-*]\s*)?\[x\]/i.test(trimmed)) return null;
+  const marked = trimmed.match(/^(?:[-*]\s*)?\[ ?\]\s*(.+)$/);
+  if (marked) return marked[1].trim();
+  const text = trimmed.replace(/^(?:[-*•]|\d+[.)])\s+/, "");
+  if (text.length > 200) return null;
+  return /^(add|ask|book|build|buy|call|cancel|check|confirm|contact|create|draft|email|finish|fix|follow up|hire|install|investigate|invite|launch|order|organize|pay|plan|prepare|publish|record|register|remind|renew|research|resolve|review|schedule|send|set up|ship|sign|submit|test|update|upload|write)\s+\S/i.test(text) ? text : null;
 }
 
-function buildWhiteboardObservations(input: {
-  noteCount: number;
-  shapeCount: number;
-  strokeCount: number;
-  annotationCount: number;
-  selectedCount: number;
-  sourceAttachmentName: string | null;
-  workspaceGoal: string;
-  inferredTaskCount: number;
-  hasAssistSuggestion: boolean;
-  recentTutorInteractionCount: number;
-}) {
-  const observations: string[] = [];
-
-  if (input.workspaceGoal.trim()) {
-    observations.push(`This board is oriented around ${input.workspaceGoal.trim()}.`);
-  }
-
-  if (input.noteCount >= 3 && input.shapeCount === 0 && input.strokeCount < 3) {
-    observations.push("Multiple idea clusters exist, but their relationships are still implicit.");
-  } else if (input.shapeCount >= 2 || input.strokeCount >= 4) {
-    observations.push("The canvas is starting to form a structured workflow rather than loose notes.");
-  } else if (input.noteCount + input.shapeCount + input.strokeCount <= 1) {
-    observations.push("The board is still early; this is a good point to choose a structure before it sprawls.");
-  }
-
-  if (input.inferredTaskCount >= 2) {
-    observations.push(`${input.inferredTaskCount} likely action item${input.inferredTaskCount === 1 ? "" : "s"} detected on the board.`);
-  }
-
-  if (input.sourceAttachmentName) {
-    observations.push(`A source overlay is attached, so Copilot can treat this as an annotated working document.`);
-  }
-
-  if (input.selectedCount >= 2) {
-    observations.push(`${input.selectedCount} elements are selected; this is a good moment to turn them into a clearer grouped structure.`);
-  }
-
-  if (input.annotationCount >= 2) {
-    observations.push("There is enough saved commentary here to extract a cleaner execution summary.");
-  }
-
-  if (input.recentTutorInteractionCount > 0) {
-    observations.push("Workspace chat already has recent context, so Copilot can continue from prior reasoning instead of starting cold.");
-  }
-
-  if (input.hasAssistSuggestion) {
-    observations.push("A live AI suggestion is ready to apply to the board.");
-  }
-
-  return observations.slice(0, 4).length
-    ? observations.slice(0, 4)
-    : ["Add a few notes or shapes and Copilot will start surfacing structure, gaps, and likely next actions."];
-}
-
-function buildWorkspaceChatHref(input: {
-  boardName: string;
-  workspaceGoal: string;
-  inferredTaskCount: number;
-  observations: string[];
-}) {
-  const starterPrompt = [
-    `Continue this whiteboard workspace for \"${input.boardName.trim() || "Untitled board"}\".`,
-    input.workspaceGoal.trim() ? `Current focus: ${input.workspaceGoal.trim()}.` : null,
-    input.inferredTaskCount ? `${input.inferredTaskCount} likely action item${input.inferredTaskCount === 1 ? "" : "s"} are already visible.` : null,
-    input.observations[0] ? `First observation: ${input.observations[0]}` : null,
-    "Help me decide the next best structural move and what to turn into an execution plan.",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  const params = new URLSearchParams({
-    workspaceMode: "instructional-chat",
-    starterPrompt,
-    reason: "Continue the current whiteboard workspace with existing canvas context and recent board observations.",
-  });
-
-  return `/do?${params.toString()}`;
+/** 'Call Dana', 'Book the venue' and 2 more */
+function quoteSome(texts: string[], limit = 2) {
+  const shown = texts.slice(0, limit).map((text) => `“${truncateText(text, 36)}”`);
+  const rest = texts.length - shown.length;
+  return rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.join(" and ");
 }
 
 function truncateText(value: string, limit: number) {
