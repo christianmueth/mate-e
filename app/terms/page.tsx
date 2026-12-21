@@ -71,8 +71,8 @@ export default function TermsPage() {
         <p>
           Mate-E has a free plan with usage limits and a paid Premium subscription. Premium is billed in advance through Stripe and renews
           automatically each billing period until you cancel. You can cancel at any time from the <Link href="/billing">billing page</Link>.
-          Cancellation takes effect at the end of the current period, and you keep Premium until then. Except where the law requires
-          otherwise, payments are not refundable. We may change prices with at least 30 days&rsquo; notice; a change applies from your next
+          Cancellation takes effect at the end of the current period, and you keep Premium until then. A free trial started
+          without a card ends by itself and is not charged. Except where the law requires otherwise, payments are not refundable. We may change prices with at least 30 days&rsquo; notice; a change applies from your next
           billing period after the notice.
         </p>
       </section>

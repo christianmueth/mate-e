@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { hasPremiumAccess } from "@/lib/billing";
+import { storedPremium } from "@/lib/billing";
 import { hasComplimentaryPremium } from "@/lib/complimentaryAccess";
 
 /**
@@ -127,7 +127,7 @@ export async function entitlementsFor(userId: string): Promise<Entitlements> {
     getPlans(),
   ]);
   const internal = Boolean(user?.isInternal);
-  const paying = user?.plan === "PREMIUM" || hasPremiumAccess(user?.stripeSubscriptionStatus ?? null, user?.stripeCurrentPeriodEnd ?? null);
+  const paying = storedPremium(user);
   const complimentary = !paying && !internal && (await hasComplimentaryPremium(user?.clerkUserId));
   const planId: PlanId = paying || internal || complimentary ? "premium" : "free";
   return { userId, planId, premium: planId === "premium", internal, complimentary, plan: plans[planId] };

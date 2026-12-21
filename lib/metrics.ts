@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { hasPremiumAccess } from "@/lib/billing";
+import { storedPremium } from "@/lib/billing";
 import { getPlans } from "@/lib/entitlements";
 
 /**
@@ -89,7 +89,8 @@ export async function computeMetrics(now = new Date()) {
     select: { id: true, plan: true, stripeSubscriptionStatus: true, stripeCurrentPeriodEnd: true },
   });
   const payingIds = premiumCandidates
-    .filter((user) => user.plan === "PREMIUM" || hasPremiumAccess(user.stripeSubscriptionStatus, user.stripeCurrentPeriodEnd))
+    // A free trial has Premium but is not paying.
+    .filter((user) => user.stripeSubscriptionStatus !== "trialing" && storedPremium(user))
     .map((user) => user.id);
   const funnel = await eventCounts(["upgrade_clicked", "checkout_started", "subscription_started", "subscription_cancelled"], month);
 

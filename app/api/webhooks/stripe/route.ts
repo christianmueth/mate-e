@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { track } from "@/lib/analytics";
 import { prisma } from "@/lib/db";
 import type Stripe from "stripe";
+import { markBetaStarted } from "@/lib/beta";
 import { getStripe, getStripeWebhookSecret, isStripeBillingConfigured } from "@/lib/stripe";
 import { getStripeCustomerId, getStripeSubscriptionId, syncUserBillingState } from "@/lib/billing";
 
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
             userId: session.metadata?.userId ?? null,
             clerkUserId: session.metadata?.clerkUserId ?? null,
           });
+          if (session.metadata?.beta === "yes" && session.metadata.userId) await markBetaStarted(session.metadata.userId);
         }
         break;
       }
@@ -67,8 +69,10 @@ export async function POST(request: Request) {
       case "invoice.payment_succeeded":
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
+        // Newer Stripe API versions moved the subscription under `parent`.
         const subscriptionId = getStripeSubscriptionId(
-          (invoice as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null }).subscription
+          invoice.parent?.subscription_details?.subscription
+            ?? (invoice as Stripe.Invoice & { subscription?: string | Stripe.Subscription | null }).subscription
         );
         if (subscriptionId) {
           const subscription = await stripe.subscriptions.retrieve(subscriptionId);

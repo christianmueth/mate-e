@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { betaOpen } from "@/lib/beta";
 import AuthResync from "@/components/AuthResync";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
@@ -197,6 +198,11 @@ export default async function Home({
         />
 
         <p className="text-sm text-slate-600">Free to start · Full workspace access for {PREMIUM_PRICE_LABEL}</p>
+        {betaOpen() ? (
+          <Link href="/billing#beta" className="rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-900 hover:bg-teal-100">
+            Become a beta tester: 30 days of Premium, free →
+          </Link>
+        ) : null}
         <Link href="/about" className="text-sm font-medium text-teal-700 underline-offset-4 hover:text-teal-900 hover:underline">
           Explore the full AI workspace →
         </Link>
