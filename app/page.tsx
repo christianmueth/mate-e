@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import AuthResync from "@/components/AuthResync";
+import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
@@ -51,30 +52,50 @@ const STRUCTURED_DATA = {
       url: `${SITE_URL}/`,
       description: HOME_DESCRIPTION,
     },
+    // Not SoftwareApplication: Google requires real ratings or reviews for that type, and Mate-E
+    // has none to show yet. Add it back (with genuine aggregateRating data) once it does.
     {
-      "@type": "SoftwareApplication",
-      "@id": `${SITE_URL}/#app`,
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
       name: SITE_NAME,
       url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/icon-512.png`,
       description: HOME_DESCRIPTION,
-      applicationCategory: "BusinessApplication",
-      applicationSubCategory: "AI assistant for work",
-      operatingSystem: "Web",
-      image: `${SITE_URL}/icon-512.png`,
-      offers: [
-        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
-        {
-          "@type": "Offer",
-          name: "Premium",
-          price: PREMIUM_PRICE_USD,
-          priceCurrency: "USD",
-          priceSpecification: { "@type": "UnitPriceSpecification", price: PREMIUM_PRICE_USD, priceCurrency: "USD", unitCode: "MON" },
-        },
-      ],
-      publisher: { "@type": "Organization", name: SITE_NAME, url: `${SITE_URL}/`, logo: `${SITE_URL}/icon-512.png` },
     },
   ],
 };
+
+const HOME_FAQ: FaqItem[] = [
+  {
+    question: "What is Mate-E?",
+    answer:
+      "Mate-E is a personal AI assistant for work. It turns your goals into projects and tasks, schedules focused work in the free gaps of your Google Calendar, tracks the clients and colleagues you are waiting on, and plans your day with a morning briefing.",
+  },
+  {
+    question: "How does the free AI task list generator work?",
+    answer:
+      "Type a goal, such as \u201cLaunch my consulting business\u201d, and Mate-E returns five to eight ordered tasks, each with a one-line note on how to do it. No signup is needed. You can copy the list, download it as a PDF, or add every to-do to your Mate-E goals with one click.",
+  },
+  {
+    question: "Is Mate-E free?",
+    answer: `Yes. The free plan needs no credit card and includes the task list generator, projects, goals and a weekly briefing. Premium costs $${PREMIUM_PRICE_USD} a month and adds unlimited projects, more AI requests, two-way Google Calendar sync, Gmail follow-ups and a daily briefing. You can cancel any time.`,
+  },
+  {
+    question: "Does Mate-E work with Google Calendar and Gmail?",
+    answer:
+      "Yes, if you choose to connect them. Mate-E books work blocks around your existing meetings, notices when someone you are waiting on replies, and drafts the follow-up for you. It never sends an email you have not reviewed and chosen to send.",
+  },
+  {
+    question: "Who is Mate-E for?",
+    answer:
+      "Consultants, freelancers and small business owners who juggle client work, deadlines and follow-ups, and want one place to plan the work and make sure it gets done.",
+  },
+  {
+    question: "What happens to my data?",
+    answer:
+      "Mate-E does not sell your personal information or use it for advertising. You can download a copy of everything in your account, or delete your account, at any time from the Your data page.",
+  },
+];
 
 export default async function Home({
   searchParams,
@@ -166,6 +187,8 @@ export default async function Home({
           See everything Mate-E does
         </Link>
       </section>
+
+      <FaqSection id="home-faq" title="Frequently asked questions" items={HOME_FAQ} />
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
 
