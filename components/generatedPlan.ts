@@ -19,6 +19,12 @@ export function savePendingPlan(plan: GeneratedPlan) {
   }
 }
 
+/** Keeps the to-dos that weren't added waiting on the Do page, or clears the plan if none are left. */
+export function keepPendingSteps(plan: GeneratedPlan, steps: GeneratedPlan["steps"]) {
+  if (steps.length) savePendingPlan({ title: plan.title, steps });
+  else clearPendingPlan();
+}
+
 export function readPendingPlan(): GeneratedPlan | null {
   try {
     const raw = window.localStorage.getItem(PENDING_PLAN_KEY);
@@ -55,13 +61,14 @@ export function isSignedInBrowser() {
 
 /**
  * Adds every to-do of the plan as its own goal in the active project (the Do page's Goals
- * list), in the plan's order. Needs a signed-in user. Returns how many were added and failed.
+ * list), in the plan's order. Needs a signed-in user. Returns how many were added and failed;
+ * `onAdded` gets the index of each step as it is saved.
  */
-export async function addStepsAsGoals(plan: GeneratedPlan) {
+export async function addStepsAsGoals(plan: GeneratedPlan, onAdded?: (index: number) => void) {
   let added = 0;
   let failed = 0;
   let firstError: string | null = null;
-  for (const step of plan.steps) {
+  for (const [index, step] of plan.steps.entries()) {
     try {
       const response = await fetch("/api/tasks", {
         method: "POST",
@@ -70,6 +77,7 @@ export async function addStepsAsGoals(plan: GeneratedPlan) {
       });
       if (response.ok) {
         added += 1;
+        onAdded?.(index);
       } else {
         failed += 1;
         const data = (await response.json().catch(() => null)) as { error?: string } | null;

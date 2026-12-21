@@ -3,16 +3,17 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
-import { addStepsAsGoals, clearPendingPlan, PENDING_PLAN_KEY, readPendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
+import { addStepsAsGoals, clearPendingPlan, keepPendingSteps, PENDING_PLAN_KEY, readPendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 /**
  * Offers to add a plan made with the homepage's free generator (saved there when it is made)
- * to the active project: each to-do becomes its own goal in the Goals list.
+ * to the active project: all of it, or just the to-dos the user picks. Each becomes its own goal.
  * Nothing is added until the user says so.
  */
 export default function PendingPlanImport() {
   const [plan, setPlan] = useState<GeneratedPlan | null>(null);
-  const [saving, setSaving] = useState(false);
+  /** The to-do being added, or "all". */
+  const [saving, setSaving] = useState<number | "all" | null>(null);
 
   useEffect(() => {
     const refresh = () => setPlan(readPendingPlan());
@@ -27,22 +28,25 @@ export default function PendingPlanImport() {
 
   if (!plan) return null;
 
-  async function addPlan() {
-    if (!plan || saving) return;
-    setSaving(true);
+  async function add(target: number | "all") {
+    if (!plan || saving !== null) return;
+    const chosen = target === "all" ? plan.steps : [plan.steps[target]];
+    setSaving(target);
     try {
-      const { added, failed, firstError } = await addStepsAsGoals(plan);
-      if (added) window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+      const done = new Set<GeneratedPlan["steps"][number]>();
+      const { added, failed, firstError } = await addStepsAsGoals({ title: plan.title, steps: chosen }, (index) => done.add(chosen[index]));
       if (!added) {
-        toast.error(firstError || "Couldn't add the goals. Please try again.");
+        toast.error(firstError || "Couldn't add that. Please try again.");
         return;
       }
-      clearPendingPlan();
-      setPlan(null);
+      window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+      const left = plan.steps.filter((step) => !done.has(step));
+      keepPendingSteps(plan, left);
+      setPlan(left.length ? { title: plan.title, steps: left } : null);
       if (failed) toast.warning(`Added ${added} goal${added === 1 ? "" : "s"}; ${failed} couldn't be saved.`);
-      else toast.success(`Added ${added} goals to your list.`);
+      else toast.success(added === 1 ? "Added to your goals." : `Added ${added} goals to your list.`);
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   }
 
@@ -55,24 +59,35 @@ export default function PendingPlanImport() {
     <section aria-labelledby="pending-plan" className="rounded-3xl border border-teal-200 bg-teal-50/60 p-5 shadow-sm sm:p-6">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Your saved plan</p>
       <h2 id="pending-plan" className="mt-1 text-lg font-semibold text-teal-950">{plan.title}</h2>
-      <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+      <ul className="mt-3 divide-y divide-teal-100 text-sm text-slate-800">
         {plan.steps.map((step, index) => (
-          <li key={`${index}-${step.task}`}>{step.task}</li>
+          <li key={`${index}-${step.task}`} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0">{step.task}</span>
+            <button
+              type="button"
+              onClick={() => void add(index)}
+              disabled={saving !== null}
+              aria-label={`Add "${step.task}" to my goals`}
+              className="shrink-0 rounded-full border border-teal-300 bg-white px-3 py-1.5 text-xs font-medium text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+            >
+              {saving === index ? "Adding…" : "+ Add"}
+            </button>
+          </li>
         ))}
-      </ol>
+      </ul>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={addPlan}
-          disabled={saving}
+          onClick={() => void add("all")}
+          disabled={saving !== null}
           className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-60"
         >
-          {saving ? "Adding…" : `Add all ${plan.steps.length} to my goals`}
+          {saving === "all" ? "Adding…" : plan.steps.length === 1 ? "Add to my goals" : `Add all ${plan.steps.length} to my goals`}
         </button>
         <button
           type="button"
           onClick={dismiss}
-          disabled={saving}
+          disabled={saving !== null}
           className="rounded-full border border-teal-200 bg-white px-5 py-2.5 text-sm font-medium text-teal-900 hover:bg-teal-50"
         >
           Dismiss

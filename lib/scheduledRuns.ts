@@ -5,6 +5,7 @@ import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { buildBriefing, type BriefingData } from "@/lib/briefing";
 import type { ReviewData } from "@/lib/weeklyReview";
+import { groupSlipped, splitReviewGoals } from "@/lib/reviewGoals";
 import { describeSchedule, formatSchedule, isDaytime, nextRunAt, parseSchedule } from "@/lib/schedule";
 import { getAppUrl } from "@/lib/stripe";
 import { localDay } from "@/lib/assistant/time";
@@ -390,8 +391,13 @@ export function renderRunEmail(run: { id: string; kind: string; title: string; b
         ${percent === null ? "" : `<div style="height:6px;border-radius:999px;background:#e2e8f0"><div style="height:6px;border-radius:999px;background:#0f766e;width:${percent}%"></div></div>`}
       </div>`;
     };
-    itemsHtml = (data.goals ?? []).map(goalRow).join("")
-      + (data.slipped?.length ? `<p style="margin:0 0 10px;font-size:13px;color:#475569"><strong>Slipped:</strong> ${data.slipped.map((task) => escapeHtml(task.title)).join(", ")}</p>` : "")
+    // The email keeps to the goals that matter most this week; the rest are a tap away in Mate-E.
+    const shown = splitReviewGoals(data.goals ?? []).active.slice(0, 4);
+    const more = (data.goals ?? []).length - shown.length;
+    const slipped = groupSlipped(data.slipped ?? []);
+    itemsHtml = shown.map(goalRow).join("")
+      + (more > 0 ? `<p style="margin:0 0 10px;font-size:13px;color:#475569">${shown.length ? `And ${more} more goal${more === 1 ? "" : "s"}` : `${more} goal${more === 1 ? "" : "s"} with nothing on the calendar yet`} in Mate-E.</p>` : "")
+      + (slipped.length ? `<p style="margin:0 0 10px;font-size:13px;color:#475569"><strong>Slipped:</strong> ${slipped.slice(0, 4).map((item) => escapeHtml(item.title)).join(", ")}${slipped.length > 4 ? ` and ${slipped.length - 4} more` : ""}</p>` : "")
       + (data.adjustment ? `<p style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#f0fdfa;color:#134e4a;font-size:14px"><strong>Next week:</strong> ${escapeHtml(data.adjustment)}</p>` : "");
   }
 

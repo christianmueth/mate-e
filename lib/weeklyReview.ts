@@ -160,14 +160,15 @@ export function suggestAdjustment(data: ReviewData) {
 
 function fallbackReview(data: ReviewData) {
   const lines = [`You completed ${data.completedThisWeek} event${data.completedThisWeek === 1 ? "" : "s"} this week.`];
-  for (const goal of data.goals) lines.push(`${goal.title}: ${goal.summary}.`);
-  if (data.slipped.length) lines.push(`Slipped: ${[...new Set(data.slipped.map((item) => item.title))].join(", ")}.`);
+  const atRisk = data.goals.filter((goal) => goal.status === "behind" || goal.status === "past_target").length;
+  if (atRisk) lines.push(`${atRisk} goal${atRisk === 1 ? " needs" : "s need"} attention.`);
   return lines.join(" ");
 }
 
 const WRITER_PROMPT = `You are Mate-E, a warm, practical planning assistant. Write the user's Friday weekly review from the facts given. Goals are worked on through calendar events the user checks off.
-- "review": at most 120 words, plain text, no headings, no markdown, no bullet symbols. One line on the week overall, then each goal's progress in a short sentence (use the progress words given, like "3 of 5 events done"), then what slipped if anything.
-- "adjustment": exactly one concrete change for next week, one sentence, aimed at the goal most at risk or the biggest slip.
+- "review": two short sentences, at most 40 words, plain text, no headings, no markdown, no bullet symbols. First how the week went overall, then the one thing that matters most: the biggest win or the goal most at risk.
+- The user sees every goal's progress and everything that slipped in a list right below, so don't go through them.
+- "adjustment": exactly one concrete change for next week, one sentence of at most 25 words, aimed at the goal most at risk or the biggest slip.
 - Use only the facts given. Never invent goals, events, numbers or dates.
 Return JSON: {"review": "...", "adjustment": "..."}`;
 

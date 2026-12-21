@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import CardCarousel, { ExpandableText, type CardPage } from "@/components/CardCarousel";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
+import { groupSlipped, splitReviewGoals } from "@/lib/reviewGoals";
 
 export const SCHEDULES_CHANGED_EVENT = "mate-e:schedules-changed";
 
@@ -185,21 +187,20 @@ export default function BriefingCard() {
   const tz = briefingRun?.data?.timeZone || payload.briefing.timeZone;
   const time = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
-  return (
-    <div className="flex flex-col gap-4">
-      {briefingRun ? (
-        <section aria-labelledby="briefing-heading" className="rounded-[1.75rem] border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Morning briefing</p>
-              <h2 id="briefing-heading" className="mt-1 text-lg font-semibold text-slate-950">{briefingRun.title}</h2>
-            </div>
-            <button type="button" onClick={() => void dismiss(briefingRun.id)} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
-          </div>
-          <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-800">{briefingRun.body}</p>
-          {briefingRun.data?.items?.length ? (
-            <ol className="mt-4 space-y-2">
-              {briefingRun.data.items.map((item, index) => {
+  // A long briefing is split into pages; a short one stays on one card.
+  const pages: CardPage[] = [];
+  let long = false;
+  if (briefingRun) {
+    const { items = [], reschedules = [], email, followUps = [] } = briefingRun.data ?? {};
+    pages.push({
+      id: "plan",
+      label: "Your plan",
+      content: (
+        <div className="space-y-4">
+          <ExpandableText text={briefingRun.body} className="text-slate-800" />
+          {items.length ? (
+            <ol className="space-y-2">
+              {items.map((item, index) => {
                 const state = handled[item.taskId];
                 return (
                   <li key={item.taskId} className={`rounded-2xl border border-slate-200 bg-white p-3 ${state === "done" ? "opacity-60" : ""}`}>
@@ -228,9 +229,16 @@ export default function BriefingCard() {
               })}
             </ol>
           ) : null}
-          {briefingRun.data?.reschedules?.length ? (
-            <ul className="mt-3 space-y-2">
-              {briefingRun.data.reschedules.map((item) => {
+        </div>
+      ),
+    });
+    if (reschedules.length) {
+      pages.push({
+        id: "missed",
+        label: "Catch up",
+        content: (
+            <ul className="space-y-2">
+              {reschedules.map((item) => {
                 const day = new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(new Date(item.slotStart));
                 return (
                   <li key={item.eventId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
@@ -247,15 +255,40 @@ export default function BriefingCard() {
                 );
               })}
             </ul>
-          ) : null}
-          {briefingRun.data?.email ? (
-            <EmailSummary email={briefingRun.data.email} />
-          ) : briefingRun.data?.followUps?.length ? (
-            <p className="mt-3 text-xs text-slate-600">
-              Follow up with {briefingRun.data.followUps.map((item) => `${item.contactName} (${item.taskTitle})`).join(", ")}.{" "}
+        ),
+      });
+    }
+    if (email) {
+      pages.push({ id: "email", label: "Email", content: <EmailSummary email={email} /> });
+    } else if (followUps.length) {
+      pages.push({
+        id: "email",
+        label: "Follow-ups",
+        content: (
+            <p className="text-xs text-slate-600">
+              Follow up with {followUps.map((item) => `${item.contactName} (${item.taskTitle})`).join(", ")}.{" "}
               <a href="#follow-ups-heading" className="font-medium text-teal-800 hover:underline">Draft the nudge</a>
             </p>
-          ) : null}
+        ),
+      });
+    }
+    long = pages.length > 1 && items.length + reschedules.length + (email?.replies.length ?? 0) > 3;
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {briefingRun ? (
+        <section aria-labelledby="briefing-heading" className="rounded-[1.75rem] border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Morning briefing</p>
+              <h2 id="briefing-heading" className="mt-1 text-lg font-semibold text-slate-950">{briefingRun.title}</h2>
+            </div>
+            <button type="button" onClick={() => void dismiss(briefingRun.id)} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
+          </div>
+          <div className="mt-3">
+          {long ? <CardCarousel pages={pages} label="Morning briefing" /> : <div className="space-y-3">{pages.map((page) => <div key={page.id}>{page.content}</div>)}</div>}
+          </div>
         </section>
       ) : payload.briefing.enabled ? (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
@@ -294,7 +327,9 @@ export default function BriefingCard() {
             </div>
             <button type="button" onClick={() => void dismiss(run.id)} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
           </div>
-          <p className={`mt-2 whitespace-pre-line text-sm leading-6 ${run.status === "FAILED" ? "text-amber-800" : "text-slate-800"}`}>{run.body}</p>
+          <div className="mt-2">
+            <ExpandableText text={run.body} longerThan={500} lines={6} className={run.status === "FAILED" ? "text-amber-800" : "text-slate-800"} />
+          </div>
           {run.data?.actions?.length ? (
             <ul className="mt-2 space-y-1">
               {run.data.actions.map((action) => (
@@ -308,6 +343,33 @@ export default function BriefingCard() {
   );
 }
 
+const GOALS_PER_PAGE = 4;
+const TITLES_SHOWN = 5;
+
+function chunk<T>(list: T[], size: number) {
+  return Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size));
+}
+
+/** A short list of titles; the rest open on request. */
+function TitleList({ heading, items }: { heading: string; items: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-sm font-medium text-slate-950">{heading}</p>
+      <ul className="mt-2 space-y-1.5 text-sm text-slate-700">
+        {(open ? items : items.slice(0, TITLES_SHOWN)).map((item, index) => (
+          <li key={`${index}-${item}`} className="flex gap-2"><span aria-hidden="true" className="text-indigo-400">•</span>{item}</li>
+        ))}
+      </ul>
+      {items.length > TITLES_SHOWN ? (
+        <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="mt-2 text-xs font-medium text-indigo-800 hover:underline">
+          {open ? "Show less" : `Show ${items.length - TITLES_SHOWN} more`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** The Friday weekly review (build guide, Feature 6): progress per goal, what slipped, one adjustment. */
 function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => void }) {
   // Seeing it on the Do page counts as opening it (the guide measures review opens).
@@ -315,8 +377,70 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
     void fetch(`/api/briefings/${run.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen: true }) }).catch(() => undefined);
   }, [run.id]);
   const goals = run.data?.goals ?? [];
+  const { active, unscheduled } = splitReviewGoals(goals);
+  const slipped = groupSlipped(run.data?.slipped ?? []);
+  const attention = active.filter((goal) => goal.status === "behind" || goal.status === "past_target").length;
+  const stats = [
+    { label: "events done", value: run.data?.completedThisWeek ?? 0 },
+    { label: attention === 1 ? "goal needs attention" : "goals need attention", value: attention },
+    { label: "slipped", value: slipped.length },
+  ];
   const tone = (status: string) =>
     status === "behind" || status === "past_target" ? "text-amber-800" : status === "done" ? "text-emerald-700" : "text-slate-600";
+  const pages: CardPage[] = [
+    {
+      id: "overview",
+      label: "Overview",
+      content: (
+        <div className="space-y-4">
+          <ExpandableText text={run.body} className="text-slate-800" />
+          <dl className="grid grid-cols-3 gap-2">
+            {stats.map((stat) => (
+              <div key={stat.label} className="flex flex-col-reverse justify-end rounded-2xl border border-slate-200 bg-white p-3 text-center">
+                <dt className="text-xs text-slate-600">{stat.label}</dt>
+                <dd className="text-xl font-semibold text-indigo-950">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {run.data?.adjustment ? (
+            <p className="rounded-2xl bg-indigo-100/60 px-4 py-3 text-sm text-indigo-950">
+              <span className="font-semibold">Next week:</span> {run.data.adjustment}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    ...chunk(active, GOALS_PER_PAGE).map((group, index) => ({
+      id: `goals-${index}`,
+      label: "Goals",
+      content: (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {group.map((goal) => {
+            const percent = goal.share === null ? null : Math.round(goal.share * 100);
+            return (
+              <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3">
+                <p className="line-clamp-2 text-sm font-medium text-slate-950">{goal.title}</p>
+                <p className={`mt-0.5 text-xs ${tone(goal.status)}`}>
+                  {goal.status === "past_target" ? "Past its date · " : ""}{goal.summary}
+                </p>
+                {percent !== null ? (
+                  <div className="mt-2 h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ),
+    })),
+  ];
+  if (slipped.length) {
+    pages.push({ id: "slipped", label: "Slipped", content: <TitleList heading="Slipped this week" items={slipped.map((item) => (item.count > 1 ? `${item.title} (${item.count} times)` : item.title))} /> });
+  }
+  if (unscheduled.length) {
+    pages.push({ id: "unscheduled", label: "Not scheduled yet", content: <TitleList heading="Nothing on the calendar yet" items={unscheduled.map((goal) => goal.title)} /> });
+  }
+  const long = goals.length > GOALS_PER_PAGE || slipped.length > 3 || pages.length > 2;
+
   return (
     <section aria-labelledby={`review-${run.id}`} className="rounded-[1.75rem] border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-6 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -326,35 +450,9 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
         </div>
         <button type="button" onClick={onDismiss} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
       </div>
-      <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-800">{run.body}</p>
-      {goals.length ? (
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-          {goals.map((goal) => {
-            const percent = goal.share === null ? null : Math.round(goal.share * 100);
-            return (
-              <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3">
-                <p className="text-sm font-medium text-slate-950">{goal.title}</p>
-                <p className={`mt-0.5 text-xs ${tone(goal.status)}`}>
-                  {goal.summary}{percent === null ? "" : ` · ${percent}%`} · {goal.completedThisWeek} done this week
-                </p>
-                {percent !== null ? (
-                  <div className="mt-2 h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-indigo-500" style={{ width: `${percent}%` }} /></div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {run.data?.slipped?.length ? (
-        <p className="mt-3 text-xs text-slate-600">
-          <span className="font-medium text-slate-800">Slipped:</span> {run.data.slipped.map((task) => `${task.title} (${task.projectTitle})`).join(", ")}
-        </p>
-      ) : null}
-      {run.data?.adjustment ? (
-        <p className="mt-3 rounded-2xl bg-indigo-100/60 px-4 py-3 text-sm text-indigo-950">
-          <span className="font-semibold">Next week:</span> {run.data.adjustment}
-        </p>
-      ) : null}
+      <div className="mt-3">
+        {long ? <CardCarousel pages={pages} label="Weekly review" accent="indigo" /> : <div className="space-y-4">{pages.map((page) => <div key={page.id}>{page.content}</div>)}</div>}
+      </div>
     </section>
   );
 }
@@ -383,7 +481,7 @@ function EmailSummary({ email }: { email: EmailBriefingView }) {
     email.scheduledToday ? `${email.scheduledToday} scheduled to send today` : null,
   ].filter(Boolean);
   return (
-    <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2">
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2">
       <p className="text-xs text-slate-700">
         <span className="font-semibold text-slate-900">Email</span> · {counts.join(" · ")}{" "}
         <a href="#follow-ups-heading" className="font-medium text-teal-800 hover:underline">Open Waiting on</a>

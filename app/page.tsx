@@ -63,7 +63,7 @@ const HOME_FAQ: FaqItem[] = [
   {
     question: "How does the free AI task list generator work?",
     answer:
-      "Type a goal, such as \u201cLaunch my consulting business\u201d, and Mate-E returns five to eight ordered tasks, each with a one-line note on how to do it. No signup is needed. You can copy the list, download it as a PDF, or add every to-do to your Mate-E goals with one click.",
+      "Type a goal, such as \u201cLaunch my consulting business\u201d, and Mate-E returns an ordered task list sized to it, from one or two tasks for something small to eight for a big project, each with a one-line note on how to do it. No signup is needed. You can copy the list, download it as a PDF, or add the to-dos you want to your Mate-E goals, one by one or all at once.",
   },
   {
     question: "Is Mate-E free?",

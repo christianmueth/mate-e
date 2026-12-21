@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { addStepsAsGoals, clearPendingPlan, downloadPlanPdf, isSignedInBrowser, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
+import { addStepsAsGoals, downloadPlanPdf, isSignedInBrowser, keepPendingSteps, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 const EXAMPLES: Array<{ label: string; goal: string }> = [
   { label: "Plan my day", goal: "Plan my workday around two client deliverables and my inbox" },
@@ -21,9 +21,11 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [adding, setAdding] = useState(false);
-  /** Goals added from the current plan; set once "Add to my goals" succeeds. */
-  const [addedCount, setAddedCount] = useState<number | null>(null);
+  /** The to-do being added to goals, or "all". */
+  const [adding, setAdding] = useState<number | "all" | null>(null);
+  /** Which of the current plan's to-dos are already goals, by position. */
+  const [added, setAdded] = useState<ReadonlySet<number>>(new Set());
+  const remaining = plan ? plan.steps.length - added.size : 0;
 
   async function generate(event: FormEvent) {
     event.preventDefault();
@@ -32,7 +34,6 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
     setLoading(true);
     setError(null);
     setCopied(false);
-    setAddedCount(null);
     try {
       const response = await fetch("/api/public/task-plan", {
         method: "POST",
@@ -44,6 +45,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
         setError(typeof data?.error === "string" ? data.error : "Something went wrong. Please try again.");
         return;
       }
+      setAdded(new Set());
       setPlan(data as GeneratedPlan);
       // Waits on the Do page, to add or dismiss there, until it is added to goals.
       savePendingPlan(data as GeneratedPlan);
@@ -76,27 +78,32 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
     }
   }
 
-  async function addToGoals() {
-    if (!plan || adding) return;
+  async function addToGoals(target: number | "all") {
+    if (!plan || adding !== null) return;
     if (!isSignedInBrowser()) {
-      // Visitors sign up first; the Do page then offers to add the saved plan.
+      // Visitors sign up first; the Do page then offers the saved plan to pick from.
       savePendingPlan(plan);
       window.location.href = workspaceHref;
       return;
     }
-    setAdding(true);
+    const positions = target === "all" ? plan.steps.map((_, index) => index).filter((index) => !added.has(index)) : [target];
+    setAdding(target);
     setError(null);
     try {
-      const { added, failed, firstError } = await addStepsAsGoals(plan);
-      if (!added) {
-        setError(firstError || "Couldn't add the goals. Please try again.");
+      const done = new Set(added);
+      const { added: count, failed, firstError } = await addStepsAsGoals(
+        { title: plan.title, steps: positions.map((index) => plan.steps[index]) },
+        (index) => done.add(positions[index]),
+      );
+      if (!count) {
+        setError(firstError || "Couldn't add that to your goals. Please try again.");
         return;
       }
-      setAddedCount(added);
-      clearPendingPlan();
+      setAdded(done);
+      keepPendingSteps(plan, plan.steps.filter((_, index) => !done.has(index)));
       if (failed) setError(`${failed} to-do${failed === 1 ? "" : "s"} couldn't be added.`);
     } finally {
-      setAdding(false);
+      setAdding(null);
     }
   }
 
@@ -147,35 +154,49 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
             <h3 className="text-lg font-semibold text-teal-950">{plan.title}</h3>
             <ol className="mt-4 space-y-3">
               {plan.steps.map((step, index) => (
-                <li key={`${index}-${step.task}`} className="flex gap-3">
+                <li key={`${index}-${step.task}`} className="flex items-start gap-3">
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xs font-semibold text-white">
                     {index + 1}
                   </span>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium text-slate-900">{step.task}</p>
                     <p className="text-sm leading-6 text-slate-600">{step.detail}</p>
                   </div>
+                  {added.has(index) ? (
+                    <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">✓ Added</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void addToGoals(index)}
+                      disabled={adding !== null}
+                      aria-label={`Add "${step.task}" to my goals`}
+                      className="shrink-0 rounded-full border border-teal-300 bg-white px-3 py-1.5 text-xs font-medium text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+                    >
+                      {adding === index ? "Adding…" : "+ Add"}
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              {addedCount ? (
-                <a
-                  href="/do"
-                  className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700"
-                >
-                  ✓ {addedCount} goals added · Open my goals →
-                </a>
-              ) : (
+              {remaining ? (
                 <button
                   type="button"
-                  onClick={addToGoals}
-                  disabled={adding}
+                  onClick={() => void addToGoals("all")}
+                  disabled={adding !== null}
                   className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-60"
                 >
-                  {adding ? "Adding goals…" : `Add all ${plan.steps.length} to my goals`}
+                  {adding === "all" ? "Adding goals…" : added.size ? `Add the other ${remaining}` : plan.steps.length === 1 ? "Add to my goals" : `Add all ${plan.steps.length} to my goals`}
                 </button>
-              )}
+              ) : null}
+              {added.size ? (
+                <a
+                  href="/do"
+                  className={`rounded-full px-5 py-2.5 text-sm font-medium ${remaining ? "border border-teal-200 bg-white text-teal-900 hover:bg-teal-50" : "bg-teal-600 text-white hover:bg-teal-700"}`}
+                >
+                  ✓ {added.size} added · Open my goals →
+                </a>
+              ) : null}
               <button
                 type="button"
                 onClick={downloadPdf}
@@ -192,7 +213,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
                 {copied ? "Copied" : "Copy plan"}
               </button>
             </div>
-            <p className="mt-3 text-xs text-slate-500">Each to-do becomes its own goal in your Mate-E goals list. Not ready yet? The plan will be waiting on your Do page. New to Mate-E? You&apos;ll create a free account first.</p>
+            <p className="mt-3 text-xs text-slate-500">Add only the to-dos you want; each becomes its own goal. The rest will be waiting on your Do page. New to Mate-E? You&apos;ll create a free account first.</p>
           </div>
         ) : (
           example
