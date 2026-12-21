@@ -9,6 +9,8 @@ export type CarouselSlide = {
   title: string;
   /** What the visitor gains, in a few words. */
   benefit: string;
+  /** One plain sentence on what the feature does. */
+  detail: string;
   preview: ReactNode;
 };
 
@@ -90,6 +92,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
               <div>
                 <h2 id={slide.id} className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{slide.title}</h2>
                 <p className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl lg:text-4xl">{slide.benefit}</p>
+                <p className="mt-3 text-sm leading-6 text-slate-700 sm:text-base sm:leading-7">{slide.detail}</p>
               </div>
               <div className="min-w-0 lg:[zoom:1.2]">{slide.preview}</div>
             </article>

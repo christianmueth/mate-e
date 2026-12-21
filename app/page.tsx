@@ -58,15 +58,27 @@ const STRUCTURED_DATA = {
 const HOME_FAQ: FaqItem[] = [
   {
     question: "What is Mate-E?",
-    answer: "A personal AI assistant that does the work with you: emails, documents, research and presentations, ready for your final look.",
+    answer: "Mate-E is an AI personal assistant for work. You hand it a job, such as an email, a proposal, a research question or a slide deck, and it gives you a finished draft to check and change. It also plans your projects, tracks your tasks and helps you book time to do them, so everything stays in one workspace.",
+  },
+  {
+    question: "What can an AI assistant do for my work?",
+    answer: "Mate-E writes emails and client follow-ups, turns notes and files into proposals and reports, researches topics on the web with links to its sources, and builds presentations with speaker notes. You can edit all of it, and download documents as Word or PDF and slides as PowerPoint.",
+  },
+  {
+    question: "How is Mate-E different from an AI chatbot?",
+    answer: "A chatbot gives you an answer and leaves the rest to you. Mate-E saves the finished document, adds the tasks to your project, puts the work on your calendar and remembers what you decided, so the next job starts with that context. You can undo changes the assistant makes.",
   },
   {
     question: "Can Mate-E plan my projects and goals?",
-    answer: "Yes. Name a goal and you get clear next steps, in order, with time set aside to finish them.",
+    answer: "Yes. Name a goal and the AI project planner turns it into clear next steps, in order. You can set due dates, book time for each step, follow your progress and ask what to do next. To see how it works, try the free AI task list generator on this page. No signup is needed.",
   },
   {
     question: "Does Mate-E work with Google Calendar and Gmail?",
-    answer: "Yes, if you choose to connect them. Work gets booked around your meetings, and follow-ups are drafted when someone goes quiet. Nothing sends until you say so. The About page explains exactly how your Google data is used.",
+    answer: "Yes, both connect with Premium, and only if you choose to. Google Calendar sync works both ways, so work gets booked around your meetings. With Gmail, Mate-E notices when someone replies and drafts your follow-up when they go quiet. Nothing sends until you say so. The About page explains exactly how your Google data is used.",
+  },
+  {
+    question: "Who is Mate-E for?",
+    answer: "Consultants, freelancers and small business owners who do the client work and the admin themselves. If you write proposals, chase replies, prepare for meetings and keep several projects moving, Mate-E takes the first draft of that work off your plate.",
   },
   {
     question: "What happens to my data?",
@@ -99,6 +111,7 @@ export default async function Home({
         <div className="space-y-3">
           <h1 className="ai-title mx-auto w-fit pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">AI that does your work.</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-xl">Hand it off. Get it back finished.</p>
+          <p className="mx-auto max-w-2xl text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is an AI personal assistant that writes your emails and documents, researches topics, builds presentations and plans your projects, all in one workspace.</p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3">

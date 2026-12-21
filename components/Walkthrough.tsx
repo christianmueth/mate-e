@@ -7,12 +7,12 @@ type Step = { id: string; name: string; title: string; text: string; icon: strin
 
 /** One sample job, a proposal for Wrenfield Interiors, followed from first note to reply. */
 const STEPS: Step[] = [
-  { id: "capture", name: "Capture", title: "Drop in what you have", text: "Notes, PDFs, slides or photos. Messy is fine.", icon: "M12 4v11m-4.500-4.500L12 15l4.500-4.500M4 19h16", preview: <CapturePreview /> },
-  { id: "plan", name: "Plan", title: "See what comes next", text: "Your goal becomes clear steps, in order.", icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", preview: <PlannerPreview /> },
-  { id: "schedule", name: "Schedule", title: "Get the time booked", text: "Work lands in the gaps between your meetings.", icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z", preview: <CalendarPreview /> },
-  { id: "write", name: "Write", title: "Open a finished draft", text: "Written from your notes. Change anything.", icon: "M7 3h7l5 5v13H6V3h1Zm7 0v5h5M9 13h6m-6 4h6", preview: <DocumentPreview /> },
-  { id: "present", name: "Present", title: "Turn it into slides", text: "Same work, ready for the room.", icon: "M4 4h16v11H4V4Zm8 11v5m-4 0h8M8 11V9m4 2V7m4 4v-1", preview: <PresentationPreview /> },
-  { id: "follow-up", name: "Follow up", title: "Send it, and hear back", text: "You approve every email. Mate-E watches for the reply.", icon: "M4 6h16v12H4V6Zm0 1 8 6 8-6", preview: <EmailPreview /> },
+  { id: "capture", name: "Capture", title: "Drop in what you have", text: "Add your meeting notes, PDFs, slides or photos. Messy is fine: Mate-E reads them and pulls out the decisions, dates and next steps.", icon: "M12 4v11m-4.500-4.500L12 15l4.500-4.500M4 19h16", preview: <CapturePreview /> },
+  { id: "plan", name: "Plan", title: "See what comes next", text: "Your goal becomes a project plan with clear steps, in order. Ask your AI assistant what to do next and it tells you why.", icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", preview: <PlannerPreview /> },
+  { id: "schedule", name: "Schedule", title: "Get the time booked", text: "Say how many hours the work needs and when it is due. Mate-E finds the gaps between your meetings and blocks out the time.", icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z", preview: <CalendarPreview /> },
+  { id: "write", name: "Write", title: "Open a finished draft", text: "The proposal is written from your notes. Change it yourself or ask for an edit, then download it as Word or PDF.", icon: "M7 3h7l5 5v13H6V3h1Zm7 0v5h5M9 13h6m-6 4h6", preview: <DocumentPreview /> },
+  { id: "present", name: "Present", title: "Turn it into slides", text: "The same work becomes a presentation with speaker notes, ready for the room. Pick a color theme and download it as PowerPoint.", icon: "M4 4h16v11H4V4Zm8 11v5m-4 0h8M8 11V9m4 2V7m4 4v-1", preview: <PresentationPreview /> },
+  { id: "follow-up", name: "Follow up", title: "Send it, and hear back", text: "Mate-E drafts the email and you approve it. Connect Gmail and it watches for the reply, then drafts your follow-up if nobody answers.", icon: "M4 6h16v12H4V6Zm0 1 8 6 8-6", preview: <EmailPreview /> },
 ];
 
 export const WALKTHROUGH_STEPS = STEPS.length;
