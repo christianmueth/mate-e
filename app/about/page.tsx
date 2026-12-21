@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
-import ProductCarousel from "@/components/ProductCarousel";
-import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import AnimatedLogo from "@/components/AnimatedLogo";
 import { CalendarScene, ConsultantScene, FreelancerScene, InboxScene, SmallBusinessScene } from "@/components/Illustrations";
 import RobotText from "@/components/RobotText";
 import Reveal from "@/components/Reveal";
+import Walkthrough from "@/components/Walkthrough";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -28,6 +28,25 @@ const AUDIENCES = [
 const INTEGRATIONS = [
   { id: "google-calendar", title: "Google Calendar", benefit: "Work that fits around your meetings.", scene: <CalendarScene /> },
   { id: "gmail", title: "Gmail", benefit: "Know who\u2019s replied, with your answer drafted.", scene: <InboxScene /> },
+];
+
+/** The full Google data-use disclosures, shown when someone opens the dropdown. Google's review expects them here. */
+const CALENDAR_USES = [
+  "Show your Google Calendar events in Mate-E's calendar, and keep them up to date.",
+  "Add the events you create in Mate-E, including work blocks from your plans, to Google Calendar.",
+  "Carry changes and deletions both ways, so both calendars stay the same.",
+  "Find free time and avoid conflicts when scheduling work blocks.",
+  "Include today's events in your daily briefing.",
+];
+
+const GMAIL_USES = [
+  "Notice when someone you're waiting on replies and work out what it means: answered, asked you for something, will answer by a date, or out of office. You confirm before a goal is marked done.",
+  "Let you know in Mate-E when they reply: on your Do page, with a count in the top bar.",
+  "If you turn it on, suggest follow-ups from your recent sent email that are still waiting for an answer, with the reason. You choose what to track.",
+  "Summarize your email thread with that person when you ask.",
+  "Use that thread to draft your nudge or reply, for you to edit and send.",
+  "Suggest people as you type in a \u201cTo\u201d box, from the names and addresses on your recent email (never the message text).",
+  "Send a follow-up or a drafted email from your Gmail after you review it and press Send, or at a time you pick. You can cancel a scheduled email until it goes out.",
 ];
 
 export default function AboutPage() {
@@ -66,9 +85,7 @@ export default function AboutPage() {
           </div>
         </section>
 
-        <Reveal>
-          <ProductCarousel slides={PRODUCT_SLIDES} label="A closer look at Mate-E" />
-        </Reveal>
+        <Walkthrough />
 
         <section aria-labelledby="integrations">
           <Reveal>
@@ -81,6 +98,58 @@ export default function AboutPage() {
               </Reveal>
             ))}
           </div>
+          <details id="google-data" className="ai-card group mx-auto mt-5 max-w-4xl scroll-mt-24 rounded-[1.75rem] border border-slate-200 bg-white px-6 shadow-sm sm:px-7">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-5 text-base font-semibold text-teal-900 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 [&::-webkit-details-marker]:hidden">
+              How Mate-E uses your Google data
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-teal-600 transition-transform group-open:rotate-180 motion-reduce:transition-none">
+                <path d="m5 7.5 5 5 5-5" />
+              </svg>
+            </summary>
+            <div className="grid gap-8 border-t border-slate-100 pb-7 pt-5 md:grid-cols-2">
+              <div>
+                <h3 className="font-semibold text-slate-950">Google Calendar</h3>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  You can connect your Google Calendar so Mate-E and Google show the same schedule. Connecting is optional: Mate-E works
+                  without it. If you connect, Mate-E asks to <strong>see your calendars and view and edit their events</strong>, and uses
+                  that access only to:
+                </p>
+                <ul className="mt-3 list-disc space-y-1.5 pl-6 text-sm leading-6 text-slate-600">
+                  {CALENDAR_USES.map((use) => <li key={use}>{use}</li>)}
+                </ul>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  Mate-E only writes to Google Calendar to reflect what you do in Mate-E, and you can turn off either direction. It never sells
+                  your calendar data, never uses it for advertising, and does not use it to train AI models. You can disconnect at any time,
+                  and Mate-E then deletes the copies of your Google events it stored. Mate-E&rsquo;s use of information
+                  received from Google APIs adheres to the{" "}
+                  <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-4">
+                    Google API Services User Data Policy
+                  </a>
+                  , including the Limited Use requirements. Details are in our{" "}
+                  <Link href="/privacy" className="font-medium text-teal-700 underline underline-offset-4">Privacy Policy</Link>.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-950">Gmail</h3>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  You can connect Gmail so Mate-E keeps track of the people you&rsquo;re waiting on. Connecting is optional. If you connect,
+                  Mate-E asks to <strong>read your email and send email</strong>, and uses that access only for the follow-ups you set up and the emails it drafts for you, to:
+                </p>
+                <ul className="mt-3 list-disc space-y-1.5 pl-6 text-sm leading-6 text-slate-600">
+                  {GMAIL_USES.map((use) => <li key={use}>{use}</li>)}
+                </ul>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  Mate-E only looks for messages with the people and threads in your follow-ups (and your recent sent email, if you turn on
+                  suggestions); for contact suggestions it reads just the sender and recipient names and addresses of recent email. It sends only emails you reviewed and chose to send, it
+                  never deletes or labels email, and it does not store the content of your email. It never sells your data, never uses it for advertising, and does not use it to train AI
+                  models. You can disconnect at any time. Mate-E&rsquo;s use of information received from Google APIs adheres to the{" "}
+                  <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-4">
+                    Google API Services User Data Policy
+                  </a>
+                  , including the Limited Use requirements.
+                </p>
+              </div>
+            </div>
+          </details>
         </section>
 
         <Reveal className="mx-auto grid w-full max-w-4xl gap-5 sm:grid-cols-2">
@@ -90,7 +159,8 @@ export default function AboutPage() {
             <Link href="/billing" className="mt-4 text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">See plans</Link>
           </section>
           <section aria-labelledby="founder" className="ai-card glow-card flex h-full flex-col items-center justify-center rounded-[2rem] border border-teal-100 bg-white p-7 text-center shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Meet the founder</p>
+            <Image src="/founder.webp" alt="Christian Mueth, founder of Mate-E" width={341} height={341} className="h-32 w-32 rounded-full border-4 border-teal-100 object-cover" />
+            <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Meet the founder</p>
             <h2 id="founder" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Christian Mueth</h2>
             <p className="mt-2 text-sm leading-6 text-slate-700">Virginia Tech engineer. Former JPMorgan Chase software engineer. Founder of Muon Mechatronics.</p>
           </section>

@@ -7,6 +7,8 @@ import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
+import TimeSavedCalculator from "@/components/TimeSavedCalculator";
+import { WALKTHROUGH_STEPS } from "@/components/Walkthrough";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import { HandOffScene } from "@/components/Illustrations";
@@ -21,6 +23,14 @@ export const metadata: Metadata = {
   ...shareMetadata(SHARE_TITLE, SHARE_DESCRIPTION, "/"),
 };
 
+
+/** Facts about how Mate-E works, not measured averages. */
+const NUMBERS = [
+  { value: "1 search", text: "finds any document you\u2019ve saved" },
+  { value: "24/7", text: "research keeps going while you\u2019re away" },
+  { value: "0 emails", text: "sent without your OK" },
+  { value: "6 jobs", text: "in one place, from first note to follow-up" },
+];
 
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
@@ -56,7 +66,12 @@ const HOME_FAQ: FaqItem[] = [
   },
   {
     question: "Does Mate-E work with Google Calendar and Gmail?",
-    answer: "Yes. Work gets booked around your meetings, and follow-ups are drafted when someone goes quiet. Nothing sends until you say so.",
+    answer: "Yes, if you choose to connect them. Work gets booked around your meetings, and follow-ups are drafted when someone goes quiet. Nothing sends until you say so. The About page explains exactly how your Google data is used.",
+  },
+  {
+    question: "What happens to my data?",
+    answer:
+      "Mate-E does not sell your personal information or use it for advertising. You can download a copy of everything in your account, or delete your account, at any time from the Your data page.",
   },
   {
     question: "Is Mate-E free?",
@@ -107,6 +122,26 @@ export default async function Home({
       <Reveal className="w-full">
         <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does for you" />
       </Reveal>
+
+      <Link href="/about#walkthrough" className="ai-card glow-card flex items-center gap-3 rounded-full border border-teal-200 bg-white py-2.5 pl-2.5 pr-6 text-base font-semibold text-teal-950 shadow-sm">
+        <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-600 text-white">
+          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor"><path d="M6 4.200v11.600a.8.8 0 0 0 1.200.7l9.300-5.800a.8.8 0 0 0 0-1.400L7.200 3.500a.8.8 0 0 0-1.200.7Z" /></svg>
+        </span>
+        Take the {WALKTHROUGH_STEPS}-step walkthrough
+      </Link>
+
+      <section aria-labelledby="time-saved" className="ai-card mx-auto w-full max-w-5xl rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-10">
+        <h2 id="time-saved" className="mb-7 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How much time could you save?</h2>
+        <TimeSavedCalculator />
+        <ul className="mt-9 grid grid-cols-2 gap-x-4 gap-y-6 border-t border-teal-100 pt-7 text-center lg:grid-cols-4">
+          {NUMBERS.map((item) => (
+            <li key={item.value}>
+              <p className="text-2xl font-semibold tracking-tight text-teal-700 sm:text-3xl">{item.value}</p>
+              <p className="mx-auto mt-1 max-w-48 text-balance text-sm leading-5 text-slate-700">{item.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section aria-labelledby="free-task-list-generator" className="ai-card mx-auto flex w-full max-w-3xl flex-col gap-5 rounded-[2rem] border border-teal-100 bg-white p-6 text-center shadow-sm sm:p-10">
         <h2 id="free-task-list-generator" className="scroll-mt-24 text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">

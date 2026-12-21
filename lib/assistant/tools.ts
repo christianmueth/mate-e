@@ -575,7 +575,7 @@ const tools: Record<string, ToolSpec> = {
       parameters: {
         type: "object",
         properties: {
-          task_id: { type: "string", description: "The goal it is about, e.g. 'Win the Acme contract'. Create it first if it does not exist." },
+          task_id: { type: "string", description: "The goal it is about, e.g. 'Win the Wrenfield contract'. Create it first if it does not exist." },
           contact_name: { type: "string" },
           contact_email: { type: "string" },
           channel: { type: "string", enum: ["email", "phone", "message", "other"] },

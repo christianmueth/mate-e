@@ -546,7 +546,7 @@ export default function WorkspaceCalendarFoundation({
               ) : (
                 <>
                   <label className="text-sm font-medium text-slate-800">For goal<select value={form.taskId} onChange={(event) => setForm({ ...form, taskId: event.target.value, newTaskTitle: "" })} className={inputClass}><option value="">No goal</option>{tasks.filter((task) => task.status !== "DONE" || task.id === form.taskId).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
-                  {!form.taskId ? <label className="text-sm font-medium text-slate-800">Or add a new goal for it<input value={form.newTaskTitle} onChange={(event) => setForm({ ...form, newTaskTitle: event.target.value })} placeholder="e.g. Win the Acme contract" className={inputClass} /></label> : null}
+                  {!form.taskId ? <label className="text-sm font-medium text-slate-800">Or add a new goal for it<input value={form.newTaskTitle} onChange={(event) => setForm({ ...form, newTaskTitle: event.target.value })} placeholder="e.g. Win the Wrenfield contract" className={inputClass} /></label> : null}
                 </>
               )}
               <details className="rounded-xl border border-slate-200 px-3 py-2">
