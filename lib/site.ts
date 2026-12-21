@@ -11,4 +11,6 @@ export const ABOUT_DESCRIPTION =
   "Mate-E is an AI assistant for consultants and small businesses: AI project planning, task management, an AI calendar and email assistant, and client follow-up tracking with Gmail and Google Calendar.";
 
 /** Paid plan price shown in copy and structured data. */
-export const PREMIUM_PRICE_USD = "3.00";
+export const PREMIUM_PRICE_USD = "11.99";
+/** The same price as copy; keep in step with the Stripe price in STRIPE_PREMIUM_PRICE_ID. */
+export const PREMIUM_PRICE_LABEL = `$${PREMIUM_PRICE_USD}/month`;
