@@ -33,6 +33,10 @@
     {
       "path": "/api/cron/outbox",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/beta-trials",
+      "schedule": "20 * * * *"
     }
   ]
 }

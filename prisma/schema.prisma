@@ -27,6 +27,11 @@ model User {
   stripePriceId String?
   stripeSubscriptionStatus String?
   stripeCurrentPeriodEnd DateTime?
+  // The one beta trial an account can have (lib/beta.ts). Access itself follows the Stripe status and period end above.
+  betaTrialUsed      Boolean   @default(false)
+  betaTrialStartedAt DateTime?
+  betaTrialExpiresAt DateTime?
+  betaTrialReminderAt DateTime?
   // Set for the team's own accounts so they are excluded from product metrics.
   isInternal    Boolean        @default(false)
   createdAt     DateTime       @default(now())
@@ -71,6 +76,13 @@ model BetaTester {
   createdAt  DateTime  @default(now())
 
   @@index([userId])
+}
+
+/// Fingerprints (SHA-256) of emails that have had a beta trial. Kept when an account is deleted, so signing up
+/// again doesn't give a second one.
+model BetaTrialRecord {
+  emailHash String   @id
+  usedAt    DateTime @default(now())
 }
 
 // One row per meaningful product action (build guide, Phase 0 instrumentation).

@@ -26,8 +26,12 @@ const OWNER_EMAIL_HASH = "6f54b26c212afcc738c24f81380285a8d04dc580523541bb28be9b
  */
 const BETA_PROMOTION_ID = "promo_1Up5dXFqfIdVyPBDUEgew7kF";
 
+function emailHash(email: string) {
+  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+}
+
 export function isOwnerEmail(email: string) {
-  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex") === OWNER_EMAIL_HASH;
+  return emailHash(email) === OWNER_EMAIL_HASH;
 }
 
 export function normalizeEmail(value: unknown) {
@@ -63,8 +67,13 @@ export type BetaState = "closed" | "none" | "pending" | "approved" | "used";
 export async function betaStateFor(user: { userId: string; clerkUserId: string; subscriptionStatus: string | null }): Promise<BetaState> {
   if (!betaOpen()) return "closed";
   if (user.subscriptionStatus) return "used";
-  const rows = await prisma.betaTester.findMany({ where: { OR: [{ userId: user.userId }, { email: { in: await verifiedEmails(user.clerkUserId) } }] } });
-  if (rows.some((row) => row.startedAt)) return "used";
+  const emails = await verifiedEmails(user.clerkUserId);
+  const [account, record, rows] = await Promise.all([
+    prisma.user.findUnique({ where: { id: user.userId }, select: { betaTrialUsed: true } }),
+    prisma.betaTrialRecord.findFirst({ where: { emailHash: { in: emails.map(emailHash) } } }),
+    prisma.betaTester.findMany({ where: { OR: [{ userId: user.userId }, { email: { in: emails } }] } }),
+  ]);
+  if (account?.betaTrialUsed || record || rows.some((row) => row.startedAt)) return "used";
   if (rows.some((row) => row.approvedAt)) return "approved";
   return rows.length ? "pending" : "none";
 }
@@ -123,10 +132,24 @@ export async function hasSubscribedBefore(stripe: Stripe, customerId: string) {
   return (await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 1 })).data.length > 0;
 }
 
-/** Called when a trial begins (from the Stripe webhook), so it can't be used twice. */
-export async function markBetaStarted(userId: string) {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { clerkUserId: true } });
+/**
+ * Records a beta trial from Stripe's own dates: when it started, when it expires, and permanently that it
+ * was used. Runs on every message about the subscription, so a lost or repeated one does no harm.
+ * An error is passed on, which makes Stripe send the message again.
+ */
+export async function syncBetaTrial(subscription: Stripe.Subscription, checkoutUserId?: string | null) {
+  const userId = checkoutUserId ?? (subscription.metadata?.beta === "yes" ? subscription.metadata.userId : null);
+  if (!userId || !subscription.trial_end) return;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { clerkUserId: true, betaTrialUsed: true, betaTrialExpiresAt: true } });
   if (!user) return;
-  const emails = await verifiedEmails(user.clerkUserId).catch(() => [] as string[]);
-  await prisma.betaTester.updateMany({ where: { startedAt: null, OR: [{ userId }, { email: { in: emails } }] }, data: { startedAt: new Date(), userId } });
+  const expiresAt = new Date(subscription.trial_end * 1000);
+  if (user.betaTrialUsed && user.betaTrialExpiresAt?.getTime() === expiresAt.getTime()) return;
+  const startedAt = subscription.trial_start ? new Date(subscription.trial_start * 1000) : new Date();
+
+  if (!user.betaTrialUsed) {
+    const emails = await verifiedEmails(user.clerkUserId);
+    await prisma.betaTrialRecord.createMany({ data: emails.map((email) => ({ emailHash: emailHash(email), usedAt: startedAt })), skipDuplicates: true });
+    await prisma.betaTester.updateMany({ where: { startedAt: null, OR: [{ userId }, { email: { in: emails } }] }, data: { startedAt, userId } });
+  }
+  await prisma.user.update({ where: { id: userId }, data: { betaTrialUsed: true, betaTrialStartedAt: startedAt, betaTrialExpiresAt: expiresAt } });
 }

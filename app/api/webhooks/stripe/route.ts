@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { track } from "@/lib/analytics";
 import { prisma } from "@/lib/db";
 import type Stripe from "stripe";
-import { markBetaStarted } from "@/lib/beta";
+import { syncBetaTrial } from "@/lib/beta";
+import { remindTrialEnding } from "@/lib/betaReminders";
 import { getStripe, getStripeWebhookSecret, isStripeBillingConfigured } from "@/lib/stripe";
 import { getStripeCustomerId, getStripeSubscriptionId, syncUserBillingState } from "@/lib/billing";
 
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
             userId: session.metadata?.userId ?? null,
             clerkUserId: session.metadata?.clerkUserId ?? null,
           });
-          if (session.metadata?.beta === "yes" && session.metadata.userId) await markBetaStarted(session.metadata.userId);
+          if (session.metadata?.beta === "yes") await syncBetaTrial(subscription, session.metadata.userId);
         }
         break;
       }
@@ -57,12 +58,22 @@ export async function POST(request: Request) {
           customerId: getStripeCustomerId(subscription.customer),
           subscriptionId: subscription.id,
         });
+        await syncBetaTrial(subscription);
         if (event.type !== "customer.subscription.updated") {
           await trackSubscriptionEvent(
             event.type === "customer.subscription.created" ? "subscription_started" : "subscription_cancelled",
             subscription
           );
         }
+        break;
+      }
+
+      // Three days before a trial ends. The hourly check (lib/betaReminders.ts) covers it if this is missed.
+      case "customer.subscription.trial_will_end": {
+        const subscription = event.data.object as Stripe.Subscription;
+        await syncBetaTrial(subscription);
+        const user = await prisma.user.findFirst({ where: { stripeSubscriptionId: subscription.id }, select: { id: true } });
+        if (user) await remindTrialEnding(user.id);
         break;
       }
 

@@ -91,6 +91,7 @@ export async function POST(request: Request) {
           clerkUserId,
           userId: billingState.userId,
           plan: "premium",
+          ...(beta ? { beta: "yes" } : {}),
         },
       },
       success_url: `${getAppUrl()}/billing?checkout=${beta ? "trial" : "success"}`,
