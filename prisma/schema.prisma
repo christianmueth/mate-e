@@ -55,6 +55,20 @@ model User {
   followUpSuggestions FollowUpSuggestion[]
   scheduledRuns ScheduledRun[]
   agentJobs     AgentJob[]
+  betaTester    BetaTester[]
+}
+
+/// Someone who asked to join, or was added to, the beta program (lib/beta.ts).
+model BetaTester {
+  id         String    @id @default(cuid())
+  email      String    @unique
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedAt DateTime?
+  startedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // One row per meaningful product action (build guide, Phase 0 instrumentation).

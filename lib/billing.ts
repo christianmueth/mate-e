@@ -5,6 +5,7 @@ export type AppPlan = "free" | "premium";
 export type StoredPlan = "FREE" | "PREMIUM";
 
 const PREMIUM_STATUSES = new Set(["active", "trialing", "past_due"]);
+const TRIAL_GRACE_MS = 24 * 60 * 60 * 1000;
 const BLOCKED_STATUSES = new Set(["canceled", "incomplete_expired", "unpaid"]);
 
 export function toStoredPlan(plan: AppPlan): StoredPlan {
@@ -31,6 +32,12 @@ export function hasPremiumAccess(
     return false;
   }
 
+  // Stripe ends a trial by itself; the day of grace is for its message to arrive. If the message
+  // never comes, the trial still ends here.
+  if (subscriptionStatus === "trialing" && currentPeriodEnd && currentPeriodEnd.getTime() + TRIAL_GRACE_MS < Date.now()) {
+    return false;
+  }
+
   if (PREMIUM_STATUSES.has(subscriptionStatus)) {
     return true;
   }
@@ -40,6 +47,17 @@ export function hasPremiumAccess(
   }
 
   return Boolean(currentPeriodEnd && currentPeriodEnd.getTime() > Date.now());
+}
+
+/**
+ * Whether a stored user has Premium. The subscription decides when there is one: `plan` is only
+ * written when Stripe sends something, so on its own it could outlast a trial or a cancellation.
+ */
+export function storedPremium(user: { plan: unknown; stripeSubscriptionStatus: string | null; stripeCurrentPeriodEnd: Date | null } | null | undefined) {
+  if (!user) return false;
+  return user.stripeSubscriptionStatus
+    ? hasPremiumAccess(user.stripeSubscriptionStatus, user.stripeCurrentPeriodEnd)
+    : fromStoredPlan(user.plan) === "premium";
 }
 
 export function derivePlan(
@@ -70,8 +88,11 @@ export function getStripeSubscriptionId(
 }
 
 export function subscriptionToUserFields(subscription: Stripe.Subscription) {
+  // Newer Stripe API versions keep the period on the subscription's item, older ones on the subscription.
   const currentPeriodEnd = stripeTimestampToDate(
-    (subscription as Stripe.Subscription & { current_period_end?: number | null }).current_period_end
+    (subscription.status === "trialing" ? subscription.trial_end : null)
+      ?? (subscription as Stripe.Subscription & { current_period_end?: number | null }).current_period_end
+      ?? subscription.items.data[0]?.current_period_end
   );
   const stripeSubscriptionStatus = subscription.status;
 

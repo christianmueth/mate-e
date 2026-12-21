@@ -3,11 +3,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import AiSurface from "@/components/AiSurface";
+import BetaProgramCard from "@/components/BetaProgramCard";
 import BillingActions from "@/components/BillingActions";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
-import { hasPremiumAccess } from "@/lib/billing";
+import { betaOpen, betaStateFor, canManageBeta } from "@/lib/beta";
+import { storedPremium } from "@/lib/billing";
 import { getUserBillingState } from "@/lib/db";
 import { getPremiumDisplayPrices, isAnnualBillingConfigured, isStripeCheckoutConfigured, type DisplayPrice } from "@/lib/stripe";
 import { entitlementsFor, getPlans, remainingAi, type PlanDefinition } from "@/lib/entitlements";
@@ -58,12 +60,17 @@ export default async function BillingPage({
   const checkoutConfigured = isStripeCheckoutConfigured();
   const portalConfigured = Boolean(String(process.env.STRIPE_SECRET_KEY || "").trim());
 
-  const isPremium = billingState.plan === "premium" || hasPremiumAccess(billingState.stripeSubscriptionStatus, billingState.stripeCurrentPeriodEnd);
-  const [plans, prices, entitlements, allowance] = await Promise.all([
+  const isPremium = storedPremium(billingState);
+  const trialing = isPremium && billingState.stripeSubscriptionStatus === "trialing";
+  const [plans, prices, entitlements, allowance, betaState, managesBeta] = await Promise.all([
     getPlans(),
     getPremiumDisplayPrices(),
     billingState.userId ? entitlementsFor(billingState.userId).catch(() => null) : Promise.resolve(null),
     billingState.userId ? remainingAi(billingState.userId).catch(() => null) : Promise.resolve(null),
+    billingState.userId && betaOpen()
+      ? betaStateFor({ userId: billingState.userId, clerkUserId, subscriptionStatus: billingState.stripeSubscriptionStatus }).catch(() => "closed" as const)
+      : Promise.resolve("closed" as const),
+    canManageBeta(clerkUserId),
   ]);
   const annualConfigured = isAnnualBillingConfigured() && Boolean(prices.year);
   const priceLabels = { month: prices.month ? formatPrice(prices.month) : undefined, year: prices.year ? formatPrice(prices.year) : undefined };
@@ -73,6 +80,7 @@ export default async function BillingPage({
   // Complimentary accounts too, and they are shown as Premium with nothing to pay.
   const complimentary = Boolean(entitlements?.complimentary && !isPremium);
   const onPremium = isPremium || complimentary;
+  const showBeta = !onPremium && !internalAccess && betaState !== "closed" && betaState !== "used" ? betaState : null;
   const banner = buildBanner(checkoutState, isPremium);
   const billingReady = billingState.billingColumnsReady;
   const premiumAmount = prices.month ? formatAmount(prices.month) : `$${PREMIUM_PRICE_USD}`;
@@ -87,7 +95,7 @@ export default async function BillingPage({
         <PageHeading
           eyebrow="Plans & billing"
           title={onPremium ? "You're on Mate-E Premium" : "Upgrade your AI assistant for work"}
-          subtitle={complimentary ? "Your account includes every Premium feature at no charge." : isPremium ? "Thanks for supporting Mate-E. Manage your subscription below." : `Free to start. Premium is ${premiumAmount} a month, and you can cancel any time.`}
+          subtitle={complimentary ? "Your account includes every Premium feature at no charge." : trialing ? "Your free trial is on. Every Premium feature is unlocked." : isPremium ? "Thanks for supporting Mate-E. Manage your subscription below." : `Free to start. Premium is ${premiumAmount} a month, and you can cancel any time.`}
         />
 
         {banner ? (
@@ -126,7 +134,7 @@ export default async function BillingPage({
               </div>
             ) : null}
             <div>
-              <dt className="text-slate-500">{isPremium ? "Renews or ends on" : "Billing"}</dt>
+              <dt className="text-slate-500">{trialing ? "Trial ends on" : isPremium ? "Renews or ends on" : "Billing"}</dt>
               <dd className="mt-1 font-medium text-slate-950">{isPremium ? formatPeriodEnd(billingState.stripeCurrentPeriodEnd) : complimentary ? "No charge" : "No subscription"}</dd>
             </div>
           </dl>
@@ -141,6 +149,8 @@ export default async function BillingPage({
             <p className="text-sm text-slate-600">
               {complimentary
                 ? "You have full Premium access, so there is nothing to pay or set up."
+                : trialing
+                ? `Your trial ends by itself and you go back to the free plan, with nothing to pay. To keep Premium for ${premiumAmount} a month, add a card before then.`
                 : isPremium
                 ? "Update your card, download invoices or cancel in the secure Stripe portal."
                 : hasSubscriptionHistory
@@ -158,11 +168,13 @@ export default async function BillingPage({
                 annualSavings={annualSavings}
                 compactUpgrade
                 showUpgrade={!complimentary}
-                portalLabel={isPremium ? "Manage subscription" : "Past invoices"}
+                portalLabel={trialing ? "Add a card or cancel" : isPremium ? "Manage subscription" : "Past invoices"}
               />
             </div>
           </div>
         </section>
+
+        {showBeta ? <BetaProgramCard initial={showBeta} /> : null}
 
         <PlanCards
           free={plans.free}
@@ -201,6 +213,7 @@ export default async function BillingPage({
             To download your data or delete your account, go to{" "}
             <Link href="/account" className="font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">Your data</Link>.
           </p>
+          {managesBeta ? <Link href="/admin/beta" className="mt-2 inline-block text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">Approve beta testers</Link> : null}
           <LegalLinks className="mt-6" />
         </footer>
       </div>
@@ -248,6 +261,8 @@ async function PublicPlans() {
             </div>
           }
         />
+
+        {betaOpen() && hasClerk ? <BetaProgramCard initial="visitor" /> : null}
 
         <PlanComparison free={plans.free} premium={plans.premium} premiumAmount={premiumAmount} />
 
@@ -430,6 +445,11 @@ function pickSearchParam(value: string | string[] | undefined) {
 }
 
 function buildBanner(checkoutState: string, isPremium: boolean) {
+  if (checkoutState === "trial") {
+    return isPremium
+      ? { tone: "success" as const, message: "Your 30 days of Premium have started. Everything is unlocked." }
+      : { tone: "warning" as const, message: "Your trial is being switched on. Refresh this page in a moment." };
+  }
   if (checkoutState === "success" && isPremium) {
     return { tone: "success" as const, message: "Welcome to Premium. Everything is unlocked." };
   }

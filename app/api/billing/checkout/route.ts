@@ -2,12 +2,14 @@ import { NextResponse, after } from "next/server";
 import { track } from "@/lib/analytics";
 import { auth } from "@clerk/nextjs/server";
 import { prisma, getUserBillingState } from "@/lib/db";
+import { betaCheckoutOptions, betaStateFor, hasSubscribedBefore } from "@/lib/beta";
 import { getAppUrl, getStripe, getStripePriceId, isAnnualBillingConfigured, isStripeCheckoutConfigured, type BillingInterval } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// POST /api/billing/checkout — { interval?: "month" | "year" } opens Stripe Checkout for Premium.
+// POST /api/billing/checkout — { interval?: "month" | "year", beta?: true } opens Stripe Checkout for Premium.
+// `beta` starts the card-free trial, for approved testers only (lib/beta.ts).
 export async function POST(request: Request) {
   try {
     const { userId: clerkUserId } = await auth();
@@ -19,8 +21,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Stripe checkout is not configured." }, { status: 503 });
     }
 
-    const body = (await request.json().catch(() => ({}))) as { interval?: unknown };
-    const interval: BillingInterval = body.interval === "year" ? "year" : "month";
+    const body = (await request.json().catch(() => ({}))) as { interval?: unknown; beta?: unknown };
+    const beta = body.beta === true;
+    const interval: BillingInterval = !beta && body.interval === "year" ? "year" : "month";
     if (interval === "year" && !isAnnualBillingConfigured()) {
       return NextResponse.json({ ok: false, error: "Annual billing isn't available yet." }, { status: 400 });
     }
@@ -33,6 +36,11 @@ export async function POST(request: Request) {
 
     if (!billingState.billingColumnsReady) {
       return NextResponse.json({ ok: false, error: billingState.detail || "Billing is unavailable until the database is ready." }, { status: 503 });
+    }
+
+    const betaState = beta ? await betaStateFor({ userId: billingState.userId, clerkUserId, subscriptionStatus: billingState.stripeSubscriptionStatus }) : null;
+    if (beta && betaState !== "approved") {
+      return NextResponse.json({ ok: false, error: betaState === "used" ? "This account has already had Premium." : "This account isn't approved for the beta yet." }, { status: 403 });
     }
 
     const stripe = getStripe();
@@ -53,11 +61,17 @@ export async function POST(request: Request) {
       });
     }
 
+    if (beta && (await hasSubscribedBefore(stripe, stripeCustomerId))) {
+      return NextResponse.json({ ok: false, error: "This account has already had Premium." }, { status: 403 });
+    }
+
+    const trial = beta ? betaCheckoutOptions() : null;
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: stripeCustomerId,
       client_reference_id: billingState.userId,
-      allow_promotion_codes: true,
+      // A trial is already free, so codes are only for paid checkouts.
+      ...(trial ? { payment_method_collection: trial.payment_method_collection } : { allow_promotion_codes: true }),
       line_items: [
         {
           price: getStripePriceId(interval),
@@ -69,24 +83,27 @@ export async function POST(request: Request) {
         userId: billingState.userId,
         plan: "premium",
         interval,
+        ...(beta ? { beta: "yes" } : {}),
       },
       subscription_data: {
+        ...trial?.subscription_data,
         metadata: {
           clerkUserId,
           userId: billingState.userId,
           plan: "premium",
         },
       },
-      success_url: `${getAppUrl()}/billing?checkout=success`,
+      success_url: `${getAppUrl()}/billing?checkout=${beta ? "trial" : "success"}`,
       cancel_url: `${getAppUrl()}/billing?checkout=canceled`,
-    });
+      // Pressing the button twice opens the same trial rather than a second one.
+    }, beta ? { idempotencyKey: `beta-trial-${billingState.userId}-${stripeCustomerId}-${new Date().toISOString().slice(0, 10)}` } : undefined);
 
     if (!session.url) {
       throw new Error("Stripe did not return a checkout URL.");
     }
 
     const userId = billingState.userId;
-    after(() => track(userId, "checkout_started", { properties: { sessionId: session.id, interval } }));
+    after(() => track(userId, "checkout_started", { properties: { sessionId: session.id, interval, beta } }));
     return NextResponse.json({ ok: true, url: session.url });
   } catch (error) {
     console.error("[BillingCheckout] POST failed:", error);
