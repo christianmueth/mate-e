@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         // Signed-in app pages and APIs: they redirect visitors to the homepage, so crawling them wastes budget.
-        disallow: ["/api/", "/do", "/plan", "/capture", "/briefings", "/deck", "/account", "/admin", "/reasoning", "/share", "/calendar-test", "/sign-in", "/sign-up"],
+        disallow: ["/api/", "/do", "/plan", "/capture", "/briefings", "/presentations", "/deck", "/account", "/admin", "/reasoning", "/share", "/calendar-test", "/sign-in", "/sign-up"],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

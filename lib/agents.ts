@@ -7,7 +7,9 @@ import { buildAssistantContext } from "@/lib/assistant/context";
 import { getTool, TOOL_DEFINITIONS, ToolInputError, type ToolContext } from "@/lib/assistant/tools";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
 import { limitOf, usageWindowStart } from "@/lib/entitlements";
-import { captureHref } from "@/lib/routes";
+import { normalizePresentation } from "@/lib/presentationContent";
+import { buildPresentation, PRESENTATION_CARD_QUESTION, savePresentation, SLIDE_FORMAT } from "@/lib/presentations";
+import { captureHref, presentationHref } from "@/lib/routes";
 import { createTask } from "@/lib/tasks";
 
 /**
@@ -37,7 +39,7 @@ export type AgentJobView = {
   toolCalls: number;
   budget: number;
   summary: string | null;
-  document: { id: string; href: string } | null;
+  document: { id: string; href: string; kind: "document" | "presentation" } | null;
   proposals: AgentProposal[];
   error: string | null;
   createdAt: string;
@@ -55,20 +57,43 @@ const AGENT_RULES = `You are Mate-E working in the background on a job for the u
 - You have a budget of about ${AGENT_TOOL_BUDGET} tool calls. Stop researching once you have enough.
 - Finish by calling finish exactly once with:
   - document_markdown: the deliverable. "#" title, "##" sections, short paragraphs and "- " lists. Cite researched facts inline as markdown links to their sources. End with "## Sources".
+  - slides: only when the user asks for a presentation, slides, a pitch deck or a PowerPoint. It is then the deliverable, so leave document_markdown empty. 6 to 14 slides telling one story, plain text, ending with a "bullets" slide titled "Sources".
   - summary: two sentences for the notification.
   - proposed_goals: 0 to 6 concrete next goals for the project (verb-first titles, notes, optional due date YYYY-MM-DD). They are only suggestions; the user decides.
-- Never invent facts, prices or names. If something could not be found, say so in the document.`;
+- Never invent facts, prices or names. If something could not be found, say so in the document or slides.
+
+Slides: ${SLIDE_FORMAT}`;
 
 const FINISH_TOOL: ToolDefinition = {
   type: "function",
   function: {
     name: "finish",
-    description: "Deliver the result: the document, a short summary and proposed goals. Ends the job.",
+    description: "Deliver the result: the document or the slides, a short summary and proposed goals. Ends the job.",
     parameters: {
       type: "object",
       properties: {
         title: { type: "string" },
-        document_markdown: { type: "string" },
+        document_markdown: { type: "string", description: "The document. Empty when slides are the deliverable." },
+        slides: {
+          type: "array",
+          description: "The presentation, only when the user asked for one.",
+          items: {
+            type: "object",
+            properties: {
+              layout: { type: "string", enum: ["title", "section", "bullets", "two_column", "stats", "steps", "quote", "closing"] },
+              title: { type: "string" },
+              subtitle: { type: "string" },
+              bullets: { type: "array", items: { type: "string" } },
+              columns: { type: "array", items: { type: "object", properties: { heading: { type: "string" }, bullets: { type: "array", items: { type: "string" } } } } },
+              stats: { type: "array", items: { type: "object", properties: { value: { type: "string" }, label: { type: "string" } } } },
+              steps: { type: "array", items: { type: "object", properties: { label: { type: "string" }, detail: { type: "string" } } } },
+              quote: { type: "string" },
+              attribution: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["layout", "title"],
+          },
+        },
         summary: { type: "string" },
         proposed_goals: {
           type: "array",
@@ -80,7 +105,7 @@ const FINISH_TOOL: ToolDefinition = {
           },
         },
       },
-      required: ["title", "document_markdown", "summary"],
+      required: ["title", "summary"],
       additionalProperties: false,
     },
   },
@@ -93,9 +118,17 @@ function agentToolDefinitions(): ToolDefinition[] {
 // ---------------------------------------------------------------------------
 // Starting, listing and acting on jobs
 
-export async function startAgentJob(userId: string, input: { projectId: string; instruction: string; goalId?: string | null; timeZone: string; now?: Date }) {
-  const instruction = input.instruction.replace(/\s+/g, " ").trim().slice(0, 1000);
+const ASKS_FOR_SLIDES = /\b(make|build|create|prepare|put|turn|write|draft|design|need|want|give|deliver|produce|as|into)\b[^.!?]{0,80}\b(presentation|slides|slide ?(deck|show)|pitch ?deck|power ?point|pptx)\b(?! (tool|app|software|skill|equipment|template|coach|design|service|platform|maker|room))/i;
+
+/** Whether a job's words ask for a presentation as the result. */
+export function asksForPresentation(instruction: string) {
+  return ASKS_FOR_SLIDES.test(instruction);
+}
+
+export async function startAgentJob(userId: string, input: { projectId: string; instruction: string; goalId?: string | null; timeZone: string; /** Deliver slides even if the words don't say so. */ presentation?: boolean; now?: Date }) {
+  let instruction = input.instruction.replace(/\s+/g, " ").trim().slice(0, 1000);
   if (instruction.length < 8) throw new AgentError("Describe the job in a sentence or two.");
+  if (input.presentation && !asksForPresentation(instruction)) instruction = `${instruction}${/[.!?]$/.test(instruction) ? "" : "."} Deliver it as a presentation.`;
   const now = input.now ?? new Date();
   const [limit, today, active] = await Promise.all([
     limitOf(userId, "agentJobsPerDay"),
@@ -132,8 +165,8 @@ export async function listAgentJobs(userId: string, projectId: string): Promise<
     take: 8,
     select: jobSelect,
   });
-  const decks = await prisma.deck.findMany({ where: { userId, id: { in: jobs.map((job) => job.deckId).filter((id): id is string => Boolean(id)) } }, select: { id: true, slug: true } });
-  const slugs = new Map(decks.map((deck) => [deck.id, deck.slug]));
+  const decks = await prisma.deck.findMany({ where: { userId, id: { in: jobs.map((job) => job.deckId).filter((id): id is string => Boolean(id)) } }, select: { id: true, slug: true, cards: { where: { question: PRESENTATION_CARD_QUESTION }, take: 1, select: { id: true } } } });
+  const documents = new Map(decks.map((deck) => [deck.id, documentLink(deck)]));
   return jobs.map((job) => ({
     id: job.id,
     instruction: job.instruction,
@@ -143,12 +176,17 @@ export async function listAgentJobs(userId: string, projectId: string): Promise<
     toolCalls: job.toolCalls,
     budget: AGENT_TOOL_BUDGET,
     summary: job.summary,
-    document: job.deckId && slugs.has(job.deckId) ? { id: job.deckId, href: captureHref(job.deckId, slugs.get(job.deckId)) } : null,
+    document: (job.deckId && documents.get(job.deckId)) || null,
     proposals: readProposals(job.proposals),
     error: job.error,
     createdAt: job.createdAt.toISOString(),
     finishedAt: job.finishedAt?.toISOString() ?? null,
   }));
+}
+
+function documentLink(deck: { id: string; slug: string | null; cards: unknown[] }) {
+  const slides = deck.cards.length > 0;
+  return { id: deck.id, kind: slides ? ("presentation" as const) : ("document" as const), href: slides ? presentationHref(deck.id, deck.slug) : captureHref(deck.id, deck.slug) };
 }
 
 export async function cancelAgentJob(userId: string, jobId: string) {
@@ -266,7 +304,7 @@ export async function runAgentJob(jobId: string, options: { budgetMs?: number; n
     const mustFinish = toolCalls >= AGENT_TOOL_BUDGET - 1;
     const response = await callLLMWithTools(messages, tools, {
       toolChoice: mustFinish ? { function: "finish" } : "auto",
-      maxTokens: 3000,
+      maxTokens: 6000,
       temperature: 0.3,
       timeoutMs: Math.max(10_000, Math.min(45_000, deadline - Date.now() - 2_000)),
     });
@@ -284,7 +322,7 @@ export async function runAgentJob(jobId: string, options: { budgetMs?: number; n
     }
 
     const finishCall = response.toolCalls.find((call) => call.function.name === "finish");
-    if (finishCall) return finish(job, finishCall.function.arguments);
+    if (finishCall) return finish(job, finishCall.function.arguments, deadline);
 
     if (!response.toolCalls.length) {
       // The model answered in text: have it deliver through finish next round.
@@ -341,7 +379,7 @@ async function fail(jobId: string, message: string) {
   return "FAILED";
 }
 
-async function finish(job: { id: string; userId: string; projectId: string; goalId: string | null; instruction: string }, rawArgs: string) {
+async function finish(job: { id: string; userId: string; projectId: string; goalId: string | null; instruction: string }, rawArgs: string, deadline: number) {
   let args: Record<string, unknown> = {};
   try {
     args = JSON.parse(rawArgs || "{}") as Record<string, unknown>;
@@ -350,7 +388,15 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
   }
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
   const markdown = text(args.document_markdown, 60_000).replace(/^```(?:markdown)?\s*/i, "").replace(/```\s*$/, "").trim();
-  if (!markdown) return fail(job.id, "The job finished without a document. Try again.");
+  let presentation = normalizePresentation({ slides: args.slides });
+  if (!presentation && !markdown) return fail(job.id, "The job finished without a result. Try again.");
+  const left = deadline - Date.now();
+  if (!presentation && asksForPresentation(job.instruction) && left > 12_000) {
+    // It wrote a document instead of the slides that were asked for: turn it into slides, or keep the document.
+    presentation = await buildPresentation({ material: `What the user asked for: ${job.instruction}\n\nMaterial:\n${markdown.slice(0, 30_000)}`, feature: "agent_job", trigger: "schedule", userId: job.userId, projectId: job.projectId, timeoutMs: Math.min(45_000, left - 3_000) })
+      .then((built) => built.presentation)
+      .catch(() => null);
+  }
   const title = (text(args.title, 160) || markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || job.instruction).slice(0, 160);
   const proposals: AgentProposal[] = (Array.isArray(args.proposed_goals) ? args.proposed_goals : [])
     .slice(0, 6)
@@ -358,7 +404,7 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
     .map((item) => ({ title: text(item.title, 160), notes: text(item.notes, 1000), due: /^\d{4}-\d{2}-\d{2}$/.test(text(item.due, 10)) ? text(item.due, 10) : null }))
     .filter((item) => item.title);
 
-  const deck = await prisma.deck.create({
+  const deck = presentation ? await savePresentation(job.userId, { title, presentation, projectId: job.projectId, taskId: job.goalId, source: "agent" }) : await prisma.deck.create({
     data: {
       userId: job.userId,
       projectId: job.projectId,
@@ -369,7 +415,7 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
     },
     select: { id: true },
   });
-  await assignCaptureSlug(job.userId, deck.id, title).catch(() => null);
+  if (!presentation) await assignCaptureSlug(job.userId, deck.id, title).catch(() => null);
   await prisma.agentJob.update({
     where: { id: job.id },
     data: {
@@ -381,7 +427,7 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
       finishedAt: new Date(),
     },
   });
-  void track(job.userId, "agent_job_finished", { projectId: job.projectId, properties: { proposals: proposals.length } }).catch(() => undefined);
+  void track(job.userId, "agent_job_finished", { projectId: job.projectId, properties: { proposals: proposals.length, presentation: Boolean(presentation) } }).catch(() => undefined);
   await notify(job.id).catch(() => undefined);
   return "READY";
 }
@@ -399,8 +445,10 @@ async function notify(jobId: string) {
   if (!to) return;
   const { getAppUrl } = await import("@/lib/stripe");
   const base = getAppUrl().replace(/\/$/, "");
-  const deck = job.deckId ? await prisma.deck.findUnique({ where: { id: job.deckId }, select: { id: true, slug: true, title: true } }) : null;
-  const link = deck ? `${base}${captureHref(deck.id, deck.slug)}` : `${base}/do`;
+  const deck = job.deckId ? await prisma.deck.findUnique({ where: { id: job.deckId }, select: { id: true, slug: true, title: true, cards: { where: { question: PRESENTATION_CARD_QUESTION }, take: 1, select: { id: true } } } }) : null;
+  const output = deck ? documentLink(deck) : null;
+  const link = output ? `${base}${output.href}` : `${base}/do`;
+  const noun = output?.kind ?? "document";
   const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
   const ready = job.status === "READY";
   const subject = ready ? `Ready: ${deck?.title ?? "your background job"}` : "Your background job didn't finish";
@@ -409,8 +457,8 @@ async function notify(jobId: string) {
       <p style="margin:0 0 4px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#4338ca;font-weight:600">Background job</p>
       <h1 style="margin:0 0 12px;font-size:20px">${escape(subject)}</h1>
       <p style="margin:0 0 8px;color:#475569;font-size:14px">You asked: ${escape(job.instruction)}</p>
-      <p style="margin:0 0 16px;line-height:1.55">${escape(ready ? job.summary || "The document is ready." : job.error || "It stopped before finishing.")}</p>
-      <a href="${escape(ready ? link : `${base}/do`)}" style="display:inline-block;padding:10px 16px;border-radius:999px;background:#0f172a;color:#fff;text-decoration:none;font-size:14px">${ready ? "Open the document" : "Open Mate-E"}</a>
+      <p style="margin:0 0 16px;line-height:1.55">${escape(ready ? job.summary || `The ${noun} is ready.` : job.error || "It stopped before finishing.")}</p>
+      <a href="${escape(ready ? link : `${base}/do`)}" style="display:inline-block;padding:10px 16px;border-radius:999px;background:#0f172a;color:#fff;text-decoration:none;font-size:14px">${ready ? `Open the ${noun}` : "Open Mate-E"}</a>
       ${ready ? `<p style="margin:16px 0 0;font-size:13px;color:#64748b">Suggested next goals are waiting on your Do page.</p>` : ""}
     </div></body></html>`;
   const result = await sendEmail({ to, subject, html });

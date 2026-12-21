@@ -7,7 +7,9 @@ import { LogoMark } from "@/components/AnimatedLogo";
 import type { CaptureSummary } from "@/lib/captures";
 import { HTML_MARKER, htmlBody } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
-import { captureHref } from "@/lib/routes";
+import { CAPTURE_KINDS, type CaptureKind } from "@/components/CaptureLibrary";
+import SlideView from "@/components/SlideView";
+import { parsePresentation } from "@/lib/presentationContent";
 
 /**
  * Edit-with-Mate-E panel on the capture page. The person picks which capture to edit
@@ -23,24 +25,35 @@ type Entry =
   | { id: string; kind: "reply"; text: string }
   | { id: string; kind: "proposal"; proposal: Proposal; status: "pending" | "applied" | "discarded" | "undone"; previous?: Saved };
 
-const QUICK_EDITS = [
+const QUICK_EDITS: Record<CaptureKind, string[]> = {
+  briefing: [
   "Tighten it up",
   "Fix grammar and clarity",
   "Add a short summary at the top",
   "Turn it into bullet points",
   "Suggest a better title",
-];
+  ],
+  presentation: [
+    "Make it shorter",
+    "Tighten the bullets",
+    "Add an agenda slide",
+    "Write fuller speaker notes",
+    "Give it a stronger opening",
+  ],
+};
 
 let entryCounter = 0;
 const nextId = () => `e${++entryCounter}`;
 
 export default function CaptureAssistant({
+  kind = "briefing",
   currentId,
   currentTitle,
   busy,
   onApplied,
   onPreview,
 }: {
+  kind?: CaptureKind;
   /** The capture open on the page, if it is saved. */
   currentId?: string;
   currentTitle?: string;
@@ -51,6 +64,7 @@ export default function CaptureAssistant({
   /** A pending edit to the open capture, shown full size on the page. */
   onPreview?: (preview: CapturePreview | null) => void;
 }) {
+  const names = CAPTURE_KINDS[kind];
   const [captures, setCaptures] = useState<CaptureSummary[]>([]);
   const [targetId, setTargetId] = useState(currentId ?? "");
   const [draft, setDraft] = useState("");
@@ -62,11 +76,11 @@ export default function CaptureAssistant({
   entriesRef.current = entries;
 
   useEffect(() => {
-    fetch("/api/captures", { cache: "no-store" })
+    fetch(names.api, { cache: "no-store" })
       .then((response) => response.json())
       .then((data: { ok?: boolean; captures?: CaptureSummary[] }) => setCaptures(data?.ok ? data.captures ?? [] : []))
       .catch(() => setCaptures([]));
-  }, []);
+  }, [names]);
 
   // Follow the page when another capture is opened.
   useEffect(() => {
@@ -82,7 +96,7 @@ export default function CaptureAssistant({
 
   const options = (() => {
     const list = captures.map((capture) => ({ id: capture.id, title: capture.title }));
-    if (currentId && !list.some((item) => item.id === currentId)) list.unshift({ id: currentId, title: currentTitle || "Untitled capture briefing" });
+    if (currentId && !list.some((item) => item.id === currentId)) list.unshift({ id: currentId, title: currentTitle || `Untitled ${names.one}` });
     return list;
   })();
   const currentOption = options.find((item) => item.id === currentId) ?? null;
@@ -102,7 +116,7 @@ export default function CaptureAssistant({
     setDraft("");
     setSending(true);
     try {
-      const response = await fetch(`/api/captures/${encodeURIComponent(targetId)}/assistant`, {
+      const response = await fetch(`${names.api}/${encodeURIComponent(targetId)}/assistant`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ instruction, history }),
@@ -112,7 +126,7 @@ export default function CaptureAssistant({
         | null;
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Mate-E couldn't edit this right now.");
       if (data.changed && data.notes && data.title) {
-        const proposal = { captureId: targetId, title: data.title, notes: data.notes, summary: data.summary || "Here's the revised capture." };
+        const proposal = { captureId: targetId, title: data.title, notes: data.notes, summary: data.summary || "Here's the revised version." };
         // An open proposal is replaced by the newer one.
         setEntries((current) => [
           ...current.map((entry) => (entry.kind === "proposal" && entry.status === "pending" ? { ...entry, status: "discarded" as const } : entry)),
@@ -130,7 +144,7 @@ export default function CaptureAssistant({
   }
 
   async function patch(captureId: string, saved: Saved) {
-    const response = await fetch(`/api/captures/${encodeURIComponent(captureId)}`, {
+    const response = await fetch(`${names.api}/${encodeURIComponent(captureId)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: saved.title, notes: saved.notes }),
@@ -151,8 +165,8 @@ export default function CaptureAssistant({
     setApplyingId(entryId);
     try {
       // Keep the version being replaced, so the edit can be undone.
-      const previous = await readCapture(proposal.captureId);
-      const saved = await patch(proposal.captureId, { title: proposal.title, notes: `${HTML_MARKER}${sanitizeCaptureHtml(htmlBody(proposal.notes))}` });
+      const previous = await readCapture(names.api, proposal.captureId);
+      const saved = await patch(proposal.captureId, { title: proposal.title, notes: kind === "presentation" ? proposal.notes : `${HTML_MARKER}${sanitizeCaptureHtml(htmlBody(proposal.notes))}` });
       setEntries((current) => current.map((item) => (item.id === entryId ? { ...item, status: "applied" as const, previous: previous ?? undefined } : item)));
       setCaptures((current) => current.map((capture) => (capture.id === proposal.captureId ? { ...capture, title: saved.title } : capture)));
       onApplied(proposal.captureId, saved);
@@ -217,7 +231,7 @@ export default function CaptureAssistant({
       </div>
 
       <label className="mt-3 block text-xs font-medium text-slate-600" htmlFor="capture-assistant-target">
-        Capture briefing to edit
+        {kind === "presentation" ? "Presentation" : "Capture briefing"} to edit
       </label>
       <select
         id="capture-assistant-target"
@@ -225,14 +239,14 @@ export default function CaptureAssistant({
         onChange={(event) => setTargetId(event.target.value)}
         className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
       >
-        {!targetId ? <option value="">Choose a capture briefing…</option> : null}
+        {!targetId ? <option value="">Choose a {names.one}…</option> : null}
         {currentOption ? (
           <optgroup label="Open now">
             <option value={currentOption.id}>{currentOption.title}</option>
           </optgroup>
         ) : null}
         {otherOptions.length ? (
-          <optgroup label={currentOption ? "Other capture briefings" : "Capture briefings"}>
+          <optgroup label={currentOption ? `Other ${names.many}` : names.heading}>
             {otherOptions.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title}
@@ -243,8 +257,8 @@ export default function CaptureAssistant({
       </select>
       {targetId && !isCurrent ? (
         <p className="mt-1 text-xs text-slate-500">
-          Editing a different capture briefing ·{" "}
-          <Link href={captureHref(targetId)} className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-950">
+          Editing a different {names.one} ·{" "}
+          <Link href={names.href(targetId)} className="font-medium text-slate-700 underline underline-offset-2 hover:text-slate-950">
             Open it
           </Link>
         </p>
@@ -257,7 +271,7 @@ export default function CaptureAssistant({
               Describe a change, or pick one. You&apos;ll see the result before anything is saved.
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {QUICK_EDITS.map((label) => (
+              {QUICK_EDITS[kind].map((label) => (
                 <button
                   key={label}
                   type="button"
@@ -284,6 +298,7 @@ export default function CaptureAssistant({
           ) : (
             <ProposalCard
               key={entry.id}
+              kind={kind}
               entry={entry}
               previewOnPage={Boolean(onPreview) && entry.proposal.captureId === currentId}
               applying={applyingId === entry.id}
@@ -316,7 +331,7 @@ export default function CaptureAssistant({
             rows={2}
             maxLength={2000}
             disabled={!targetId || blocked}
-            placeholder={blocked ? "Save or cancel your edits to use Mate-E" : targetId ? "e.g. Make the intro shorter" : "Choose a capture first"}
+            placeholder={blocked ? "Save or cancel your edits to use Mate-E" : targetId ? kind === "presentation" ? "e.g. Add a slide on pricing" : "e.g. Make the intro shorter" : "Choose a capture first"}
             aria-label="What should Mate-E change?"
             className="block w-full resize-none rounded-[0.9rem] bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 disabled:bg-slate-50"
           />
@@ -333,14 +348,15 @@ export default function CaptureAssistant({
   );
 }
 
-async function readCapture(id: string): Promise<Saved | null> {
-  const response = await fetch(`/api/captures/${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+async function readCapture(api: string, id: string): Promise<Saved | null> {
+  const response = await fetch(`${api}/${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
   if (!response?.ok) return null;
   const data = (await response.json().catch(() => null)) as { ok?: boolean; title?: string; notes?: string } | null;
   return data?.ok && typeof data.title === "string" && typeof data.notes === "string" ? { title: data.title, notes: data.notes } : null;
 }
 
 function ProposalCard({
+  kind,
   entry,
   previewOnPage,
   applying,
@@ -348,6 +364,7 @@ function ProposalCard({
   onDiscard,
   onUndo,
 }: {
+  kind: CaptureKind;
   entry: Extract<Entry, { kind: "proposal" }>;
   previewOnPage: boolean;
   applying: boolean;
@@ -358,6 +375,7 @@ function ProposalCard({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const { proposal, status } = entry;
+  const slides = kind === "presentation" && status === "pending" && !previewOnPage ? parsePresentation(proposal.notes) : null;
   const muted = status === "discarded" || status === "undone";
 
   return (
@@ -370,10 +388,16 @@ function ProposalCard({
           <summary className="cursor-pointer px-3 py-1.5 text-xs font-medium text-slate-600">Preview</summary>
           <div className="max-h-56 overflow-y-auto border-t border-slate-100 px-3 py-2">
             <p className="text-sm font-semibold text-slate-950">{proposal.title}</p>
-            <div
-              className="capture-doc mt-1 text-[13px] leading-6 text-slate-800"
-              dangerouslySetInnerHTML={{ __html: mounted ? sanitizeCaptureHtml(htmlBody(proposal.notes)) : "" }}
-            />
+            {kind === "presentation" ? (
+              <div className="mt-2 grid gap-2">
+                {slides?.slides.map((slide, index) => <div key={index} className="overflow-hidden rounded-lg border border-slate-200"><SlideView slide={slide} theme={slides.theme} index={index} /></div>)}
+              </div>
+            ) : (
+              <div
+                className="capture-doc mt-1 text-[13px] leading-6 text-slate-800"
+                dangerouslySetInnerHTML={{ __html: mounted ? sanitizeCaptureHtml(htmlBody(proposal.notes)) : "" }}
+              />
+            )}
           </div>
         </details>
       ) : null}

@@ -886,12 +886,12 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "draft_document",
-      description: "Write a document for a goal (proposal, plan, email, checklist or brief) from the project's context and save it to the user's captures, linked to the goal. Set research true when it needs current facts from the web (cited). Reply with the link it returns.",
+      description: "Write a document for a goal (proposal, plan, email, checklist, brief or a slide presentation that downloads as PowerPoint) from the project's context and save it to the user's captures, linked to the goal. Set research true when it needs current facts from the web (cited). Reply with the link it returns.",
       parameters: {
         type: "object",
         properties: {
           goal_id: { type: "string" },
-          template: { type: "string", enum: ["proposal", "plan", "email", "checklist", "brief"] },
+          template: { type: "string", enum: ["proposal", "plan", "email", "checklist", "brief", "presentation"] },
           notes: { type: "string", description: "What it should cover or who it is for." },
           research: { type: "boolean", description: "Search the web first and cite sources." },
         },
@@ -902,11 +902,10 @@ const tools: Record<string, ToolSpec> = {
     async run(ctx, args) {
       const goal = await ownedTask(ctx, requiredId(args, "goal_id"));
       const { DraftError, draftDocument } = await import("@/lib/drafts");
-      const { captureHref } = await import("@/lib/routes");
-      const template = ["proposal", "plan", "email", "checklist", "brief"].includes(String(args.template)) ? (String(args.template) as "proposal") : "brief";
+      const template = ["proposal", "plan", "email", "checklist", "brief", "presentation"].includes(String(args.template)) ? (String(args.template) as "proposal") : "brief";
       try {
         const draft = await draftDocument(ctx.userId, { goalId: goal.id, template, notes: str(args.notes, 1500), research: args.research === true, timeZone: ctx.timeZone, countRequest: false });
-        const href = captureHref(draft.deckId, draft.slug);
+        const href = draft.href;
         return {
           kind: "applied",
           result: { title: draft.title, link: href, sources: draft.sources.length, ...(draft.researchNote ? { note: draft.researchNote } : {}) },
@@ -923,7 +922,9 @@ const tools: Record<string, ToolSpec> = {
       const deckId = (after as { deckId?: string } | null)?.deckId;
       if (!deckId) return;
       const { deleteCapture } = await import("@/lib/captures");
-      await deleteCapture(ctx.userId, deckId).catch(() => undefined);
+      const { deletePresentation } = await import("@/lib/presentations");
+      // Each only deletes its own kind.
+      await Promise.all([deleteCapture(ctx.userId, deckId), deletePresentation(ctx.userId, deckId)]).catch(() => undefined);
     },
   },
 
@@ -931,7 +932,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "start_background_job",
-      description: "Start a longer research job that runs in the background (many web searches, then a written report with sources and suggested goals). Use when the user asks for something that needs more than a quick search, such as comparing many options. The user is emailed and sees it under Background jobs on the Do page when it's ready.",
+      description: "Start a longer research job that runs in the background (many web searches, then a written report with sources, or a slide presentation if they ask for one, and suggested goals). Use when the user asks for something that needs more than a quick search, such as comparing many options. The user is emailed and sees it under Background jobs on the Do page when it's ready.",
       parameters: {
         type: "object",
         properties: {

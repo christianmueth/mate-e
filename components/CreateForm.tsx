@@ -14,13 +14,23 @@ export default function CreateForm({
   defaultGenerationMode = "flashcards",
   lockedGenerationMode,
   currentProjectName,
+  output = "briefing",
+  onBusyChange,
 }: {
   defaultGenerationMode?: "flashcards" | "notes";
   lockedGenerationMode?: "flashcards" | "notes";
   currentProjectName?: string;
+  /** What the Capture box makes. A presentation takes notes, documents and pictures, not audio or video. */
+  output?: "briefing" | "presentation";
+  onBusyChange?: (busy: boolean) => void;
 }) {
+  const slides = output === "presentation";
   const API_BODY_LIMIT = 4 * 1024 * 1024; // ~4MB body limit for serverless; larger videos will be uploaded to Blob
-  const [pending, setPending] = useState(false);
+  const [pending, setPendingState] = useState(false);
+  const setPending = (value: boolean) => {
+    setPendingState(value);
+    onBusyChange?.(value);
+  };
   const isMinimalCapture = lockedGenerationMode === "notes";
   const [intakeMode, setIntakeMode] = useState<IntakeMode>("paste");
   const [pasteContent, setPasteContent] = useState("");
@@ -36,6 +46,10 @@ export default function CreateForm({
     if (!file || !input) return;
     if (!/\.(pptx|pdf|srt|vtt|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|png|jpe?g|webp|gif)$/i.test(file.name)) {
       toast.error("That file type isn't supported. Try a PDF, slides, image, audio, video or subtitles.");
+      return;
+    }
+    if (slides && classifyUploadKind(file) === "video") {
+      toast.error(NO_MEDIA);
       return;
     }
     const transfer = new DataTransfer();
@@ -82,6 +96,14 @@ export default function CreateForm({
     if (pending) return;
 
     const form = e.currentTarget;
+    if (slides && !captureContent.trim() && !uploadName) {
+      toast.error("Add some notes or attach a file to build from.");
+      return;
+    }
+    if (slides && uploadName && uploadKind === "video") {
+      toast.error(NO_MEDIA);
+      return;
+    }
 
     setPending(true);
 
@@ -116,6 +138,9 @@ export default function CreateForm({
         // Typed notes go with an image; a document, video or captions file replaces them.
         if (normalizedCapture && (!usingUpload || uploadKind === "image")) {
           fd.append("source", normalizedCapture);
+        } else if (slides && normalizedCapture) {
+          // Beside an attached document, what was typed says how to present it.
+          fd.append("instructions", normalizedCapture);
         }
       }
 
@@ -143,7 +168,12 @@ export default function CreateForm({
         const image = original.get("upload") as File | null;
         if (image && image.size > 0) {
           toast.info("Uploading your image...");
-          fd.append("imageUrl", await uploadCaptureImage(image));
+          const ready = slides ? await prepareSlideImage(image) : null;
+          fd.append("imageUrl", await uploadCaptureImage(ready?.file ?? image));
+          if (ready) {
+            fd.append("imageWidth", String(ready.width));
+            fd.append("imageHeight", String(ready.height));
+          }
           fd.append("imageName", image.name || "image");
         }
       } else if (usingUpload && uploadKind === "pdf") {
@@ -156,7 +186,7 @@ export default function CreateForm({
             const blob = await uploadViaBlob(f, "doc");
             fd.append("docUrl", blob.url);
             fd.append("docName", f.name || "document");
-            toast.success("Source ready. Building your project...");
+            toast.success(slides ? "File ready. Building your slides..." : "Source ready. Building your project...");
           } catch (err: unknown) {
             console.warn("[Client] Blob doc upload failed:", err instanceof Error ? err.message : err);
             if (f.size > API_BODY_LIMIT) {
@@ -229,17 +259,24 @@ export default function CreateForm({
       }
 
       if (!(usingUpload && uploadKind === "video")) {
-        toast.info("Preparing your project material...");
+        toast.info(slides ? "Building your presentation. This can take up to a minute." : "Preparing your project material...");
       }
 
       // Route to the appropriate API based on mode
-      const apiEndpoint = generationMode === "flashcards" ? "/api/flashcards" : "/api/study-notes";
+      const apiEndpoint = slides ? "/api/presentations" : generationMode === "flashcards" ? "/api/flashcards" : "/api/study-notes";
       const controller = new AbortController();
       // Vercel functions can run for minutes; still cap client-side waits to avoid “frozen forever”.
       const timeoutMs = 330_000; // 5.5 minutes
       const t = setTimeout(() => controller.abort(), timeoutMs);
       const res = await fetch(apiEndpoint, { method: "POST", body: fd, signal: controller.signal });
       clearTimeout(t);
+      if (slides) {
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; href?: string; error?: string } | null;
+        if (!res.ok || !data?.ok || !data.href) throw new Error(data?.error || "We couldn't build the presentation. Try again in a moment.");
+        toast.success("Your presentation is ready.");
+        window.location.href = data.href;
+        return;
+      }
       if (!res.ok) {
         const traceId = res.headers.get("x-quickstud-trace") || null;
         let msg = `Failed to generate (HTTP ${res.status})`;
@@ -390,9 +427,11 @@ export default function CreateForm({
         <div className="flex items-start gap-3">
           <LogoMark busy={pending} />
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-slate-950">New capture briefing</h2>
+            <h2 className="text-sm font-semibold text-slate-950">{slides ? "New capture presentation" : "New capture briefing"}</h2>
             <p role="status" className={`mt-0.5 text-sm ${pending ? "ai-shimmer w-fit" : "text-slate-600"}`}>
-              {pending ? "Mate-E is turning this into a briefing…" : "Paste notes, write, or upload a file. Mate-E turns it into a capture briefing you can come back to."}
+              {pending
+                ? slides ? "Mate-E is building your slides…" : "Mate-E is turning this into a briefing…"
+                : slides ? "Paste notes, write, or upload a document or picture. Mate-E builds slides you can edit and download as PowerPoint." : "Paste notes, write, or upload a file. Mate-E turns it into a capture briefing you can come back to."}
             </p>
           </div>
         </div>
@@ -423,7 +462,7 @@ export default function CreateForm({
               rows={12}
               value={captureContent}
               onChange={(e) => setCaptureContent(e.target.value)}
-              placeholder={dropping ? "Let go to attach your file" : "What do you need to remember? Write, paste, or drop a file here."}
+              placeholder={dropping ? "Let go to attach your file" : slides ? "What should the presentation cover? Paste your notes, and say who it's for or how many slides if you like." : "What do you need to remember? Write, paste, or drop a file here."}
               className={`block min-h-[280px] w-full rounded-[1.4rem] bg-white px-4 py-4 text-base text-slate-900 outline-none ${dropping ? "ai-drop" : ""}`}
             />
           </div>
@@ -433,7 +472,7 @@ export default function CreateForm({
               id="upload-input"
               type="file"
               name="upload"
-              accept=".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"
+              accept={slides ? ".pptx,.pdf,.srt,.vtt,image/png,image/jpeg,image/webp,image/gif" : ".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"}
               className="hidden"
               onChange={(e) => {
                 const f = e.currentTarget.files?.[0];
@@ -607,13 +646,32 @@ export default function CreateForm({
         {pending 
           ? "Preparing..." 
           : isMinimalCapture
-            ? "Save capture briefing"
+            ? slides ? "Build presentation" : "Save capture briefing"
             : generationMode === "flashcards" 
             ? "Build AI checkpoints" 
             : "Build capture briefing"}
       </button>
     </form>
   );
+}
+
+const NO_MEDIA = "Presentations can't be built from audio or video yet. Try a document, slides, picture or captions file.";
+
+/** A picture PowerPoint can show, with its size: WebP becomes PNG and very large ones are scaled down. */
+async function prepareSlideImage(file: File) {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) return null;
+  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && /^image\/(png|jpeg|gif)$/.test(file.type)) return { file, width: bitmap.width, height: bitmap.height };
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const type = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
+  if (!blob) return null;
+  const name = `${file.name.replace(/\.[^.]+$/, "") || "image"}.${type === "image/jpeg" ? "jpg" : "png"}`;
+  return { file: new File([blob], name, { type }), width: canvas.width, height: canvas.height };
 }
 
 function buildProjectTitle(content: string, uploadName: string, currentProjectName?: string) {

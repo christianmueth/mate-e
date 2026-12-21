@@ -31,7 +31,7 @@ export async function GET() {
   }
 }
 
-// POST /api/agents — { instruction, goalId?, timeZone? } starts a background job in the active
+// POST /api/agents — { instruction, goalId?, presentation?, timeZone? } starts a background job in the active
 // project. Counts as one AI request; its own model calls run as background work.
 export async function POST(request: Request) {
   try {
@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       projectId: project.id,
       instruction: typeof body.instruction === "string" ? body.instruction : "",
       goalId: typeof body.goalId === "string" && body.goalId ? body.goalId : null,
+      presentation: body.presentation === true,
       timeZone: safeTimeZone(body.timeZone),
     });
     runAfterResponse(() => track(user.id, "ai_request", { projectId: project.id, properties: { feature: "agent_job" } }));

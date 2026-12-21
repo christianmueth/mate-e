@@ -35,7 +35,7 @@ type Goal = {
   completedAt: string | null;
   position: number;
   progress: Progress;
-  drafts?: Array<{ id: string; title: string; href: string }>;
+  drafts?: Array<{ id: string; title: string; href: string; kind?: "document" | "presentation" }>;
 };
 
 type CheckIn = { eventId: string; goalId: string; goalTitle: string; title: string; date: string; start: string; end: string };
@@ -401,7 +401,7 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
         {goal.drafts?.length ? (
           <p className="mt-1 flex flex-wrap gap-x-2 text-xs">
             {goal.drafts.map((draft) => (
-              <Link key={draft.id} href={draft.href} className="truncate font-medium text-indigo-800 hover:underline">Draft: {draft.title}</Link>
+              <Link key={draft.id} href={draft.href} className="truncate font-medium text-indigo-800 hover:underline">{draft.kind === "presentation" ? "Presentation" : "Draft"}: {draft.title}</Link>
             ))}
           </p>
         ) : null}
@@ -419,7 +419,7 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
           >
             Plan events
           </Link>
-          <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, plan, email or checklist for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
+          <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, plan, email, checklist or presentation for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
             Draft…
           </button>
           <button
@@ -607,6 +607,7 @@ const DRAFT_KINDS = [
   { id: "email", label: "Email" },
   { id: "checklist", label: "Checklist" },
   { id: "brief", label: "Brief" },
+  { id: "presentation", label: "Presentation" },
 ] as const;
 
 /** "Draft this": Mate-E writes a document for the goal from the project's context, optionally with cited web research. */
@@ -637,7 +638,7 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; title?: string; href?: string; researchNote?: string | null } | null;
       if (!response.ok || !data?.ok || !data.href) throw new Error(data?.error || "Couldn't write the draft.");
       const href = data.href;
-      toast.success(`Drafted "${data.title}"`, { description: data.researchNote || undefined, action: { label: "Open", onClick: () => { window.location.href = href; } } });
+      toast.success(kind === "presentation" ? `Built "${data.title}"` : `Drafted "${data.title}"`, { description: data.researchNote || undefined, action: { label: "Open", onClick: () => { window.location.href = href; } } });
       onSaved();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't write the draft.");
@@ -678,7 +679,7 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
       ) : null}
       <label className="grid min-w-0 gap-1 text-xs font-medium text-slate-700">
         What should it cover? (optional)
-        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} rows={2} placeholder="e.g. For Acme's facilities manager; weekly lawn care, $400/month" className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={1500} rows={2} placeholder={kind === "presentation" ? "e.g. 8 slides for Acme's facilities manager; end by asking for a site visit" : "e.g. For Acme's facilities manager; weekly lawn care, $400/month"} className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-slate-900" />
       </label>
       {research ? (
         <label className="flex items-center gap-2 text-xs text-slate-700">
@@ -688,11 +689,13 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
       ) : null}
       <div className="flex items-center gap-2">
         <button type="submit" disabled={saving} className="rounded-xl bg-indigo-800 px-4 py-2 text-sm font-medium text-white disabled:bg-slate-300">
-          {saving ? (useResearch ? "Researching and writing…" : "Writing…") : "Write draft"}
+          {kind === "presentation"
+            ? saving ? (useResearch ? "Researching and building…" : "Building your slides…") : "Build presentation"
+            : saving ? (useResearch ? "Researching and writing…" : "Writing…") : "Write draft"}
         </button>
         <button type="button" onClick={onCancel} disabled={saving} className="text-sm font-medium text-slate-600 hover:underline">Cancel</button>
       </div>
-      <p className="text-[11px] text-slate-500">Saved to your captures, linked to this goal. Counts as one AI request.</p>
+      <p className="text-[11px] text-slate-500">{kind === "presentation" ? "Saved to your capture presentations, ready to edit or download as PowerPoint." : "Saved to your captures, linked to this goal."} Counts as one AI request.</p>
     </form>
   );
 }

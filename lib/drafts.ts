@@ -2,6 +2,9 @@ import { prisma } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
 import { buildAssistantContext } from "@/lib/assistant/context";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
+import { PRESENTATION_CARD_QUESTION, buildPresentation, PresentationError, savePresentation } from "@/lib/presentations";
+import { normalizePresentation } from "@/lib/presentationContent";
+import { captureHref, presentationHref } from "@/lib/routes";
 import { researchWeb, sourcesMarkdown, type Source } from "@/lib/webResearch";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { withSignature } from "@/lib/emailWriting";
@@ -35,6 +38,10 @@ export const DRAFT_TEMPLATES = {
     label: "Brief",
     guide: "A short brief: background, key facts, open questions and a recommendation.",
   },
+  presentation: {
+    label: "Presentation",
+    guide: "A presentation that moves this goal forward: why it matters, the substance, and what happens next.",
+  },
 } as const;
 
 export type DraftTemplate = keyof typeof DRAFT_TEMPLATES;
@@ -59,7 +66,7 @@ const WRITER_RULES = `You are Mate-E, writing a document for the user's goal. Wr
 - If research findings are given, use them and cite them with their [n] numbers right after the claim. Do not cite anything else.
 - Keep it as short as the template allows; most drafts fit on one page.`;
 
-export type DraftResult = { deckId: string; slug: string | null; title: string; sources: Source[]; researchNote: string | null };
+export type DraftResult = { deckId: string; slug: string | null; /** The saved draft's page. */ href: string; title: string; sources: Source[]; researchNote: string | null };
 
 export async function draftDocument(
   userId: string,
@@ -99,6 +106,30 @@ export async function draftDocument(
     findings,
   ].filter(Boolean).join("\n\n");
 
+  const tracked = () => {
+    if ((input.trigger ?? "chat") === "chat" && input.countRequest !== false) {
+      runAfterResponse(() => track(userId, "ai_request", { projectId: goal.projectId, properties: { feature: "draft_document", research: Boolean(input.research) } }));
+    }
+    runAfterResponse(() => track(userId, "document_drafted", { projectId: goal.projectId, properties: { template: input.template, research: Boolean(input.research), sources: sources.length } }));
+  };
+
+  if (input.template === "presentation") {
+    try {
+      const { title, presentation } = await buildPresentation({
+        material: prompt, context: context.text, fallbackTitle: goal.title, feature: "draft_document", trigger: input.trigger, userId, projectId: goal.projectId, timeoutMs: 50_000,
+      });
+      if (sources.length) {
+        presentation.slides.push(...(normalizePresentation({ slides: [{ layout: "bullets", title: "Sources", bullets: sources.slice(0, 8).map((source, index) => `[${index + 1}] ${source.title}: ${source.url}`) }] })?.slides ?? []));
+      }
+      const saved = await savePresentation(userId, { title, presentation, projectId: goal.projectId, taskId: goal.id, source: "draft" });
+      tracked();
+      return { deckId: saved.id, slug: saved.slug, href: presentationHref(saved.id, saved.slug), title, sources, researchNote };
+    } catch (error) {
+      if (error instanceof PresentationError) throw new DraftError(error.message, error.status);
+      throw error;
+    }
+  }
+
   const result = await callLLMResult(
     [
       { role: "system", content: WRITER_RULES },
@@ -137,26 +168,26 @@ export async function draftDocument(
     select: { id: true },
   });
   const slug = await assignCaptureSlug(userId, deck.id, title).catch(() => null);
-  if ((input.trigger ?? "chat") === "chat" && input.countRequest !== false) {
-    runAfterResponse(() => track(userId, "ai_request", { projectId: goal.projectId, properties: { feature: "draft_document", research: Boolean(input.research) } }));
-  }
-  runAfterResponse(() => track(userId, "document_drafted", { projectId: goal.projectId, properties: { template: input.template, research: Boolean(input.research), sources: sources.length } }));
-  return { deckId: deck.id, slug, title, sources, researchNote };
+  tracked();
+  return { deckId: deck.id, slug, href: captureHref(deck.id, slug), title, sources, researchNote };
 }
+
+type GoalDraft = { id: string; title: string; href: string; kind: "document" | "presentation" };
 
 /** Drafts written for these goals, newest first, for the Goals card. */
 export async function draftsForGoals(userId: string, goalIds: string[]) {
-  if (!goalIds.length) return new Map<string, Array<{ id: string; slug: string | null; title: string }>>();
+  const byGoal = new Map<string, GoalDraft[]>();
+  if (!goalIds.length) return byGoal;
   const decks = await prisma.deck.findMany({
     where: { userId, taskId: { in: goalIds } },
     orderBy: { createdAt: "desc" },
     take: 100,
-    select: { id: true, slug: true, title: true, taskId: true },
+    select: { id: true, slug: true, title: true, taskId: true, cards: { where: { question: PRESENTATION_CARD_QUESTION }, take: 1, select: { id: true } } },
   });
-  const byGoal = new Map<string, Array<{ id: string; slug: string | null; title: string }>>();
   for (const deck of decks) {
     const list = byGoal.get(deck.taskId!) ?? [];
-    if (list.length < 3) list.push({ id: deck.id, slug: deck.slug, title: deck.title });
+    const slides = deck.cards.length > 0;
+    if (list.length < 3) list.push({ id: deck.id, title: deck.title, kind: slides ? "presentation" : "document", href: slides ? presentationHref(deck.id, deck.slug) : captureHref(deck.id, deck.slug) });
     byGoal.set(deck.taskId!, list);
   }
   return byGoal;
