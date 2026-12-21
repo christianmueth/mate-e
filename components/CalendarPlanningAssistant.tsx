@@ -176,7 +176,7 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
   const requestedMinutes = proposal?.totalMinutes ?? 0;
 
   return (
-    <section ref={ref} id="schedule-assistant" className={embedded ? "scroll-mt-6" : "scroll-mt-6 rounded-[2rem] border border-violet-200 bg-violet-50/50 p-5 shadow-sm"}>
+    <section ref={ref} id="schedule-assistant" className={embedded ? "scroll-mt-24" : "scroll-mt-24 rounded-[2rem] border border-violet-200 bg-violet-50/50 p-5 shadow-sm"}>
       {embedded ? null : (
         <>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Schedule with Mate-E</p>
