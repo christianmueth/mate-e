@@ -85,7 +85,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
               id={`slide-${slide.id}`}
               aria-roledescription="slide"
               aria-labelledby={slide.id}
-              className="grid w-full shrink-0 snap-start content-start gap-6 lg:content-center p-6 sm:p-8 lg:grid-cols-[1fr_1.2fr] lg:items-center lg:gap-8"
+              className="grid w-full shrink-0 scroll-mt-36 snap-start content-start gap-6 lg:content-center p-6 sm:p-8 lg:grid-cols-[1fr_1.2fr] lg:items-center lg:gap-8"
             >
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{index + 1} / {slides.length}</p>

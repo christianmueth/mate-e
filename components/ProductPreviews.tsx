@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import SlideView from "@/components/SlideView";
+import { emptySlide, type Slide } from "@/lib/presentationContent";
 
 /**
  * Small, static HTML previews of Mate-E's pages for the homepage carousel: a browser
@@ -166,37 +168,31 @@ export function CalendarPreview() {
   );
 }
 
-export function CaptureBriefingPreview() {
+export function DocumentPreview() {
   const sections = [
-    {
-      heading: "Key decisions",
-      items: ["Match the tone to the reader and the moment", "Lead with the ask, then the context", "Use CC only for people who need to act"],
-    },
-    {
-      heading: "Action items",
-      items: ["Write a checklist of email best practices", "Draft templates for meeting requests and follow-ups", "Review three recent client emails against it"],
-    },
+    { heading: "What we propose", items: ["A new client portal with a simple sign-in", "One dashboard per client, always up to date", "A weekly check-in every Tuesday"] },
+    { heading: "Timeline", items: ["Design review: first week", "Build and test: weeks two to five", "Launch: January 15"] },
   ];
   return (
     <BrowserFrame
       url="mate-e.com/capture"
-      label="Preview of a Mate-E capture briefing on how to write good emails, with an executive summary, key decisions and action items, next to an Edit with Mate-E panel offering Tighten it up, Fix grammar and clarity and Turn it into bullet points"
+      label="Preview of a client proposal written by Mate-E, with a summary, what is proposed and a timeline, next to an Edit with Mate-E panel offering Tighten it up, Fix grammar and clarity and Turn it into bullet points"
     >
       <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
         <div className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal-700">Capture briefing</p>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal-700">Written by Mate-E</p>
             <span className="flex gap-1">
               {["Copy", "Download"].map((action) => (
                 <span key={action} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9px] text-slate-600">{action}</span>
               ))}
             </span>
           </div>
-          <p className="mt-1 text-sm font-semibold leading-5 text-slate-950">How to write good emails</p>
-          <p className="text-[9px] text-slate-500">From notes and 2 links</p>
-          <p className="mt-2 text-[10px] font-semibold text-slate-900">Executive summary</p>
+          <p className="mt-1 text-sm font-semibold leading-5 text-slate-950">Proposal: Acme client portal</p>
+          <p className="text-[9px] text-slate-500">For the goal: Send the Acme proposal</p>
+          <p className="mt-2 text-[10px] font-semibold text-slate-900">Summary</p>
           <p className="mt-0.5 text-[10px] leading-4 text-slate-700">
-            Clear, short emails get faster answers. This briefing collects best practices for subject lines, structure and follow-ups.
+            Acme&rsquo;s clients wait too long for updates. A shared portal gives them one place to see progress, and saves your team the weekly email round-up.
           </p>
           {sections.map((section) => (
             <div key={section.heading}>
@@ -218,6 +214,80 @@ export function CaptureBriefingPreview() {
           <div className="mt-2 rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] text-slate-400">e.g. Make the intro shorter</div>
           <span className="mt-2 block rounded-full bg-gradient-to-r from-teal-900 to-teal-600 py-1 text-center text-[10px] font-medium text-white">Suggest edit</span>
         </div>
+      </div>
+    </BrowserFrame>
+  );
+}
+
+export function ResearchPreview() {
+  const findings = [
+    { text: "Shared calendars matter most for teams that book client calls together.", source: 1 },
+    { text: "Automatic reminders are common, but not on every free plan.", source: 2 },
+    { text: "Most tools connect to Google Calendar; fewer sync both ways.", source: 3 },
+  ];
+  return (
+    <BrowserFrame
+      url="mate-e.com/do"
+      label="Preview of Mate-E research: a finished background job comparing scheduling tools, with findings numbered to their web sources and a suggested next goal"
+    >
+      <div className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <p className={eyebrow}>Background job</p>
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-800">Ready</span>
+        </div>
+        <p className="mt-1 text-[11px] font-medium leading-4 text-slate-900">Compare scheduling tools for a five-person consulting team</p>
+      </div>
+      <div className={`${card} mt-2.5`}>
+        <p className="text-sm font-semibold leading-5 text-slate-950">Scheduling tools for small consulting teams</p>
+        <p className="mt-2 text-[10px] font-semibold text-slate-900">Key findings</p>
+        <ul className="mt-1 list-disc space-y-1 pl-4 text-[10px] leading-4 text-slate-700">
+          {findings.map((item) => (
+            <li key={item.source}>{item.text} <span className="rounded bg-teal-50 px-1 text-[9px] font-semibold text-teal-800">{item.source}</span></li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[10px] font-semibold text-slate-900">Sources</p>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {["1 Product help page", "2 Pricing page", "3 Integration guide"].map((source) => (
+            <span key={source} className="rounded-full border border-teal-200 px-2 py-0.5 text-[9px] text-teal-900">{source}</span>
+          ))}
+        </div>
+      </div>
+      <div className={`${card} mt-2.5 flex items-center justify-between gap-2`}>
+        <p className="text-[10px] text-slate-700"><span className="font-semibold text-slate-900">Suggested goal:</span> Try two tools with one client</p>
+        <span className="shrink-0 rounded-full border border-slate-200 px-2 py-0.5 text-[9px] font-medium text-slate-700">Add</span>
+      </div>
+    </BrowserFrame>
+  );
+}
+
+const SAMPLE_DECK: Slide[] = [
+  { ...emptySlide("title"), title: "Acme can launch its client portal by January", subtitle: "Proposal for the leadership team" },
+  { ...emptySlide("bullets"), title: "Clients wait too long for updates", bullets: ["Status lives in four email threads", "Weekly calls repeat the same questions", "New staff can\u2019t find past decisions"] },
+  { ...emptySlide("steps"), title: "Three steps to launch", steps: [{ label: "Design", detail: "Review with Dana on Tuesday" }, { label: "Build", detail: "Dashboard first, reporting later" }, { label: "Launch", detail: "Go live January 15" }] },
+  { ...emptySlide("closing"), title: "Approve phase one this week", bullets: ["Sign the proposal", "Book the design review"] },
+];
+
+export function PresentationPreview() {
+  return (
+    <BrowserFrame
+      url="mate-e.com/capture"
+      label="Preview of a slide deck built by Mate-E: the title slide says Acme can launch its client portal by January, with more slides below it and a Download PowerPoint button"
+    >
+      <div className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal-700">Capture presentation</p>
+            <p className="text-sm font-semibold leading-5 text-slate-950">Acme pitch</p>
+          </div>
+          <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2.5 py-0.5 text-[9px] font-medium text-white">Download PowerPoint</span>
+        </div>
+        <div className="mt-2 overflow-hidden rounded-lg border border-slate-200"><SlideView slide={SAMPLE_DECK[0]} theme="ocean" index={0} thumbnail /></div>
+        <div className="mt-2 grid grid-cols-4 gap-1.5">
+          {SAMPLE_DECK.map((slide, index) => (
+            <div key={slide.title} className={`overflow-hidden rounded border-2 ${index ? "border-slate-200" : "border-teal-500"}`}><SlideView slide={slide} theme="ocean" index={index} thumbnail /></div>
+          ))}
+        </div>
+        <p className="mt-2 text-[10px] leading-4 text-slate-600"><span className="font-semibold text-slate-900">Speaker notes:</span> Welcome everyone. Start with the deadline, then why it&rsquo;s realistic.</p>
       </div>
     </BrowserFrame>
   );

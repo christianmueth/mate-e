@@ -12,7 +12,7 @@ export function GET() {
 
 > ${HOME_DESCRIPTION}
 
-${SITE_NAME} is a personal AI assistant for work, made for consultants, freelancers and small business owners. It turns goals into projects and tasks, books focused work in the free time on your Google Calendar, tracks the people you are waiting on in Gmail and drafts the follow-up, and plans your day with a morning briefing.
+${SITE_NAME} is a personal AI assistant for work, made for consultants, freelancers and small business owners. It does the work, not just the planning: it writes emails and follow-ups, creates documents and proposals, researches topics on the web with cited sources, and builds presentations that download as PowerPoint. It also turns goals into projects and tasks, books time for them on your Google Calendar, tracks the people you are waiting on in Gmail, and plans your day with a morning briefing.
 
 - Free plan: no credit card needed, including a free AI task list generator that needs no signup.
 - Premium: ${PREMIUM_PRICE_LABEL}. Unlimited projects, more AI requests a day, two-way Google Calendar sync, Gmail follow-ups and a daily briefing. Cancel any time.
