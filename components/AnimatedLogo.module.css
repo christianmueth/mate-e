@@ -1,0 +1,74 @@
+/* The animated robot (AnimatedLogo.tsx). Movement is transform and opacity where possible, so it stays smooth. */
+.logo { position: relative; aspect-ratio: 1; perspective: 900px; }
+.layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.layer :is(circle, rect, path, g, ellipse) { transform-box: view-box; }
+.logo[data-paused="true"] * { animation-play-state: paused !important; }
+
+/* Glow behind the core. */
+.aura { position: absolute; inset: -4%; border-radius: 9999px; background: radial-gradient(circle, rgba(45, 212, 191, 0.55), rgba(99, 102, 241, 0.28) 55%, transparent 72%); animation: breathe 4s ease-in-out infinite; }
+.core { transform-origin: 500px 500px; animation: power-on 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.grid { animation: grid 5s linear infinite; }
+.links { fill: none; stroke: #5eead4; stroke-width: 2.5; stroke-opacity: 0.55; stroke-dasharray: 26 18; animation: flow 3s linear infinite; }
+.node { fill: #a5f3fc; animation: twinkle 2.5s ease-in-out infinite; }
+.spark { fill: #5eead4; opacity: 0; animation: rise 6s linear infinite; }
+.rim { filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.9)); }
+.ticks { fill: none; stroke: #0d9488; stroke-width: 14; stroke-dasharray: 3 18.680; stroke-opacity: 0.6; transform-origin: 500px 500px; animation: turn 50s linear infinite; }
+.arcs { fill: none; stroke: #6366f1; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 330 210 90 300; transform-origin: 500px 500px; animation: turn 13s linear infinite reverse; }
+
+/* A satellite circles the robot: the far half is drawn behind it, the near half in front. */
+.orbit { fill: none; stroke: #22d3ee; stroke-width: 4; stroke-opacity: 0.7; }
+.satellite { fill: #22d3ee; stroke: #ffffff; stroke-width: 4; filter: drop-shadow(0 0 14px #22d3ee); animation: orbit 6s linear infinite; }
+.near { animation: orbit 6s linear infinite, near 6s step-end infinite; }
+
+.robot { position: absolute; inset: 4.7% 0 -4.7%; transform: rotateY(calc(var(--look-x, 0) * 11deg)) rotateX(calc(var(--look-y, 0) * -7deg)); transition: transform 0.35s ease-out; animation: hover 4.5s ease-in-out infinite; }
+.art { object-fit: contain; animation: build 1.1s 0.25s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+.logo .art { filter: drop-shadow(0 0 5px rgba(94, 234, 212, 0.85)); }
+
+.face { fill: none; stroke: #6ff5e8; stroke-width: 9.500; stroke-linecap: round; filter: drop-shadow(0 0 7px #22d3ee); animation: switch-on 0.7s 1.150s steps(1) backwards; }
+.look { transform: translate(calc(var(--look-x, 0) * 11px), calc(var(--look-y, 0) * 8px)); transition: transform 0.18s ease-out; }
+.eyes { transform-origin: 0 351px; animation: blink 5.500s 2s infinite; }
+.happy { opacity: 0; }
+.logo:hover .eyes { opacity: 0; }
+.logo:hover .happy { opacity: 1; }
+.bars rect { fill: #5eead4; transform-origin: 0 530px; animation: level 1.6s 1.4s ease-in-out infinite alternate; transform: scaleY(0.5); }
+.bars { filter: drop-shadow(0 0 6px rgba(45, 212, 191, 0.9)); }
+.bars rect:nth-child(2) { animation-duration: 1.1s; }
+.bars rect:nth-child(3) { animation-duration: 1.35s; }
+.beam { transform-origin: 826px 315px; animation: sweep 5s 1.6s ease-in-out infinite backwards; }
+.lens { fill: #a5f3fc; filter: drop-shadow(0 0 12px #22d3ee); animation: twinkle 2.5s 1.6s ease-in-out infinite; }
+
+/* A band of light passes over the robot only: the layer is cut out in its shape. */
+.scan { position: absolute; inset: 0; overflow: hidden; -webkit-mask: url("/logo-base.webp") center / contain no-repeat; mask: url("/logo-base.webp") center / contain no-repeat; }
+.scan::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 24%; background: linear-gradient(to bottom, transparent, rgba(94, 234, 212, 0.45) 82%, #ecfeff 97%, transparent); transform: translateY(-110%); animation: scan 5s 1.500s ease-in-out infinite; }
+.logo:hover .scan::before { animation-duration: 1.8s; }
+
+/* Top bar mark. */
+.mark { position: relative; display: inline-block; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 9999px; box-shadow: 0 0 14px rgba(45, 212, 191, 0.5); }
+.mark::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(#14b8a6, #22d3ee, #818cf8, #042f2e, #14b8a6); animation: turn 5s linear infinite; }
+.markFace { position: absolute; inset: 2px; overflow: hidden; border-radius: inherit; background: radial-gradient(circle at 50% 35%, #12616b, #050d1f); }
+/* Zoomed in on the head. */
+.markFace > * { transform: scale(2.150); transform-origin: 45% 21%; }
+.mark .face { stroke-width: 15; }
+.mark .art { animation: none; }
+
+@keyframes breathe { 50% { transform: scale(1.06); opacity: 0.72; } }
+@keyframes power-on { from { transform: scale(0.3); opacity: 0; } }
+@keyframes grid { to { transform: translateY(46px); } }
+@keyframes flow { to { stroke-dashoffset: -88; } }
+@keyframes twinkle { 50% { opacity: 0.3; } }
+@keyframes rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.9; } 100% { transform: translateY(-700px); opacity: 0; } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes near { 0% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes hover { 50% { translate: 0 -2.5%; } }
+@keyframes build { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes switch-on { 0% { opacity: 0; } 30% { opacity: 1; } 45% { opacity: 0.15; } 60% { opacity: 1; } 75% { opacity: 0.4; } 90% { opacity: 1; } }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.06); } }
+@keyframes level { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+@keyframes sweep { 0%, 100% { transform: rotate(-12deg); opacity: 0.35; } 50% { transform: rotate(14deg); opacity: 1; } }
+@keyframes scan { 0% { transform: translateY(-110%); } 55%, 100% { transform: translateY(430%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .logo *, .logo *::before, .mark *, .mark::before { animation: none !important; transition: none !important; }
+  .near { display: none; }
+}
