@@ -1,5 +1,6 @@
 import Link from "next/link";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
+import AiSurface from "@/components/AiSurface";
 import WorkspacePresentationPlanner from "@/components/WorkspacePresentationPlanner";
 import { getCurrentProjectFrame } from "@/lib/currentProject";
 
@@ -9,7 +10,7 @@ export default async function WorkspacePresentationsPage() {
   const { projectName } = await getCurrentProjectFrame();
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-8 p-6">
+    <AiSurface className="ai-stagger mx-auto flex max-w-6xl flex-col gap-8 p-6">
       <WorkspaceSectionNav currentPath="/plan/presentations" projectName={projectName} />
 
       <section className="rounded-[2rem] border border-violet-200 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 p-7 shadow-sm">
@@ -32,6 +33,6 @@ export default async function WorkspacePresentationsPage() {
       </section>
 
       <WorkspacePresentationPlanner />
-    </div>
+    </AiSurface>
   );
 }

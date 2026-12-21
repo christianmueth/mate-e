@@ -133,7 +133,7 @@ export default async function Home({
                     </svg>
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Example goal</span>
+                    <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Example</span>
                     <span className="mt-0.5 block font-medium text-slate-900">{EXAMPLE_PLAN.goal}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-teal-700">

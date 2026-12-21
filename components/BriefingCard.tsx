@@ -49,7 +49,7 @@ type RunView = {
   } | null;
 };
 
-export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; runs: RunView[]; briefingFrequency?: "daily" | "weekly" };
+export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; emailWorks?: boolean; runs: RunView[]; briefingFrequency?: "daily" | "weekly" };
 
 export function browserTimeZone() {
   try {
@@ -278,7 +278,7 @@ export default function BriefingCard() {
   return (
     <div className="flex flex-col gap-4">
       {briefingRun ? (
-        <section aria-labelledby="briefing-heading" className="rounded-[1.75rem] border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-6 shadow-sm">
+        <section aria-labelledby="briefing-heading" className="ai-glow rounded-[1.75rem] border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-6 shadow-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Morning briefing</p>
@@ -296,11 +296,11 @@ export default function BriefingCard() {
             <span className="font-medium text-slate-950">Morning briefing</span> ·{" "}
             {payload.briefingFrequency === "weekly" ? (
               <>
-                Mondays on the Free plan{payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.{" "}
+                Mondays on the Free plan{payload.emailWorks && payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.{" "}
                 <a href="/billing" className="font-medium text-teal-800 hover:underline">Get it every day with Premium</a>.
               </>
             ) : (
-              <>{payload.briefing.description}{payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.</>
+              <>{payload.briefing.description}{payload.emailWorks && payload.briefing.emailEnabled ? ", by email and here" : ", here on the Do page"}.</>
             )}
           </p>
           <button
@@ -442,7 +442,7 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
   const long = goals.length > GOALS_PER_PAGE || slipped.length > 3 || pages.length > 2;
 
   return (
-    <section aria-labelledby={`review-${run.id}`} className="rounded-[1.75rem] border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-6 shadow-sm">
+    <section aria-labelledby={`review-${run.id}`} className="ai-glow rounded-[1.75rem] border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-6 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-800">Weekly review</p>

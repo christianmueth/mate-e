@@ -41,7 +41,7 @@ export default function WelcomeBackCard({ projectId, since }: { projectId: strin
   const labels = ["Where things stand", "What changed", "Next step"];
 
   return (
-    <section aria-label="Welcome back" className="rounded-[1.75rem] border border-cyan-200 bg-cyan-50/70 p-5 shadow-sm">
+    <section aria-label="Welcome back" className="ai-glow rounded-[1.75rem] border border-cyan-200 bg-cyan-50/70 p-5 shadow-sm">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm font-semibold text-cyan-950">Welcome back. It&apos;s been {days} days.</p>
         {state === "ready" ? (

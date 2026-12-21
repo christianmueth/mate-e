@@ -832,7 +832,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
         onScheduleDraftChange={onScheduleDraftChange}
         onScheduleFocus={onScheduleFocus}
         renderPlanner={(scheduleAssistant) => (
-          <section aria-label="Put a goal on your calendar" className="rounded-[2rem] border border-violet-200 bg-white p-5 shadow-sm md:p-6">
+          <section aria-label="Put a goal on your calendar" className="ai-card rounded-[2rem] border border-violet-200 bg-white p-5 shadow-sm md:p-6">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Plan with Mate-E</p>

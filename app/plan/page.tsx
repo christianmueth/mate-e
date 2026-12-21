@@ -1,5 +1,6 @@
 import { getCurrentProjectFrame } from "@/lib/currentProject";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
+import AiSurface from "@/components/AiSurface";
 import PlanBuilder from "@/components/PlanBuilder";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export default async function WorkspaceOperationsPage({
   const { projectName } = await getCurrentProjectFrame();
 
   return (
-    <div className="mx-auto flex max-w-[92rem] flex-col gap-6 p-6 pb-20 xl:px-8">
+    <AiSurface className="ai-stagger mx-auto flex max-w-[92rem] flex-col gap-6 p-6 pb-20 xl:px-8">
       <WorkspaceSectionNav currentPath="/plan" projectName={projectName} />
       <PlanBuilder
         initialObjective={normalizeSearchValue(resolvedSearchParams.objective, 600)}
@@ -23,7 +24,7 @@ export default async function WorkspaceOperationsPage({
         focusTaskId={normalizeSearchValue(resolvedSearchParams.task, 64)}
         handoffDraftId={normalizeSearchValue(resolvedSearchParams.draft, 32)}
       />
-    </div>
+    </AiSurface>
   );
 }
 

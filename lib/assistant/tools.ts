@@ -707,7 +707,7 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "schedule_instruction",
-      description: "Set up a recurring instruction Mate-E runs on its own, e.g. \"Every Friday at 4pm, summarize my progress\". Each run's result appears on the Do page and by email. Not for one-off reminders (use an event) or calendar events.",
+      description: "Set up a recurring instruction Mate-E runs on its own, e.g. \"Every Friday at 4pm, summarize my progress\". Each run's result appears on the Do page. Don't promise an email. Not for one-off reminders (use an event) or calendar events.",
       parameters: {
         type: "object",
         properties: {

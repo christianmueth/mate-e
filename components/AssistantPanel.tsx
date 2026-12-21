@@ -175,9 +175,12 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   const locked = Boolean(entitlement?.locked);
 
   return (
-    <section id="assistant" className="scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
-      <p className="mt-1 text-sm text-slate-600">Think it through, then act: it can add and move tasks and book time, with Undo.</p>
+    <section id="assistant" className="ai-card scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className={`ai-orb ${sending ? "ai-orb-busy" : ""}`} />
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
+      </div>
+      <p className="mt-2 text-sm text-slate-600">Think it through, then act: it can add and move tasks and book time, with Undo.</p>
 
       {entitlement ? (
         <div className={locked
@@ -206,10 +209,10 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           </p>
         ) : (
           turns.map((turn) => (
-            <div key={turn.id} className="space-y-2">
-              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-slate-900 px-4 py-2 text-sm text-white">{turn.message}</div>
+            <div key={turn.id} className="ai-rise space-y-2">
+              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-slate-900 to-teal-800 px-4 py-2 text-sm text-white">{turn.message}</div>
               {turn.pending ? (
-                <p className="text-sm text-slate-500">Working on it…</p>
+                <p className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="ai-dots"><i /><i /><i /></span><span className="ai-shimmer">Working on it…</span></p>
               ) : (
                 <div className="max-w-[92%] space-y-2">
                   {turn.actions.length ? (
@@ -257,6 +260,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           void send(draft);
         }}
       >
+        <div className={`ai-composer min-w-0 flex-1 ${sending ? "ai-composer-busy" : ""}`}>
         <textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -270,8 +274,9 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           disabled={locked}
           placeholder="Tell Mate-E what to do…"
           aria-label="Message Mate-E"
-          className="min-h-[3rem] flex-1 resize-y rounded-2xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-slate-900"
+          className="block min-h-[3rem] w-full resize-y rounded-[0.95rem] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none"
         />
+        </div>
         <button
           type="submit"
           disabled={sending || locked || !draft.trim()}

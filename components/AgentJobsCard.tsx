@@ -120,7 +120,7 @@ export default function AgentJobsCard() {
   }
 
   return (
-    <section aria-labelledby="agents-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+    <section aria-labelledby="agents-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <h2 id="agents-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Background jobs</h2>
       <p className="mt-1 text-sm text-slate-600">Hand off research. Mate-E writes it up with sources while you work.</p>
 

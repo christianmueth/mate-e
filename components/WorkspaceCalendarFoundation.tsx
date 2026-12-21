@@ -349,7 +349,7 @@ export default function WorkspaceCalendarFoundation({
         <div ref={plannerRef} className="scroll-mt-24">{renderPlanner(scheduleAssistant)}</div>
       ) : null}
 
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm md:p-5">
+      <section className="ai-card rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setAnchorDate(moveAnchor(anchorDate, view, -1))} aria-label="Previous" className={iconButton}>‹</button>
@@ -653,7 +653,7 @@ function ProjectTasksPanel({
 }) {
   const now = new Date();
   return (
-    <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="ai-card rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals in {project?.title ?? "this project"}</p>
