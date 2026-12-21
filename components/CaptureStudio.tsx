@@ -3,6 +3,7 @@
 import { useState } from "react";
 import CaptureLibrary, { type CaptureKind } from "@/components/CaptureLibrary";
 import CreateForm from "@/components/CreateForm";
+import { SectionGlyph } from "@/components/SectionIcon";
 
 const TABS: Array<{ id: CaptureKind; label: string; hint: string }> = [
   { id: "briefing", label: "Capture briefings", hint: "Notes and files into a written summary" },
@@ -29,7 +30,7 @@ export default function CaptureStudio({ initialKind, projectName }: { initialKin
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <section className="ai-card min-w-0 rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-        <div role="tablist" aria-label="What to make" className="mb-5 grid gap-1.5 rounded-2xl bg-slate-100 p-1.5 sm:grid-cols-2">
+        <div role="tablist" aria-label="What to make" className="mb-5 grid gap-3 sm:grid-cols-2">
           {TABS.map((tab) => {
             const active = kind === tab.id;
             return (
@@ -42,10 +43,13 @@ export default function CaptureStudio({ initialKind, projectName }: { initialKin
                 aria-controls="capture-make-panel"
                 disabled={busy && !active}
                 onClick={() => choose(tab.id)}
-                className={`rounded-xl px-4 py-2.5 text-left transition disabled:opacity-50 ${active ? "bg-white shadow-sm ring-1 ring-teal-200" : "hover:bg-white/60"}`}
+                className={`ai-card glow-card flex items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left shadow-sm disabled:opacity-50 ${active ? "ai-ring" : ""}`}
               >
+                <span className={`glow-card-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${active ? "bg-teal-700 text-white" : "bg-teal-50 text-teal-700"}`}><SectionGlyph name={tab.id === "briefing" ? "library" : "slides"} /></span>
+                <span className="min-w-0">
                 <span className={`block text-sm font-semibold ${active ? "text-teal-900" : "text-slate-700"}`}>{tab.label}</span>
                 <span className="block text-xs text-slate-500">{tab.hint}</span>
+                </span>
               </button>
             );
           })}

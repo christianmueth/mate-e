@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LogoMark } from "@/components/AnimatedLogo";
 import { confirmDialog } from "@/components/AppDialog";
 import CaptureAssistant, { type CapturePreview } from "@/components/CaptureAssistant";
+import SectionIcon from "@/components/SectionIcon";
 import CaptureLibrary, { SOURCE_LABEL } from "@/components/CaptureLibrary";
 import SlideEditor from "@/components/SlideEditor";
 import SlideView from "@/components/SlideView";
@@ -201,7 +202,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
 
   return (
     <div className="mx-auto grid max-w-[1200px] gap-6 p-4 pb-24 md:grid-cols-[minmax(0,1fr)_280px] md:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <main className="min-w-0 space-y-5">
+      <main className="ai-rise min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href="/capture?make=presentation" className="text-sm font-medium text-slate-600 hover:text-slate-950">← Back to Capture</Link>
           {editing ? (
@@ -221,7 +222,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
           )}
         </div>
 
-        <article ref={articleRef} className={`scroll-mt-20 rounded-[1.5rem] bg-white p-5 shadow-sm md:p-8 ${suggested && !editing ? "border-2 border-emerald-300" : "border border-slate-200"}`}>
+        <article ref={articleRef} className={`scroll-mt-20 rounded-[1.5rem] bg-white p-5 md:p-8 ${suggested && !editing ? "border-2 border-emerald-300 shadow-sm" : "ai-card ai-ring shadow-[0_24px_80px_rgba(15,118,110,0.10)]"}`}>
           {suggested && preview && !editing ? (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3">
               <div className="min-w-0">
@@ -234,11 +235,11 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
               </div>
             </div>
           ) : null}
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture presentation</p>
+          <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700"><SectionIcon name="slides" />Capture presentation</p>
           {draft ? (
             <input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} maxLength={160} aria-label="Presentation title" className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-1 text-3xl font-semibold tracking-tight text-slate-950 outline-none focus:border-slate-900" />
           ) : (
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950 [overflow-wrap:anywhere]">{title}</h1>
+            <h1 className="ai-title mt-2 w-fit pb-1 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
           )}
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-slate-500">
@@ -272,7 +273,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
               event.preventDefault();
               go(at + (event.key === "ArrowRight" ? 1 : -1));
             }}
-            className="mt-6 overflow-hidden rounded-xl border border-slate-200 shadow-sm outline-none focus-visible:ring-4 focus-visible:ring-teal-200"
+            className="mt-6 overflow-hidden rounded-xl border border-teal-100 shadow-[0_16px_44px_rgba(15,118,110,0.16)] outline-none focus-visible:ring-4 focus-visible:ring-teal-200"
           >
             <SlideView slide={slide} theme={shown.theme} index={at} />
           </div>
@@ -291,7 +292,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
             ))}
           </ol>
 
-          <div className="mt-5 border-t border-slate-100 pt-5">
+          <div className="mt-5 border-t border-teal-100 pt-5">
             {editing ? (
               <>
                 <div className="mb-4 flex flex-wrap gap-2">
@@ -313,11 +314,11 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
       </main>
 
       {/* Same side panel as a briefing: always fits the window, and a sheet on phones. */}
-      <aside className="flex min-w-0 flex-col gap-4 md:sticky md:top-[5.5rem] md:h-[calc(100dvh-6.5rem)] md:self-start">
+      <aside className="ai-rise flex min-w-0 flex-col gap-4 md:sticky md:top-[5.5rem] md:h-[calc(100dvh-6.5rem)] md:self-start">
         {sheetOpen ? <div aria-hidden="true" onClick={() => setSheetOpen(false)} className="fixed inset-0 z-[55] bg-slate-950/30 md:hidden" /> : null}
         <div
           id="capture-assistant-panel"
-          className={`${sheetOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-[56] h-[min(34rem,85dvh)] flex-col rounded-t-[1.5rem] border border-slate-200 bg-white p-4 shadow-2xl md:static md:z-auto md:flex md:h-auto md:min-h-0 md:flex-[2] md:overflow-y-auto md:rounded-[1.5rem] md:shadow-sm`}
+          className={`${sheetOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-[56] h-[min(34rem,85dvh)] flex-col ai-card rounded-t-[1.5rem] border border-slate-200 bg-white p-4 shadow-2xl md:static md:z-auto md:flex md:h-auto md:min-h-0 md:flex-[2] md:overflow-y-auto md:rounded-[1.5rem] md:shadow-sm`}
         >
           <button type="button" onClick={() => setSheetOpen(false)} className="mb-2 self-end rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 md:hidden">Close</button>
           <CaptureAssistant
@@ -337,7 +338,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
             }}
           />
         </div>
-        <div className="flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm md:max-h-none md:min-h-[13rem] md:flex-1 md:[@media(max-height:640px)]:hidden">
+        <div className="ai-card flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm md:max-h-none md:min-h-[13rem] md:flex-1 md:[@media(max-height:640px)]:hidden">
           <CaptureLibrary kind="presentation" currentId={item.id} compact refreshKey={libraryVersion} />
           <Link href="/capture?make=presentation" className="mt-3 rounded-full bg-slate-950 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800">New presentation</Link>
         </div>

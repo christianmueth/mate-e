@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/AnimatedLogo";
+import SectionIcon from "@/components/SectionIcon";
 import CaptureLibrary from "@/components/CaptureLibrary";
 import CaptureAssistant, { type CapturePreview } from "@/components/CaptureAssistant";
 import dynamic from "next/dynamic";
@@ -210,7 +211,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
 
   return (
     <div className="mx-auto grid max-w-[1200px] gap-6 p-4 pb-24 md:grid-cols-[minmax(0,1fr)_280px] md:p-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <main className="min-w-0 space-y-5">
+      <main className="ai-rise min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href="/capture" className="text-sm font-medium text-slate-600 hover:text-slate-950">
             ← Back to Capture
@@ -278,14 +279,14 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
         {briefing?.deckId && briefing.source === "draft" && !editing ? <CaptureEmailPanel deckId={briefing.deckId} notes={briefing.notes} /> : null}
 
         {loading || !briefing ? (
-          <div className="animate-pulse space-y-4 rounded-[1.5rem] border border-slate-200 bg-white p-6">
-            <div className="h-8 w-1/3 rounded bg-slate-200" />
-            <div className="h-4 w-full rounded bg-slate-200" />
-            <div className="h-4 w-full rounded bg-slate-200" />
-            <div className="h-4 w-2/3 rounded bg-slate-200" />
+          <div className="ai-card space-y-4 rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+            <div className="ai-skeleton h-8 w-1/3 rounded-lg" />
+            <div className="ai-skeleton h-4 w-full rounded" />
+            <div className="ai-skeleton h-4 w-full rounded" />
+            <div className="ai-skeleton h-4 w-2/3 rounded" />
           </div>
         ) : (
-          <article ref={articleRef} className={!editing && preview ? "scroll-mt-20 rounded-[1.5rem] border-2 border-emerald-300 bg-white p-6 shadow-sm md:p-8" : "rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8"}>
+          <article ref={articleRef} className={!editing && preview ? "scroll-mt-20 rounded-[1.5rem] border-2 border-emerald-300 bg-white p-6 shadow-sm md:p-8" : "ai-card ai-ring rounded-[1.5rem] bg-white p-6 shadow-[0_24px_80px_rgba(15,118,110,0.10)] md:p-8"}>
             {!editing && preview ? (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 print:hidden">
                 <div className="min-w-0">
@@ -308,7 +309,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
                 <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-teal-950">View conversation</Link>
               </p>
             ) : null}
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Capture briefing</p>
+            <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700"><SectionIcon name="library" />Capture briefing</p>
             {editing ? (
               <input
                 value={draftTitle}
@@ -318,14 +319,14 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
                 className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-1 text-3xl font-semibold tracking-tight text-slate-950 outline-none focus:border-slate-900"
               />
             ) : (
-              <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950">{showing?.title}</h1>
+              <h1 className="ai-title mt-2 w-fit pb-1 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{showing?.title}</h1>
             )}
             <p className="mt-1 text-sm text-slate-500">
               {briefing.createdAt ? new Date(briefing.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "Just now"}
               {briefing.source && SOURCE_LABEL[briefing.source] ? ` · from ${SOURCE_LABEL[briefing.source]}` : ""}
               {briefing.deckId ? "" : " · not saved"}
             </p>
-            <div className="mt-6 border-t border-slate-100 pt-6">
+            <div className="mt-6 border-t border-teal-100 pt-6">
               {editing ? (
                 <>
                   <CaptureEditor
@@ -351,11 +352,11 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
       </main>
 
       {/* Sits just under the 64px site header and always fits the window, however far the briefing scrolls. */}
-      <aside className="flex min-w-0 flex-col gap-4 print:hidden md:sticky md:top-[5.5rem] md:h-[calc(100dvh-6.5rem)] md:self-start">
+      <aside className="ai-rise flex min-w-0 flex-col gap-4 print:hidden md:sticky md:top-[5.5rem] md:h-[calc(100dvh-6.5rem)] md:self-start">
         {sheetOpen ? <div aria-hidden="true" onClick={() => setSheetOpen(false)} className="fixed inset-0 z-[55] bg-slate-950/30 md:hidden" /> : null}
         <div
           id="capture-assistant-panel"
-          className={`${sheetOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-[56] h-[min(34rem,85dvh)] flex-col rounded-t-[1.5rem] border border-slate-200 bg-white p-4 shadow-2xl md:static md:z-auto md:flex md:h-auto md:min-h-0 md:flex-[2] md:overflow-y-auto md:rounded-[1.5rem] md:shadow-sm`}
+          className={`${sheetOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 z-[56] h-[min(34rem,85dvh)] flex-col ai-card rounded-t-[1.5rem] border border-slate-200 bg-white p-4 shadow-2xl md:static md:z-auto md:flex md:h-auto md:min-h-0 md:flex-[2] md:overflow-y-auto md:rounded-[1.5rem] md:shadow-sm`}
         >
           <button type="button" onClick={() => setSheetOpen(false)} className="mb-2 self-end rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 md:hidden">
             Close
@@ -376,7 +377,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
             }}
           />
         </div>
-        <div className="flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm md:max-h-none md:min-h-[13rem] md:flex-1 md:[@media(max-height:640px)]:hidden">
+        <div className="ai-card flex max-h-[24rem] min-h-0 flex-col rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm md:max-h-none md:min-h-[13rem] md:flex-1 md:[@media(max-height:640px)]:hidden">
           <CaptureLibrary currentId={briefing?.deckId || undefined} compact refreshKey={libraryVersion} />
           <Link href="/capture" className="mt-3 rounded-full bg-slate-950 px-4 py-2 text-center text-sm font-medium text-white hover:bg-slate-800">
             New capture

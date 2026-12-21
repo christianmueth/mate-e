@@ -8,14 +8,20 @@ const PATHS = {
   calendar: "M7 3v3m10-3v3M4 10h16M5 5h14v15H5V5Z",
   capture: "M12 4v11m0 0-4-4m4 4 4-4M5 19h14",
   library: "M5 4h10l4 4v12H5V4Zm4 8h6m-6 4h6",
+  slides: "M4 5h16v10H4V5Zm8 10v5m-4 0h8M8 12v-2m4 2V8m4 4v-3",
 } as const;
 
-export default function SectionIcon({ name }: { name: keyof typeof PATHS }) {
+export type SectionIconName = keyof typeof PATHS;
+
+/** Only the drawing, for tiles with their own background. */
+export function SectionGlyph({ name }: { name: SectionIconName }) {
   return (
-    <span aria-hidden="true" className="ai-icon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d={PATHS[name]} />
-      </svg>
-    </span>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      <path d={PATHS[name]} />
+    </svg>
   );
+}
+
+export default function SectionIcon({ name }: { name: SectionIconName }) {
+  return <span aria-hidden="true" className="ai-icon print:!hidden"><SectionGlyph name={name} /></span>;
 }
