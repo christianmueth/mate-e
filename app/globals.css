@@ -184,3 +184,10 @@ body {
 
 /* Sample labels inside the product previews (components/ProductPreviews.tsx). */
 .mock-label::before { content: attr(data-label); }
+
+/* The drawings beside the robot on the homepage drift gently. */
+@keyframes art-float { 0%, 100% { transform: translateY(-3%); } 50% { transform: translateY(3%); } }
+@media (prefers-reduced-motion: no-preference) {
+  .art-float { animation: art-float 7s ease-in-out infinite; }
+  .art-float-late { animation-delay: -3.5s; }
+}

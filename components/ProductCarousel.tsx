@@ -7,8 +7,8 @@ export type CarouselSlide = {
   /** Short label for the tab above the carousel. */
   tab: string;
   title: string;
-  body: string;
-  example: string;
+  /** What the visitor gains, in a few words. */
+  benefit: string;
   preview: ReactNode;
 };
 
@@ -58,7 +58,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
   const arrow = "flex h-10 w-10 items-center justify-center rounded-full border border-teal-200 bg-white text-teal-900 shadow-sm transition hover:bg-teal-50";
 
   return (
-    <section aria-roledescription="carousel" aria-label={label} onKeyDown={onKeyDown} className="mx-auto w-full max-w-5xl">
+    <section aria-roledescription="carousel" aria-label={label} onKeyDown={onKeyDown} className="mx-auto w-full max-w-6xl">
       <div className="mb-4 flex flex-wrap justify-center gap-2">
         {slides.map((slide, index) => (
           <button
@@ -85,18 +85,13 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
               id={`slide-${slide.id}`}
               aria-roledescription="slide"
               aria-labelledby={slide.id}
-              className="grid w-full shrink-0 scroll-mt-36 snap-start content-start gap-6 lg:content-center p-6 sm:p-8 lg:grid-cols-[1fr_1.2fr] lg:items-center lg:gap-8"
+              className="grid w-full shrink-0 grid-cols-1 scroll-mt-36 snap-start content-start gap-5 lg:content-center p-5 sm:p-8 lg:grid-cols-[1fr_2.4fr] lg:items-center lg:gap-10"
             >
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{index + 1} / {slides.length}</p>
-                <h2 id={slide.id} className="mt-1 text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">{slide.title}</h2>
-                <p className="mt-3 text-base leading-7 text-slate-700">{slide.body}</p>
-                <p className="mt-4 rounded-2xl bg-teal-50/70 px-4 py-3 text-sm leading-6 text-teal-950">
-                  <span className="font-semibold">For example: </span>
-                  {slide.example}
-                </p>
+                <h2 id={slide.id} className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{slide.title}</h2>
+                <p className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl lg:text-4xl">{slide.benefit}</p>
               </div>
-              <div>{slide.preview}</div>
+              <div className="min-w-0 lg:[zoom:1.2]">{slide.preview}</div>
             </article>
           ))}
         </div>
