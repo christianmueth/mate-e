@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
@@ -7,6 +6,7 @@ import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
+import AnimatedLogo from "@/components/AnimatedLogo";
 import Reveal from "@/components/Reveal";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
@@ -122,7 +122,7 @@ export default function AboutPage() {
     <main className="px-4 py-10 sm:px-6 sm:py-14">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 sm:gap-14">
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
-          <Image src="/logo.png" alt="Mate-E logo" width={160} height={160} className="h-28 w-28 sm:h-40 sm:w-40" priority />
+          <AnimatedLogo className="w-52 sm:w-72" />
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
           <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">AI productivity software for consultants and small businesses</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
