@@ -1,13 +1,13 @@
 import AiSurface from "@/components/AiSurface";
-import CaptureLibrary from "@/components/CaptureLibrary";
-import CreateForm from "@/components/CreateForm";
+import CaptureStudio from "@/components/CaptureStudio";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
 import WorkspaceWhiteboard from "@/components/WorkspaceWhiteboard";
 import { getCurrentProjectFrame } from "@/lib/currentProject";
 
 export const dynamic = "force-dynamic";
 
-export default async function WorkspaceWhiteboardPage() {
+export default async function WorkspaceWhiteboardPage({ searchParams }: { searchParams: Promise<{ make?: string | string[] }> }) {
+  const { make } = await searchParams;
   const { projectId, isFirstProject, projectName } = await getCurrentProjectFrame();
 
   return (
@@ -19,14 +19,7 @@ export default async function WorkspaceWhiteboardPage() {
         <h1 className="ai-title mt-1 w-fit text-3xl font-semibold tracking-tight">Drop anything here.</h1>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="ai-card rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-          <CreateForm defaultGenerationMode="notes" lockedGenerationMode="notes" currentProjectName={projectName} />
-        </section>
-        <aside className="ai-card rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
-          <CaptureLibrary />
-        </aside>
-      </div>
+      <CaptureStudio initialKind={make === "presentation" ? "presentation" : "briefing"} projectName={projectName} />
 
       <div className="px-1">
         <h2 className="ai-title w-fit text-xl font-semibold tracking-tight">Board</h2>

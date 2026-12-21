@@ -3,7 +3,6 @@ import { auth } from "@clerk/nextjs/server";
 import { safeUpsertUser } from "@/lib/db";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { DRAFT_TEMPLATES, DraftError, draftDocument, type DraftTemplate } from "@/lib/drafts";
-import { captureHref } from "@/lib/routes";
 import { getTutorChatEntitlement } from "@/lib/subscriptionAccess";
 import { webResearchAvailable } from "@/lib/webResearch";
 
@@ -21,7 +20,7 @@ export async function GET() {
 }
 
 // POST /api/drafts — { goalId, template, notes?, research?, timeZone? } writes a document for
-// the goal ("Draft this") and saves it as a capture linked to the goal. Counts as one AI request.
+// the goal ("Draft this") and saves it as a capture (briefing or presentation) linked to the goal. Counts as one AI request.
 export async function POST(request: Request) {
   try {
     const { userId: clerkUserId } = await auth();
@@ -44,7 +43,7 @@ export async function POST(request: Request) {
       contactName: typeof body.contactName === "string" ? body.contactName : undefined,
       timeZone: safeTimeZone(body.timeZone),
     });
-    return NextResponse.json({ ok: true, ...draft, href: captureHref(draft.deckId, draft.slug) }, { status: 201 });
+    return NextResponse.json({ ok: true, ...draft }, { status: 201 });
   } catch (error) {
     if (error instanceof DraftError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
     console.error("[Drafts] POST failed:", error);

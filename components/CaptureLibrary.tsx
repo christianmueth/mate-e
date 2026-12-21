@@ -6,12 +6,19 @@ import { toast } from "sonner";
 import type { CaptureSummary } from "@/lib/captures";
 import Skeleton from "@/components/Skeleton";
 import SectionIcon from "@/components/SectionIcon";
-import { captureHref } from "@/lib/routes";
+import { captureHref, presentationHref } from "@/lib/routes";
 import { confirmDialog } from "@/components/AppDialog";
 
-/** Browsable list of the user's past captures, with search and delete. */
+/** Browsable list of the user's past captures (briefings or presentations), with search and delete. */
 
-const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions", do: "Do conversation" };
+export type CaptureKind = "briefing" | "presentation";
+/** What each kind is called, and where it lives. */
+export const CAPTURE_KINDS = {
+  briefing: { api: "/api/captures", one: "capture briefing", many: "capture briefings", heading: "Capture briefings", href: captureHref },
+  presentation: { api: "/api/presentations", one: "capture presentation", many: "capture presentations", heading: "Capture presentations", href: presentationHref },
+} as const;
+
+export const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions", image: "Picture", do: "Do conversation", draft: "Goal draft", agent: "Background job" };
 
 function formatDate(iso: string) {
   const date = new Date(iso);
@@ -20,7 +27,8 @@ function formatDate(iso: string) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-export default function CaptureLibrary({ currentId, compact = false, refreshKey = 0 }: { currentId?: string; compact?: boolean; refreshKey?: number }) {
+export default function CaptureLibrary({ kind = "briefing", currentId, compact = false, refreshKey = 0 }: { kind?: CaptureKind; currentId?: string; compact?: boolean; refreshKey?: number }) {
+  const names = CAPTURE_KINDS[kind];
   const [captures, setCaptures] = useState<CaptureSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -29,16 +37,16 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      fetch(`/api/captures${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`, { cache: "no-store", signal: controller.signal })
+      fetch(`${names.api}${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`, { cache: "no-store", signal: controller.signal })
         .then(async (response) => {
           const data = (await response.json().catch(() => null)) as { ok?: boolean; captures?: CaptureSummary[]; error?: string } | null;
-          if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't load your capture briefings.");
+          if (!response.ok || !data?.ok) throw new Error(data?.error || `Couldn't load your ${names.many}.`);
           setCaptures(data.captures ?? []);
           setError(null);
         })
         .catch((err) => {
           if (controller.signal.aborted) return;
-          setError(err instanceof Error ? err.message : "Couldn't load your capture briefings.");
+          setError(err instanceof Error ? err.message : `Couldn't load your ${names.many}.`);
           setCaptures((current) => current ?? []);
         });
     }, query ? 250 : 0);
@@ -46,18 +54,18 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [query, refreshKey]);
+  }, [query, refreshKey, names]);
 
   async function remove(capture: CaptureSummary) {
     if (!(await confirmDialog({ title: `Delete "${capture.title}"?`, message: "This can't be undone.", confirmLabel: "Delete", tone: "danger" }))) return;
     setDeletingId(capture.id);
     try {
-      const response = await fetch(`/api/captures/${capture.id}`, { method: "DELETE" });
+      const response = await fetch(`${names.api}/${capture.id}`, { method: "DELETE" });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't delete that capture.");
+      if (!response.ok || !data?.ok) throw new Error(data?.error || `Couldn't delete that ${names.one}.`);
       setCaptures((current) => (current ?? []).filter((item) => item.id !== capture.id));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Couldn't delete that capture.");
+      toast.error(err instanceof Error ? err.message : `Couldn't delete that ${names.one}.`);
     } finally {
       setDeletingId(null);
     }
@@ -69,7 +77,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="flex items-center gap-2.5 text-sm font-semibold text-slate-950"><SectionIcon name="library" />Capture briefings</h2>
+        <h2 className="flex items-center gap-2.5 text-sm font-semibold text-slate-950"><SectionIcon name="library" />{names.heading}</h2>
         {captures && captures.length ? <span className="text-xs text-slate-500">{captures.length}{captures.length >= 50 ? "+" : ""}</span> : null}
       </div>
       <input
@@ -77,18 +85,18 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search titles and contents"
-        aria-label="Search capture briefings"
+        aria-label={`Search ${names.many}`}
         className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900"
       />
 
       <div className={compact ? "mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto" : "mt-3 max-h-[420px] min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"}>
         {loading ? (
-          <Skeleton label="Loading your capture briefings…" className="" rowClassName="h-16" />
+          <Skeleton label={`Loading your ${names.many}…`} className="" rowClassName="h-16" />
         ) : error && !captures?.length ? (
           <p className="text-sm text-rose-700">{error}</p>
         ) : !captures?.length ? (
           <p className="rounded-2xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-            {isSearching ? "No capture briefings match that search." : "Your capture briefings will show up here. Paste notes or upload a file to make your first one."}
+            {isSearching ? `No ${names.many} match that search.` : `Your ${names.many} will show up here. Paste notes or upload a file to make your first one.`}
           </p>
         ) : (
           captures.map((capture) => {
@@ -101,7 +109,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
                   : "group relative rounded-2xl border border-slate-200 bg-white px-3 py-2.5 hover:border-slate-300 hover:bg-slate-50"
                 }
               >
-                <Link href={captureHref(capture.id, capture.slug)} className="block pr-14" aria-current={active ? "page" : undefined}>
+                <Link href={names.href(capture.id, capture.slug)} className="block pr-14" aria-current={active ? "page" : undefined}>
                   <p className="truncate text-sm font-medium text-slate-950">{capture.title}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {formatDate(capture.createdAt)}

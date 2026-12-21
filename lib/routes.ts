@@ -15,12 +15,17 @@ export function captureHref(id: string, slug?: string | null) {
   return `/briefings/${encodeURIComponent(slug || id)}`;
 }
 
+/** A capture presentation's page: /presentations/<slug>, or its id. */
+export function presentationHref(id: string, slug?: string | null) {
+  return `/presentations/${encodeURIComponent(slug || id)}`;
+}
+
 export function deckHref(id: string) {
   return `/deck/${encodeURIComponent(id)}`;
 }
 
 // Signed-in app sections (everything that sits behind the workspace chrome).
-const APP_PREFIXES = ["/do", "/plan", "/capture", "/briefings", "/billing", "/deck", "/reasoning"];
+const APP_PREFIXES = ["/do", "/plan", "/capture", "/briefings", "/presentations", "/billing", "/deck", "/reasoning"];
 
 export function isAppPath(pathname: string | null | undefined) {
   const path = String(pathname || "");
@@ -29,5 +34,5 @@ export function isAppPath(pathname: string | null | undefined) {
 
 export function isCapturePath(pathname: string | null | undefined) {
   const path = String(pathname || "");
-  return path === "/capture" || path.startsWith("/capture/") || path === "/briefings" || path.startsWith("/briefings/");
+  return ["/capture", "/briefings", "/presentations"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
