@@ -37,7 +37,7 @@ function createServer(request: Request) {
     "create_task_plan",
     {
       title: "Create a task plan",
-      description: "Turns a goal into five to eight concrete, ordered tasks, each with a one-line note on how to do it. Free, with a daily limit. Does not save anything to a Mate-E account.",
+      description: "Turns a goal into a short, ordered list of concrete tasks, sized to the goal (up to eight), each with a one-line note on how to do it. Free, with a daily limit. Does not save anything to a Mate-E account.",
       inputSchema: { goal: z.string().trim().min(3).max(MAX_GOAL_CHARS).describe("The goal to plan, in plain words, for example: Launch my own consulting business") },
       outputSchema: { title: z.string(), steps: z.array(z.object({ task: z.string(), detail: z.string() })) },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
