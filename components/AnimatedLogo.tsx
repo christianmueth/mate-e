@@ -137,7 +137,7 @@ export default function AnimatedLogo({ className = "" }: { className?: string })
 }
 
 /**
- * The small version, in the top bar and wherever Mate-E does the work: the robot's blinking face in
+ * The small version, wherever Mate-E does the work: the robot's blinking face in
  * a turning ring. While `busy` it glows and looks around. `small` fits inside a button.
  */
 export function LogoMark({ busy = false, small = false }: { busy?: boolean; small?: boolean }) {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/AnimatedLogo";
 import SectionIcon from "@/components/SectionIcon";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
 import type { ScheduleDraft, SchedulePrefill } from "@/components/CalendarPlanningAssistant";
@@ -534,7 +535,10 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-teal-950">View conversation</Link>
           </p>
         ) : null}
-        <p className="text-sm leading-6 text-slate-600">For bigger goals: Mate-E breaks the goal into steps and books each one as an event in the free gaps of your calendar. Check events off as you do them to track progress. You can change anything before it’s added.</p>
+        <div className="flex items-start gap-3">
+          <LogoMark busy={generating} />
+          <p className="text-sm leading-6 text-slate-600">For bigger goals: Mate-E breaks the goal into steps and books each one as an event in the free gaps of your calendar. Check events off as you do them to track progress. You can change anything before it’s added.</p>
+        </div>
 
         <div className="mt-5 grid gap-4">
           <div className="flex flex-wrap items-end gap-3">
