@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
-import { addStepsAsGoals, clearPendingPlan, readPendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
+import { addStepsAsGoals, clearPendingPlan, PENDING_PLAN_KEY, readPendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 /**
- * Offers to add a plan made with the homepage's free generator (saved there before sign-up)
+ * Offers to add a plan made with the homepage's free generator (saved there when it is made)
  * to the active project: each to-do becomes its own goal in the Goals list.
  * Nothing is added until the user says so.
  */
@@ -15,7 +15,14 @@ export default function PendingPlanImport() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setPlan(readPendingPlan());
+    const refresh = () => setPlan(readPendingPlan());
+    // Keeps an open Do page in step when the plan is made or added in another tab.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === PENDING_PLAN_KEY) refresh();
+    };
+    refresh();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   if (!plan) return null;

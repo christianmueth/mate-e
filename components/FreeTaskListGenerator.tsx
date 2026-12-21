@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { addStepsAsGoals, downloadPlanPdf, isSignedInBrowser, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
+import { addStepsAsGoals, clearPendingPlan, downloadPlanPdf, isSignedInBrowser, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 const EXAMPLES: Array<{ label: string; goal: string }> = [
   { label: "Plan my day", goal: "Plan my workday around two client deliverables and my inbox" },
@@ -45,6 +45,8 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
         return;
       }
       setPlan(data as GeneratedPlan);
+      // Waits on the Do page, to add or dismiss there, until it is added to goals.
+      savePendingPlan(data as GeneratedPlan);
     } catch {
       setError("Couldn't reach Mate-E. Check your connection and try again.");
     } finally {
@@ -91,6 +93,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
         return;
       }
       setAddedCount(added);
+      clearPendingPlan();
       if (failed) setError(`${failed} to-do${failed === 1 ? "" : "s"} couldn't be added.`);
     } finally {
       setAdding(false);
@@ -189,7 +192,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
                 {copied ? "Copied" : "Copy plan"}
               </button>
             </div>
-            <p className="mt-3 text-xs text-slate-500">Each to-do becomes its own goal in your Mate-E goals list. New to Mate-E? You&apos;ll create a free account first.</p>
+            <p className="mt-3 text-xs text-slate-500">Each to-do becomes its own goal in your Mate-E goals list. Not ready yet? The plan will be waiting on your Do page. New to Mate-E? You&apos;ll create a free account first.</p>
           </div>
         ) : (
           example

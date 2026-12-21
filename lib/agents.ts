@@ -6,7 +6,7 @@ import { track } from "@/lib/analytics";
 import { buildAssistantContext } from "@/lib/assistant/context";
 import { getTool, TOOL_DEFINITIONS, ToolInputError, type ToolContext } from "@/lib/assistant/tools";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
-import { limitOf } from "@/lib/entitlements";
+import { limitOf, usageWindowStart } from "@/lib/entitlements";
 import { captureHref } from "@/lib/routes";
 import { createTask } from "@/lib/tasks";
 
@@ -99,7 +99,7 @@ export async function startAgentJob(userId: string, input: { projectId: string; 
   const now = input.now ?? new Date();
   const [limit, today, active] = await Promise.all([
     limitOf(userId, "agentJobsPerDay"),
-    prisma.agentJob.count({ where: { userId, createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) } } }),
+    prisma.agentJob.count({ where: { userId, createdAt: { gte: usageWindowStart(now) } } }),
     prisma.agentJob.count({ where: { userId, status: { in: ["QUEUED", "RUNNING"] } } }),
   ]);
   if (limit !== null && today >= limit) {
