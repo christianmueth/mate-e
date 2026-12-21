@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD } from "@/lib/site";
@@ -22,7 +23,7 @@ const FEATURES = [
     body: "Say what you want to get across and Mate-E writes a specific email in your voice, looking things up online when it helps, signed with your name. Pick who it's to from your contacts as you type, change anything and redraft, then send from your Gmail, schedule it or save it to drafts.",
   },
   {
-    title: "Client follow-up tracking",
+    title: "Client follow-up software",
     body: "Keep track of everyone you're waiting on, from any goal or the Email tab. Mate-E checks Gmail for their reply and tells you in the app, summarizes the thread, and drafts a nudge or a full reply from your points when it's your turn.",
   },
   {
@@ -36,6 +37,35 @@ const FEATURES = [
   {
     title: "AI project management you control",
     body: "Each project keeps its own goals, notes and files, and Mate-E remembers its context so you never re-explain. Every change can be reviewed and undone, and you can export or delete your data at any time.",
+  },
+];
+
+/** Different questions from the homepage FAQ: these answer comparison and fit searches. */
+const ABOUT_FAQ: FaqItem[] = [
+  {
+    question: "What makes Mate-E different from other AI productivity tools for consultants?",
+    answer:
+      "Most tools cover one piece: a task list, a calendar or an email client. Mate-E connects them. A goal becomes tasks, the tasks get time on your calendar, and the emails you send for them are tracked until the client replies, so nothing falls through the gaps between apps.",
+  },
+  {
+    question: "Is Mate-E good for task management for freelancers?",
+    answer:
+      "Yes. Freelancers can keep a project per client, turn each deliverable into goals and tasks, and let Mate-E book the work around deadlines. The free plan is enough to try it on a real project before deciding on Premium.",
+  },
+  {
+    question: "How does the client follow-up software work?",
+    answer:
+      "Add the people you are waiting on to a goal, or write an email and ask Mate-E to remind you if they don\u2019t reply. With Gmail connected, it notices their reply, tells you what it means, and drafts the next message when it\u2019s your turn. It never sends anything you haven\u2019t reviewed.",
+  },
+  {
+    question: "What AI workflow automation can Mate-E do?",
+    answer:
+      "It can run longer research as a background job and write up the results with sources, run recurring instructions on a schedule, send a morning briefing, and suggest follow-ups from your sent email if you turn that on. It lets you know when a result is ready.",
+  },
+  {
+    question: "Can a small business use Mate-E for AI project management?",
+    answer:
+      "Yes. Each project keeps its own goals, notes, files and memory, and Mate-E plans the steps and schedules them. Every change can be undone, and you can export or delete your data at any time.",
   },
 ];
 
@@ -66,9 +96,9 @@ export default function AboutPage() {
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/90 p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <Image src="/logo.png" alt="Mate-E logo" width={160} height={160} className="h-28 w-28 sm:h-40 sm:w-40" priority />
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">AI assistant for consultants and small businesses</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">AI productivity software for consultants and small businesses</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Mate-E is AI productivity software and a personal AI assistant for work. It turns what you need to get done into a clear
+            Mate-E is a personal AI assistant for work. It turns what you need to get done into a clear
             plan, finds time for it on your calendar, writes and tracks your email, and helps you follow through, from the first step
             to the finished work.
           </p>
@@ -86,11 +116,16 @@ export default function AboutPage() {
         <section aria-labelledby="who-we-serve" className="mx-auto w-full max-w-3xl text-center">
           <h2 id="who-we-serve" className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Who we serve</h2>
           <p className="mt-3 text-base leading-7 text-slate-700">
-            Mate-E is built for independent consultants and small professional-services firms who juggle many clients, documents,
-            and deadlines. It brings task management for consultants, AI project management software and client follow-up tracking
-            into one workspace: it keeps track of who you&rsquo;re waiting on, turns client materials into briefings and slides, and
-            blocks time on your calendar so the work actually gets done. Optional Gmail and Google Calendar integration keeps your
-            email and schedule in step with your plans.
+            Mate-E is built for independent consultants, freelancers and small professional-services firms who juggle many clients,
+            documents and deadlines. Instead of juggling separate AI productivity tools, consultants get task management, AI
+            project management and client follow-up software in one workspace: Mate-E keeps track of who you&rsquo;re waiting on,
+            turns client materials into briefings and slides, and blocks time on your calendar so the work actually gets done.
+          </p>
+          <p className="mt-3 text-base leading-7 text-slate-700">
+            Freelancers get simple task management that plans the week around client deadlines. Small businesses get AI project
+            management without a heavy setup, plus AI workflow automation that runs research in the background and recurring
+            instructions on a schedule. Optional Gmail and Google Calendar integration keeps your email and schedule in step
+            with your plans.
           </p>
         </section>
 
@@ -104,7 +139,22 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
+          <figure className="mt-6 overflow-hidden rounded-[2rem] border border-teal-100 bg-white shadow-sm">
+            <Image
+              src="/screenshots/ai-capture-briefing.png"
+              alt="A Mate-E capture briefing on how to write good emails, with an executive summary, key decisions and action items, and an Edit with Mate-E panel offering Tighten it up, Fix grammar and clarity and Turn it into bullet points"
+              width={1900}
+              height={1016}
+              sizes="(min-width: 1024px) 1024px, 100vw"
+              className="h-auto w-full"
+            />
+            <figcaption className="border-t border-teal-100 px-5 py-3 text-sm text-slate-600">
+              A capture briefing: Mate-E turns notes, links and documents into an editable summary with decisions and action items.
+            </figcaption>
+          </figure>
         </section>
+
+        <FaqSection id="about-faq" title="Questions from consultants and small businesses" items={ABOUT_FAQ} className="max-w-5xl" />
 
         <section className="grid gap-4 md:grid-cols-2">
           <section aria-labelledby="pricing" className="rounded-[2rem] border border-teal-100 bg-white/90 p-6 shadow-sm sm:p-8">
