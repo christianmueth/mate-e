@@ -95,6 +95,85 @@ export function PlannerPreview() {
   );
 }
 
+/** The Do page as a job arrives: one sentence to the assistant becomes a goal. */
+export function GoalChatPreview() {
+  const goals = [
+    { title: "Send the Wrenfield proposal", meta: "Due Thu · new", share: 0, isNew: true },
+    { title: "Launch the consulting website", meta: "Due Jan 15 · 3 of 5 steps", share: 60, isNew: false },
+    { title: "Q1 client newsletter", meta: "No date · 0 of 2 steps", share: 0, isNew: false },
+  ];
+  return (
+    <BrowserFrame url="mate-e.com/do" label="Preview of the Mate-E Do page: told that Dana at Wrenfield wants a proposal by Thursday, the AI assistant adds it as a goal, which appears at the top of the goals list">
+      <div className="grid gap-3 sm:grid-cols-[1.25fr_1fr]">
+        <div className={card}>
+          <p className={eyebrow}>Assistant</p>
+          <div className="mt-2 space-y-2 text-[11px] leading-4">
+            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-teal-600 px-3 py-1.5 text-white">Dana at Wrenfield wants a client portal proposal by Thursday.</p>
+            <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-slate-50 px-3 py-2 text-slate-700">
+              It&rsquo;s on your list, due Thursday. Want me to compare portal options first, so the proposal has facts behind it?
+              <span className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] text-emerald-900">
+                ✓ Added goal &ldquo;Send the Wrenfield proposal&rdquo;
+                <span className="ml-auto font-medium underline">Undo</span>
+              </span>
+            </div>
+          </div>
+          <div className="mt-2.5 rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] text-slate-400">Tell Mate-E what to do…</div>
+        </div>
+        <div className={card}>
+          <p className={eyebrow}>Goals</p>
+          <ul className="mt-2 space-y-2.5">
+            {goals.map((goal) => (
+              <li key={goal.title} className={goal.isNew ? "-mx-1.5 rounded-lg bg-emerald-50 px-1.5 py-1 ring-1 ring-emerald-200" : ""}>
+                <p className="text-[11px] font-medium leading-4 text-slate-900">{goal.title}</p>
+                <p className="text-[9px] text-slate-500">{goal.meta}</p>
+                <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-teal-50">
+                  <span className="block h-full rounded-full bg-teal-500" style={{ width: `${goal.share}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </BrowserFrame>
+  );
+}
+
+/** The Plan page's step-by-step planner, with each step given a time but not yet added. */
+export function StepPlanPreview() {
+  const steps = [
+    { title: "Outline the proposal", time: "Tue 11:00\u201312:00" },
+    { title: "Write the first draft", time: "Wed 9:00\u201311:00" },
+    { title: "Build the slides", time: "Wed 1:00\u20132:00" },
+    { title: "Review and send to Dana", time: "Thu 2:00\u20133:00" },
+  ];
+  return (
+    <BrowserFrame url="mate-e.com/plan" label="Preview of the Mate-E Plan page: the goal Send the Wrenfield proposal broken into four steps, each with a suggested time before Thursday, ready to add to the calendar">
+      <div className={card}>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-[10px]">
+          <span className="px-2 py-1 font-semibold text-slate-600">Schedule one event</span>
+          <span className="rounded-md bg-white px-2 py-1 font-semibold text-teal-900 shadow-sm">Build a step-by-step plan</span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-700">
+          <span><span className="text-slate-500">Goal:</span> <span className="font-medium text-slate-950">Send the Wrenfield proposal</span></span>
+          <span><span className="text-slate-500">Finish by:</span> Thu 5:00 PM</span>
+        </div>
+      </div>
+      <div className={`${card} mt-2.5`}>
+        <ol className="divide-y divide-slate-100">
+          {steps.map((step, index) => (
+            <li key={step.title} className="flex items-center gap-2 py-1.5 text-[11px]">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-600 text-[9px] font-semibold text-white">{index + 1}</span>
+              <span className="min-w-0 flex-1 truncate font-medium text-slate-900">{step.title}</span>
+              <span className="shrink-0 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[9px] font-medium text-violet-900">{step.time}</span>
+            </li>
+          ))}
+        </ol>
+        <span className="mt-2 block w-fit rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-3 py-1 text-[10px] font-medium text-white">Add 4 events to the calendar</span>
+      </div>
+    </BrowserFrame>
+  );
+}
+
 type GridEvent = { day: number; start: number; span: number; title: string; tone: "meeting" | "booked" | "review" };
 
 const TONES: Record<GridEvent["tone"], string> = {
@@ -104,8 +183,6 @@ const TONES: Record<GridEvent["tone"], string> = {
 };
 
 export function CalendarPreview() {
-  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-  const hours = ["9", "10", "11", "12", "1", "2", "3"];
   // start: 0 = 9 AM, in hours; span in hours.
   const events: GridEvent[] = [
     { day: 0, start: 0, span: 1, title: "Team standup", tone: "meeting" },
@@ -118,7 +195,6 @@ export function CalendarPreview() {
     { day: 3, start: 5, span: 1, title: "Final report", tone: "booked" },
     { day: 4, start: 5, span: 1, title: "Weekly review", tone: "review" },
   ];
-  const rowHeight = 22;
   return (
     <BrowserFrame
       url="mate-e.com/plan"
@@ -136,32 +212,68 @@ export function CalendarPreview() {
           <span className="ml-auto rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2 py-0.5 text-[9px] font-medium text-white">Add 2 blocks to calendar</span>
         </div>
       </div>
-      <div className={`${card} mt-2.5 p-2`}>
-        <div className="grid grid-cols-[22px_repeat(5,1fr)] gap-x-1">
-          <span />
-          {days.map((day) => (
-            <span key={day} className="pb-1 text-center text-[9px] font-semibold uppercase text-slate-500">{day}</span>
-          ))}
-          <div className="relative" style={{ height: hours.length * rowHeight }}>
-            {hours.map((hour, index) => (
-              <span key={hour} className="absolute right-0 text-[8px] text-slate-400" style={{ top: index * rowHeight - 4 }}>{hour}</span>
-            ))}
-          </div>
-          {days.map((day, dayIndex) => (
-            <div key={day} className="relative rounded-md bg-slate-50/70" style={{ height: hours.length * rowHeight, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${rowHeight - 1}px, #e2e8f0 ${rowHeight - 1}px, #e2e8f0 ${rowHeight}px)` }}>
-              {events.filter((event) => event.day === dayIndex).map((event) => (
-                <span
-                  key={`${event.title}-${event.start}`}
-                  data-label={`${event.tone === "booked" ? "✦ " : ""}${event.title}`}
-                  className={`mock-label absolute inset-x-0.5 truncate whitespace-nowrap rounded border px-1 py-0.5 text-[8px] font-medium leading-[10px] ${TONES[event.tone]}`}
-                  style={{ top: event.start * rowHeight + 1, height: event.span * rowHeight - 2 }}
-                />
-              ))}
-            </div>
+      <WeekGrid events={events} />
+    </BrowserFrame>
+  );
+}
+
+/** The week after the plan is added: its four steps (matching StepPlanPreview) between the week's meetings. */
+export function WeekPreview() {
+  const events: GridEvent[] = [
+    { day: 0, start: 0, span: 1, title: "Team standup", tone: "meeting" },
+    { day: 0, start: 4, span: 1, title: "Client call", tone: "meeting" },
+    { day: 1, start: 0, span: 1, title: "Team standup", tone: "meeting" },
+    { day: 1, start: 2, span: 1, title: "Outline", tone: "booked" },
+    { day: 2, start: 0, span: 2, title: "First draft", tone: "booked" },
+    { day: 2, start: 3, span: 1, title: "Lunch with Sam", tone: "meeting" },
+    { day: 2, start: 4, span: 1, title: "Build slides", tone: "booked" },
+    { day: 3, start: 1, span: 2, title: "Client workshop", tone: "meeting" },
+    { day: 3, start: 5, span: 1, title: "Review and send", tone: "booked" },
+    { day: 4, start: 5, span: 1, title: "Weekly review", tone: "review" },
+  ];
+  return (
+    <BrowserFrame url="mate-e.com/plan" label="Preview of the Mate-E calendar: the four steps of the Wrenfield proposal, in purple, booked between existing meetings from Tuesday to Thursday">
+      <div className={`${card} flex items-center gap-2 text-[10px]`}>
+        <span className="min-w-0 truncate font-semibold text-slate-950">Send the Wrenfield proposal</span>
+        <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-800">✓ 4 events added</span>
+        <span className="ml-auto hidden shrink-0 text-slate-500 sm:inline">Due Thu</span>
+      </div>
+      <WeekGrid events={events} />
+    </BrowserFrame>
+  );
+}
+
+/** Monday to Friday, 9 AM to 4 PM. An event's start is hours after 9 AM. */
+function WeekGrid({ events }: { events: GridEvent[] }) {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const hours = ["9", "10", "11", "12", "1", "2", "3"];
+  const rowHeight = 22;
+  return (
+    <div className={`${card} mt-2.5 p-2`}>
+      <div className="grid grid-cols-[22px_repeat(5,1fr)] gap-x-1">
+        <span />
+        {days.map((day) => (
+          <span key={day} className="pb-1 text-center text-[9px] font-semibold uppercase text-slate-500">{day}</span>
+        ))}
+        <div className="relative" style={{ height: hours.length * rowHeight }}>
+          {hours.map((hour, index) => (
+            <span key={hour} className="absolute right-0 text-[8px] text-slate-400" style={{ top: index * rowHeight - 4 }}>{hour}</span>
           ))}
         </div>
+        {days.map((day, dayIndex) => (
+          <div key={day} className="relative rounded-md bg-slate-50/70" style={{ height: hours.length * rowHeight, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${rowHeight - 1}px, #e2e8f0 ${rowHeight - 1}px, #e2e8f0 ${rowHeight}px)` }}>
+            {events.filter((event) => event.day === dayIndex).map((event) => (
+              <span
+                key={`${event.title}-${event.start}`}
+                data-label={`${event.tone === "booked" ? "✦ " : ""}${event.title}`}
+                className={`mock-label absolute inset-x-0.5 truncate whitespace-nowrap rounded border px-1 py-0.5 text-[8px] font-medium leading-[10px] ${TONES[event.tone]}`}
+                style={{ top: event.start * rowHeight + 1, height: event.span * rowHeight - 2 }}
+              />
+            ))}
+          </div>
+        ))}
       </div>
-    </BrowserFrame>
+    </div>
   );
 }
 
@@ -217,29 +329,46 @@ export function DocumentPreview() {
 }
 
 export function ResearchPreview() {
-  const findings = [
-    { text: "Shared calendars matter most for teams that book client calls together.", source: 1 },
-    { text: "Automatic reminders are common, but not on every free plan.", source: 2 },
-    { text: "Most tools connect to Google Calendar; fewer sync both ways.", source: 3 },
-  ];
   return (
-    <BrowserFrame
-      url="mate-e.com/do"
+    <ResearchJob
       label="Preview of Mate-E research: a finished background job comparing scheduling tools, with findings numbered to their web sources and a suggested next goal"
-    >
+      request="Compare scheduling tools for a five-person consulting team"
+      title="Scheduling tools for small consulting teams"
+      findings={["Shared calendars matter most for teams that book client calls together.", "Automatic reminders are common, but not on every free plan.", "Most tools connect to Google Calendar; fewer sync both ways."]}
+      nextGoal="Try two tools with one client"
+    />
+  );
+}
+
+/** The walkthrough's research job, for the Wrenfield proposal. */
+export function PortalResearchPreview() {
+  return (
+    <ResearchJob
+      label="Preview of Mate-E research: a finished background job comparing client portals for an interior design studio, with findings numbered to their web sources and a suggested next goal"
+      request="Compare client portals for an interior design studio"
+      title="Client portals for small design studios"
+      findings={["A shared dashboard shows clients progress without another email.", "Sign-in by email link is common; fewer portals skip passwords completely.", "Most charge by user, so a small team can start with one plan."]}
+      nextGoal="Ask Dana who needs access"
+    />
+  );
+}
+
+function ResearchJob({ label, request, title, findings, nextGoal }: { label: string; request: string; title: string; findings: string[]; nextGoal: string }) {
+  return (
+    <BrowserFrame url="mate-e.com/do" label={label}>
       <div className={card}>
         <div className="flex items-center justify-between gap-2">
           <p className={eyebrow}>Background job</p>
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-800">Ready</span>
         </div>
-        <p className="mt-1 text-[11px] font-medium leading-4 text-slate-900">Compare scheduling tools for a five-person consulting team</p>
+        <p className="mt-1 text-[11px] font-medium leading-4 text-slate-900">{request}</p>
       </div>
       <div className={`${card} mt-2.5`}>
-        <p className="text-sm font-semibold leading-5 text-slate-950">Scheduling tools for small consulting teams</p>
+        <p className="text-sm font-semibold leading-5 text-slate-950">{title}</p>
         <p className="mt-2 text-[10px] font-semibold text-slate-900">Key findings</p>
         <ul className="mt-1 list-disc space-y-1 pl-4 text-[10px] leading-4 text-slate-700">
-          {findings.map((item) => (
-            <li key={item.source}>{item.text} <span className="rounded bg-teal-50 px-1 text-[9px] font-semibold text-teal-800">{item.source}</span></li>
+          {findings.map((text, index) => (
+            <li key={text}>{text} <span className="rounded bg-teal-50 px-1 text-[9px] font-semibold text-teal-800">{index + 1}</span></li>
           ))}
         </ul>
         <p className="mt-2 text-[10px] font-semibold text-slate-900">Sources</p>
@@ -250,7 +379,7 @@ export function ResearchPreview() {
         </div>
       </div>
       <div className={`${card} mt-2.5 flex items-center justify-between gap-2`}>
-        <p className="text-[10px] text-slate-700"><span className="font-semibold text-slate-900">Suggested goal:</span> Try two tools with one client</p>
+        <p className="text-[10px] text-slate-700"><span className="font-semibold text-slate-900">Suggested goal:</span> {nextGoal}</p>
         <span className="shrink-0 rounded-full border border-slate-200 px-2 py-0.5 text-[9px] font-medium text-slate-700">Add</span>
       </div>
     </BrowserFrame>
