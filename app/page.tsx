@@ -9,13 +9,13 @@ import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import Reveal from "@/components/Reveal";
-import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SITE_NAME, SITE_URL } from "@/lib/site";
+import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SHARE_DESCRIPTION, SHARE_TITLE, shareMetadata, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: { absolute: HOME_TITLE },
   description: HOME_DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { title: HOME_TITLE, description: HOME_DESCRIPTION, url: "/" },
+  ...shareMetadata(SHARE_TITLE, SHARE_DESCRIPTION, "/"),
 };
 
 
