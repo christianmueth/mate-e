@@ -1,0 +1,214 @@
+import type { ReactNode } from "react";
+
+/**
+ * Small, static HTML previews of Mate-E's pages for the homepage carousel: a browser
+ * window with sample data, drawn in the app's own styles instead of a screenshot.
+ * Each is one image to assistive tech (role="img" with a description).
+ */
+
+export function BrowserFrame({ url, label, children }: { url: string; label: string; children: ReactNode }) {
+  return (
+    <div role="img" aria-label={label} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,118,110,0.14)]">
+      <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+        <span className="flex gap-1.5" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-rose-300" />
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
+        </span>
+        <span className="mx-auto flex min-w-0 max-w-[70%] items-center gap-1.5 truncate rounded-full border border-slate-200 bg-white px-3 py-0.5 text-[11px] text-slate-500">
+          <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 text-slate-400" fill="currentColor" aria-hidden="true">
+            <path d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm2 5H6V4.5a2 2 0 1 1 4 0V6Z" />
+          </svg>
+          {url}
+        </span>
+        <span className="w-[46px]" aria-hidden="true" />
+      </div>
+      <div className="flex items-center justify-between border-b border-teal-50 bg-white px-4 py-2">
+        <span className="text-xs font-semibold text-teal-950">Mate-E</span>
+        <span className="flex items-center gap-1.5">
+          {["Do", "Plan", "Capture"].map((tab) => (
+            <span key={tab} className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${url.endsWith(tab === "Do" ? "/do" : `/${tab.toLowerCase()}`) ? "bg-slate-950 text-white" : "border border-slate-200 text-slate-600"}`}>
+              {tab}
+            </span>
+          ))}
+        </span>
+      </div>
+      <div className="bg-[radial-gradient(circle_at_top,rgba(45,212,191,0.10),transparent_55%),linear-gradient(180deg,#f7fffd_0%,#ffffff_100%)] p-3 sm:p-4">{children}</div>
+    </div>
+  );
+}
+
+const card = "rounded-xl border border-slate-200 bg-white p-3 shadow-sm";
+const eyebrow = "text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-500";
+
+export function PlannerPreview() {
+  const goals = [
+    { title: "Send the Acme proposal", meta: "Due Thu", done: 2, total: 4 },
+    { title: "Launch the consulting website", meta: "Due Jan 15", done: 3, total: 5 },
+    { title: "Q1 client newsletter", meta: "No date", done: 0, total: 2 },
+  ];
+  return (
+    <BrowserFrame
+      url="mate-e.com/do"
+      label="Preview of the Mate-E Do page: the AI assistant answers What should I do next? by picking the Acme proposal and booking time for it, next to a goals list with progress bars"
+    >
+      <div className="grid gap-3 sm:grid-cols-[1.25fr_1fr]">
+        <div className={card}>
+          <p className={eyebrow}>Assistant</p>
+          <div className="mt-2 space-y-2 text-[11px] leading-4">
+            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-teal-600 px-3 py-1.5 text-white">What should I do next?</p>
+            <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-slate-50 px-3 py-2 text-slate-700">
+              Start the Acme proposal. It&rsquo;s due Thursday and it unblocks the kickoff call.
+              <span className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] text-emerald-900">
+                ✓ Booked Wed 9:00–11:00
+                <span className="ml-auto font-medium underline">Undo</span>
+              </span>
+            </div>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-1">
+            {["Brainstorm ideas", "Plan this week", "Find the blocker"].map((chip) => (
+              <span key={chip} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9px] text-slate-600">{chip}</span>
+            ))}
+          </div>
+          <div className="mt-2 rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] text-slate-400">Tell Mate-E what to do…</div>
+        </div>
+        <div className={card}>
+          <div className="flex items-center justify-between">
+            <p className={eyebrow}>Goals</p>
+            <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-medium text-white">New goal</span>
+          </div>
+          <ul className="mt-2 space-y-2.5">
+            {goals.map((goal) => (
+              <li key={goal.title}>
+                <p className="text-[11px] font-medium leading-4 text-slate-900">{goal.title}</p>
+                <p className="text-[9px] text-slate-500">{goal.meta} · {goal.done} of {goal.total} steps</p>
+                <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-teal-50">
+                  <span className="block h-full rounded-full bg-teal-500" style={{ width: `${(goal.done / goal.total) * 100}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </BrowserFrame>
+  );
+}
+
+type GridEvent = { day: number; start: number; span: number; title: string; tone: "meeting" | "booked" | "review" };
+
+const TONES: Record<GridEvent["tone"], string> = {
+  meeting: "border-sky-200 bg-sky-50 text-sky-900",
+  booked: "border-violet-300 bg-violet-100 text-violet-900",
+  review: "border-teal-200 bg-teal-50 text-teal-900",
+};
+
+export function CalendarPreview() {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const hours = ["9", "10", "11", "12", "1", "2", "3"];
+  // start: 0 = 9 AM, in hours; span in hours.
+  const events: GridEvent[] = [
+    { day: 0, start: 0, span: 1, title: "Team standup", tone: "meeting" },
+    { day: 0, start: 4, span: 1, title: "Client call", tone: "meeting" },
+    { day: 1, start: 0, span: 1, title: "Team standup", tone: "meeting" },
+    { day: 1, start: 2, span: 2, title: "Acme proposal", tone: "booked" },
+    { day: 2, start: 0, span: 2, title: "Final report", tone: "booked" },
+    { day: 2, start: 3, span: 1, title: "Lunch with Sam", tone: "meeting" },
+    { day: 3, start: 1, span: 2, title: "Client workshop", tone: "meeting" },
+    { day: 3, start: 5, span: 1, title: "Final report", tone: "booked" },
+    { day: 4, start: 5, span: 1, title: "Weekly review", tone: "review" },
+  ];
+  const rowHeight = 22;
+  return (
+    <BrowserFrame
+      url="mate-e.com/plan"
+      label="Preview of the Mate-E calendar: Mate-E suggests two blocks for a three-hour final report due Friday, and the week view shows them in purple between existing meetings"
+    >
+      <div className={card}>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-[10px]">
+          <span className="rounded-md bg-white px-2 py-1 font-semibold text-violet-900 shadow-sm">Schedule one event</span>
+          <span className="px-2 py-1 font-semibold text-slate-600">Build a step-by-step plan</span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-700">
+          <span><span className="text-slate-500">Needs time:</span> <span className="font-medium text-slate-950">Final report</span></span>
+          <span><span className="text-slate-500">Hours:</span> 3</span>
+          <span><span className="text-slate-500">Finish by:</span> Fri 5:00 PM</span>
+          <span className="ml-auto rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-medium text-white">Add 2 blocks to calendar</span>
+        </div>
+      </div>
+      <div className={`${card} mt-2.5 p-2`}>
+        <div className="grid grid-cols-[22px_repeat(5,1fr)] gap-x-1">
+          <span />
+          {days.map((day) => (
+            <span key={day} className="pb-1 text-center text-[9px] font-semibold uppercase text-slate-500">{day}</span>
+          ))}
+          <div className="relative" style={{ height: hours.length * rowHeight }}>
+            {hours.map((hour, index) => (
+              <span key={hour} className="absolute right-0 text-[8px] text-slate-400" style={{ top: index * rowHeight - 4 }}>{hour}</span>
+            ))}
+          </div>
+          {days.map((day, dayIndex) => (
+            <div key={day} className="relative rounded-md bg-slate-50/70" style={{ height: hours.length * rowHeight, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${rowHeight - 1}px, #e2e8f0 ${rowHeight - 1}px, #e2e8f0 ${rowHeight}px)` }}>
+              {events.filter((event) => event.day === dayIndex).map((event) => (
+                <span
+                  key={`${event.title}-${event.start}`}
+                  title={event.title}
+                  className={`absolute inset-x-0.5 truncate whitespace-nowrap rounded border px-1 py-0.5 text-[8px] font-medium leading-[10px] ${TONES[event.tone]}`}
+                  style={{ top: event.start * rowHeight + 1, height: event.span * rowHeight - 2 }}
+                >
+                  {event.tone === "booked" ? "✦ " : ""}{event.title}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </BrowserFrame>
+  );
+}
+
+export function EmailPreview() {
+  const waiting = [
+    { name: "Jordan Lee", subject: "Website redesign proposal", status: "Replied · asked for pricing", tone: "bg-emerald-50 text-emerald-800", action: "Draft reply" },
+    { name: "Sam Patel", subject: "Contract review", status: "No reply in 4 days", tone: "bg-amber-50 text-amber-800", action: "Follow up" },
+    { name: "Priya Shah", subject: "Kickoff call times", status: "Waiting · nudge Fri", tone: "bg-slate-100 text-slate-600", action: null },
+  ];
+  return (
+    <BrowserFrame
+      url="mate-e.com/do"
+      label="Preview of Mate-E's email follow-ups: a Waiting on list shows one client who replied asking for pricing and one with no reply in four days, with a follow-up email drafted and ready to send"
+    >
+      <div className={card}>
+        <div className="flex items-center justify-between">
+          <p className={eyebrow}>Email · Waiting on</p>
+          <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-medium text-white">Write an email</span>
+        </div>
+        <ul className="mt-2 divide-y divide-slate-100">
+          {waiting.map((item) => (
+            <li key={item.name} className="flex items-center gap-2 py-1.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[9px] font-semibold text-teal-800">
+                {item.name.split(" ").map((part) => part[0]).join("")}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[11px] font-medium text-slate-900">{item.name} · <span className="font-normal text-slate-600">{item.subject}</span></span>
+                <span className={`mt-0.5 inline-block rounded-full px-1.5 py-px text-[9px] font-medium ${item.tone}`}>{item.status}</span>
+              </span>
+              {item.action ? <span className="shrink-0 rounded-full border border-teal-200 px-2 py-0.5 text-[9px] font-medium text-teal-900">{item.action}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className={`${card} mt-2.5`}>
+        <p className={eyebrow}>Follow-up to Sam Patel · drafted by Mate-E</p>
+        <p className="mt-1.5 text-[11px] leading-4 text-slate-700">
+          Hi Sam, just checking in on the contract I sent over last Tuesday. Happy to walk through any questions on a quick call this week.
+          Would Thursday work?
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <span className="rounded-full bg-slate-950 px-2.5 py-0.5 text-[9px] font-medium text-white">Send</span>
+          <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Send later</span>
+          <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Edit</span>
+        </div>
+      </div>
+    </BrowserFrame>
+  );
+}
