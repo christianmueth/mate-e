@@ -49,7 +49,7 @@ type RunView = {
   } | null;
 };
 
-export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; emailWorks?: boolean; runs: RunView[]; briefingFrequency?: "daily" | "weekly" };
+export type BriefingsPayload = { briefing: InstructionView; instructions: InstructionView[]; limit: number; emailWorks?: boolean; canTestEmail?: boolean; runs: RunView[]; briefingFrequency?: "daily" | "weekly" };
 
 export function browserTimeZone() {
   try {

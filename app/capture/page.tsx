@@ -21,11 +21,7 @@ export default async function WorkspaceWhiteboardPage() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <section className="ai-card rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-          <h2 className="text-sm font-semibold text-slate-950">New capture briefing</h2>
-          <p className="mt-1 text-sm text-slate-600">Paste notes, write, or upload a file. Mate-E turns it into a capture briefing you can come back to.</p>
-          <div className="mt-4">
-            <CreateForm defaultGenerationMode="notes" lockedGenerationMode="notes" currentProjectName={projectName} />
-          </div>
+          <CreateForm defaultGenerationMode="notes" lockedGenerationMode="notes" currentProjectName={projectName} />
         </section>
         <aside className="ai-card rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
           <CaptureLibrary />
@@ -33,13 +29,10 @@ export default async function WorkspaceWhiteboardPage() {
       </div>
 
       <div className="px-1">
-        <h2 className="text-sm font-semibold text-slate-950">Board</h2>
-        <p className="text-sm text-slate-600">Sketch, arrange notes and images, or ask the assistant to organize it.</p>
+        <h2 className="ai-title w-fit text-xl font-semibold tracking-tight">Board</h2>
+        <p className="mt-0.5 text-sm text-slate-600">Sketch, arrange notes and images, or ask Mate-E to organize it.</p>
       </div>
-      {/* The board has its own drag and drawing controls, so the button effects stay out of it. */}
-      <div className="ai-quiet">
-        <WorkspaceWhiteboard key={projectId ?? "none"} projectId={projectId} ownsLegacyBoard={isFirstProject} />
-      </div>
+      <WorkspaceWhiteboard key={projectId ?? "none"} projectId={projectId} ownsLegacyBoard={isFirstProject} />
     </AiSurface>
   );
 }

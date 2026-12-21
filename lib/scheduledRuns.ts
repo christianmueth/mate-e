@@ -7,6 +7,7 @@ import { buildBriefing, type BriefingData } from "@/lib/briefing";
 import type { ReviewData } from "@/lib/weeklyReview";
 import { groupSlipped, splitReviewGoals } from "@/lib/reviewGoals";
 import { describeSchedule, formatSchedule, isDaytime, nextRunAt, parseSchedule } from "@/lib/schedule";
+import { canSendEmail, emailAddressFor, missingEmailSettings, sendEmail } from "@/lib/email";
 import { getAppUrl } from "@/lib/stripe";
 import { localDay } from "@/lib/assistant/time";
 
@@ -303,25 +304,17 @@ export async function processDueInstructions(now = new Date(), budgetMs = 45_000
 
 /**
  * Whether scheduled results really reach people by email: sending is set up, and an email went
- * out in the last two weeks. Until then the app doesn't promise email. Nothing else depends on
- * it: runs still try to send, so this turns true by itself after the first one that works.
+ * out in the last two weeks (a run's, or the owner's test). Until then the app doesn't promise
+ * email. Nothing else depends on it: runs still try to send, so this turns true by itself.
  */
 export async function emailDeliveryWorks(now = new Date()) {
-  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return false;
-  const sent = await prisma.scheduledRun
-    .findFirst({ where: { emailedAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { id: true } })
-    .catch(() => null);
-  return Boolean(sent);
-}
-
-async function emailAddressFor(clerkUserId: string) {
-  try {
-    const { clerkClient } = await import("@clerk/nextjs/server");
-    const user = await (await clerkClient()).users.getUser(clerkUserId);
-    return user.emailAddresses.find((address) => address.id === user.primaryEmailAddressId)?.emailAddress ?? user.emailAddresses[0]?.emailAddress ?? null;
-  } catch {
-    return null;
-  }
+  if (missingEmailSettings().length) return false;
+  const since = new Date(now.getTime() - 14 * 86_400_000);
+  const sent = await Promise.all([
+    prisma.scheduledRun.findFirst({ where: { emailedAt: { gte: since } }, select: { id: true } }),
+    prisma.analyticsEvent.findFirst({ where: { name: "email_test_sent", createdAt: { gte: since } }, select: { id: true } }),
+  ]).catch(() => []);
+  return sent.some(Boolean);
 }
 
 export function trackedUrl(runId: string, path: string) {
@@ -337,9 +330,7 @@ export function unsubscribeUrl(instructionId: string) {
 }
 
 async function emailRun(runId: string, instruction: Instruction) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from) return false;
+  if (!canSendEmail()) return false;
   const to = await emailAddressFor(instruction.user.clerkUserId);
   if (!to) return false;
   const run = await prisma.scheduledRun.findUnique({ where: { id: runId } });
@@ -347,16 +338,14 @@ async function emailRun(runId: string, instruction: Instruction) {
 
   const html = renderRunEmail(run, instruction.id);
   const unsubscribe = unsubscribeUrl(instruction.id);
-  const { Resend } = await import("resend");
-  const response = await new Resend(apiKey).emails.send({
-    from,
+  const result = await sendEmail({
     to,
     subject: run.title,
     html,
     headers: unsubscribe ? { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined,
   });
-  if (response.error) {
-    console.error("[scheduled] Resend failed:", response.error);
+  if (!result.ok) {
+    console.error("[scheduled] Resend failed:", result.reason);
     return false;
   }
   await prisma.scheduledRun.update({ where: { id: runId }, data: { emailedAt: new Date() } });
