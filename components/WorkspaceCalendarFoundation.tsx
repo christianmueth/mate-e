@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import CalendarPlanningAssistant, { type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
+import CalendarPlanningAssistant, { type ScheduleDraft, type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import TimeGrid from "@/components/calendar/TimeGrid";
 import GoogleCalendarPanel from "@/components/calendar/GoogleCalendarPanel";
 import ConflictNotice, { type ConflictReport } from "@/components/calendar/ConflictNotice";
@@ -61,7 +61,22 @@ function plusOneHour(time: string) {
   return `${String(Math.min(23, h + 1)).padStart(2, "0")}:${String(h + 1 > 23 ? 59 : m).padStart(2, "0")}`;
 }
 
-export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focusTaskId?: string } = {}) {
+export default function WorkspaceCalendarFoundation({
+  focusTaskId = "",
+  renderPlanner,
+  onScheduleFocus,
+  schedulePrefill = null,
+  onScheduleDraftChange,
+}: {
+  focusTaskId?: string;
+  /** Puts the scheduling assistant in a planning card above the calendar (the Plan page's tabs). */
+  renderPlanner?: (scheduleAssistant: ReactNode) => ReactNode;
+  /** Called when something asks for the scheduling assistant, e.g. a goal's "Schedule with Mate-E". */
+  onScheduleFocus?: () => void;
+  /** Fills the scheduling form from outside, e.g. with the goal from "Build a plan". */
+  schedulePrefill?: SchedulePrefill | null;
+  onScheduleDraftChange?: (draft: ScheduleDraft) => void;
+} = {}) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [tasks, setTasks] = useState<CalendarTask[]>([]);
   const [projects, setProjects] = useState<CalendarProject[]>([]);
@@ -78,6 +93,10 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
   const [saving, setSaving] = useState(false);
   const [prefill, setPrefill] = useState<SchedulePrefill | null>(null);
   const assistantRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (schedulePrefill) setPrefill(schedulePrefill);
+  }, [schedulePrefill]);
 
   const loadCalendar = useCallback(async () => {
     try {
@@ -289,6 +308,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
       deadlineTime: task.dueAt && due >= new Date() ? `${String(due.getHours()).padStart(2, "0")}:${String(due.getMinutes()).padStart(2, "0")}` : "17:00",
       nonce: Date.now(),
     });
+    onScheduleFocus?.();
     window.setTimeout(() => assistantRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
 
@@ -308,9 +328,22 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
   const todayKey = toDateInput(new Date());
   const openTasks = tasks.filter((task) => task.status !== "DONE" && !task.parentId);
   const dayOccurrences = view === "day" ? occurrences : [];
+  const scheduleAssistant = (
+    <CalendarPlanningAssistant
+      ref={assistantRef}
+      tasks={openTasks}
+      onApplied={loadCalendar}
+      findConflicts={findConflicts}
+      prefill={prefill}
+      embedded={Boolean(renderPlanner)}
+      onDraftChange={onScheduleDraftChange}
+    />
+  );
 
   return (
     <div className="space-y-5">
+      {renderPlanner ? renderPlanner(scheduleAssistant) : null}
+
       <section className="rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm md:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -444,7 +477,7 @@ export default function WorkspaceCalendarFoundation({ focusTaskId = "" }: { focu
         onOpenOccurrence={(event) => { setAnchorDate(startOfDay(new Date(event.startsAt))); setView("day"); }}
       />
 
-      <CalendarPlanningAssistant ref={assistantRef} tasks={openTasks} onApplied={loadCalendar} findConflicts={findConflicts} prefill={prefill} />
+      {renderPlanner ? null : scheduleAssistant}
 
       {dialog ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" onClick={() => setDialog(null)}>
