@@ -71,6 +71,9 @@ export default async function BillingPage({
   const banner = buildBanner(checkoutState, isPremium);
   const billingReady = billingState.billingColumnsReady;
   const premiumAmount = prices.month ? formatAmount(prices.month) : `$${PREMIUM_PRICE_USD}`;
+  // A Stripe customer is created as soon as someone opens checkout, even if they never pay,
+  // so only a subscription status (active, canceled, past due…) means there is something to manage.
+  const hasSubscriptionHistory = Boolean(billingState.stripeCustomerId && billingState.stripeSubscriptionStatus);
 
   return (
     <main className={PAGE_BACKGROUND}>
@@ -128,17 +131,28 @@ export default async function BillingPage({
             </p>
           ) : null}
 
-          {isPremium || billingState.stripeCustomerId ? (
-            <div className="mt-6 border-t border-teal-50 pt-5">
+          <div className="mt-6 flex flex-col gap-4 border-t border-teal-50 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-600">
+              {isPremium
+                ? "Update your card, download invoices or cancel in the secure Stripe portal."
+                : hasSubscriptionHistory
+                  ? `Your Premium subscription has ended. Upgrade again for ${premiumAmount} a month.`
+                  : `You're on the free plan. Unlock everything for ${premiumAmount} a month.`}
+            </p>
+            <div className="shrink-0">
               <BillingActions
                 checkoutConfigured={checkoutConfigured && billingReady}
                 portalConfigured={portalConfigured && billingReady}
                 isPremium={isPremium}
-                hasCustomer={Boolean(billingState.stripeCustomerId)}
-                showUpgrade={false}
+                hasCustomer={hasSubscriptionHistory}
+                annualConfigured={annualConfigured}
+                priceLabels={priceLabels}
+                annualSavings={annualSavings}
+                compactUpgrade
+                portalLabel={isPremium ? "Manage subscription" : "Past invoices"}
               />
             </div>
-          ) : null}
+          </div>
         </section>
 
         <PlanCards

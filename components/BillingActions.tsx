@@ -19,6 +19,10 @@ type BillingActionsProps = {
   showUpgrade?: boolean;
   /** Stretch the buttons to the card width. */
   fullWidth?: boolean;
+  /** Monthly upgrade only, no billing-period toggle. */
+  compactUpgrade?: boolean;
+  /** Text for the Stripe portal button. */
+  portalLabel?: string;
 };
 
 export default function BillingActions({
@@ -31,9 +35,11 @@ export default function BillingActions({
   annualSavings = null,
   showUpgrade = true,
   fullWidth = false,
+  compactUpgrade = false,
+  portalLabel = "Manage subscription",
 }: BillingActionsProps) {
   const [pendingAction, setPendingAction] = useState<"checkout" | "portal" | null>(null);
-  const [interval, setBillingInterval] = useState<"month" | "year">(annualConfigured ? "year" : "month");
+  const [interval, setBillingInterval] = useState<"month" | "year">(annualConfigured && !compactUpgrade ? "year" : "month");
   const [isPending, startTransition] = useTransition();
 
   function launch(endpoint: string, action: "checkout" | "portal", fallbackMessage: string, body?: Record<string, unknown>) {
@@ -77,7 +83,7 @@ export default function BillingActions({
 
   return (
     <div className={`flex flex-col gap-3 ${fullWidth ? "items-stretch" : ""}`}>
-      {showUpgrade && !isPremium && annualConfigured ? (
+      {showUpgrade && !isPremium && annualConfigured && !compactUpgrade ? (
         <div role="radiogroup" aria-label="Billing period" className={`inline-flex w-fit rounded-full border border-teal-100 bg-teal-50/60 p-1 text-sm ${fullWidth ? "self-center" : ""}`}>
           {(["month", "year"] as const).map((value) => (
             <button
@@ -105,7 +111,7 @@ export default function BillingActions({
           disabled={isPending || !checkoutConfigured}
           className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
-          {pendingAction === "checkout" ? "Opening checkout…" : `Upgrade to Premium${priceLabels[interval] ? ` · ${priceLabels[interval]}` : ""}`}
+          {pendingAction === "checkout" ? "Opening checkout…" : compactUpgrade ? "Upgrade to Premium" : `Upgrade to Premium${priceLabels[interval] ? ` · ${priceLabels[interval]}` : ""}`}
         </button>
       ) : null}
 
@@ -116,7 +122,7 @@ export default function BillingActions({
           disabled={isPending || !portalConfigured}
           className="rounded-full border border-teal-200 bg-white px-6 py-3 text-sm font-medium text-teal-900 transition hover:bg-teal-50 disabled:cursor-not-allowed disabled:bg-slate-100"
         >
-          {pendingAction === "portal" ? "Opening billing portal…" : "Manage subscription & payment"}
+          {pendingAction === "portal" ? "Opening billing portal…" : portalLabel}
         </button>
       ) : null}
       </div>
