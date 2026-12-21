@@ -16,7 +16,7 @@ export const ABOUT_DESCRIPTION =
 export const SHARE_TITLE = "Mate-E | AI that does your work";
 export const SHARE_DESCRIPTION = "Write emails, create documents, research topics and build presentations, all in one AI workspace. Free to start.";
 /** Give the file a new name when the image changes, so apps that saved the old one fetch it again. */
-export const SHARE_IMAGE = { url: "/share-card-2.jpg", type: "image/jpeg", width: 1200, height: 630, alt: "Mate-E: AI that does your work. Emails, documents, research and presentations. Try it free at mate-e.com" };
+export const SHARE_IMAGE = { url: "/share-card-3.jpg", type: "image/jpeg", width: 1200, height: 630, alt: "Mate-E: AI that does your work. Emails, documents, research and presentations. Try it free at mate-e.com" };
 
 /**
  * Link preview tags for a page. A page's openGraph replaces the layout's instead of merging

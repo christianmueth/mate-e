@@ -176,4 +176,8 @@ body {
   .ai-shimmer { background: none; color: #475569; }
   .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(.ai-quiet *) { transition: none; transform: none !important; }
 }
-@media print { .ai-ui::before { display: none; } }
+@media print {
+  .ai-ui::before { display: none; }
+  .ai-card, .ai-card.ai-ring { background: none; box-shadow: none; }
+  .ai-title { background: none; color: #0f172a; }
+}

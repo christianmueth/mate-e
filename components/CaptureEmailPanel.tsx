@@ -126,7 +126,7 @@ export default function CaptureEmailPanel({ deckId, notes }: { deckId: string; n
   const sent = state?.email?.status === "sent" ? state.email : null;
 
   return (
-    <section aria-label="Send as email" className="rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm print:hidden">
+    <section aria-label="Send as email" className="ai-card rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-sm print:hidden">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-slate-800">
           {sent
