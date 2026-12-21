@@ -166,6 +166,63 @@ export function CalendarPreview() {
   );
 }
 
+export function CaptureBriefingPreview() {
+  const sections = [
+    {
+      heading: "Key decisions",
+      items: ["Match the tone to the reader and the moment", "Lead with the ask, then the context", "Use CC only for people who need to act"],
+    },
+    {
+      heading: "Action items",
+      items: ["Write a checklist of email best practices", "Draft templates for meeting requests and follow-ups", "Review three recent client emails against it"],
+    },
+  ];
+  return (
+    <BrowserFrame
+      url="mate-e.com/capture"
+      label="Preview of a Mate-E capture briefing on how to write good emails, with an executive summary, key decisions and action items, next to an Edit with Mate-E panel offering Tighten it up, Fix grammar and clarity and Turn it into bullet points"
+    >
+      <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr]">
+        <div className={card}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-teal-700">Capture briefing</p>
+            <span className="flex gap-1">
+              {["Copy", "Download"].map((action) => (
+                <span key={action} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9px] text-slate-600">{action}</span>
+              ))}
+            </span>
+          </div>
+          <p className="mt-1 text-sm font-semibold leading-5 text-slate-950">How to write good emails</p>
+          <p className="text-[9px] text-slate-500">From notes and 2 links</p>
+          <p className="mt-2 text-[10px] font-semibold text-slate-900">Executive summary</p>
+          <p className="mt-0.5 text-[10px] leading-4 text-slate-700">
+            Clear, short emails get faster answers. This briefing collects best practices for subject lines, structure and follow-ups.
+          </p>
+          {sections.map((section) => (
+            <div key={section.heading}>
+              <p className="mt-2 text-[10px] font-semibold text-slate-900">{section.heading}</p>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[10px] leading-4 text-slate-700">
+                {section.items.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className={card}>
+          <p className="text-[11px] font-semibold text-slate-950">Edit with Mate-E</p>
+          <p className="mt-0.5 text-[9px] leading-3 text-slate-500">Describe a change, or pick one. You&rsquo;ll see the result before anything is saved.</p>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {["Tighten it up", "Fix grammar and clarity", "Add a short summary", "Turn it into bullet points"].map((chip) => (
+              <span key={chip} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9px] text-slate-600">{chip}</span>
+            ))}
+          </div>
+          <div className="mt-2 rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] text-slate-400">e.g. Make the intro shorter</div>
+          <span className="mt-2 block rounded-full bg-slate-950 py-1 text-center text-[10px] font-medium text-white">Suggest edit</span>
+        </div>
+      </div>
+    </BrowserFrame>
+  );
+}
+
 export function EmailPreview() {
   const waiting = [
     { name: "Jordan Lee", subject: "Website redesign proposal", status: "Replied · asked for pricing", tone: "bg-emerald-50 text-emerald-800", action: "Draft reply" },

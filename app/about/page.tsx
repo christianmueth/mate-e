@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
+import { CaptureBriefingPreview } from "@/components/ProductPreviews";
 import { LegalLinks } from "@/components/LegalPage";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD } from "@/lib/site";
 
@@ -139,16 +140,9 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
-          <figure className="mt-6 overflow-hidden rounded-[2rem] border border-teal-100 bg-white shadow-sm">
-            <Image
-              src="/screenshots/ai-capture-briefing.png"
-              alt="A Mate-E capture briefing on how to write good emails, with an executive summary, key decisions and action items, and an Edit with Mate-E panel offering Tighten it up, Fix grammar and clarity and Turn it into bullet points"
-              width={1900}
-              height={1016}
-              sizes="(min-width: 1024px) 1024px, 100vw"
-              className="h-auto w-full"
-            />
-            <figcaption className="border-t border-teal-100 px-5 py-3 text-sm text-slate-600">
+          <figure className="mx-auto mt-6 max-w-4xl">
+            <CaptureBriefingPreview />
+            <figcaption className="mt-3 text-center text-sm text-slate-600">
               A capture briefing: Mate-E turns notes, links and documents into an editable summary with decisions and action items.
             </figcaption>
           </figure>
