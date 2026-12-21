@@ -3,8 +3,8 @@ import type Stripe from "stripe";
 import { prisma } from "@/lib/db";
 
 /**
- * The beta program: people ask to join (or the owner adds their email), the owner approves
- * them on /admin/beta, and an approved tester can start one card-free 30-day Premium trial.
+ * The beta program: people enter a beta code, or ask to join and the owner approves them (from the
+ * email about the request, or on /admin/beta). An approved tester can start one card-free 30-day Premium trial.
  * Stripe ends the trial by itself unless the tester adds a card.
  */
 
@@ -19,6 +19,16 @@ export function betaOpen() {
 
 /** The owner's address as a SHA-256, because this repository is public. */
 const OWNER_EMAIL_HASH = "6f54b26c212afcc738c24f81380285a8d04dc580523541bb28be9be3f0063fa6";
+
+/**
+ * The Stripe promotion code that makes someone a beta tester (its ID, not the code people type).
+ * Other active codes made from the same coupon work too, so new ones need no code change.
+ */
+const BETA_PROMOTION_ID = "promo_1Up5dXFqfIdVyPBDUEgew7kF";
+
+export function isOwnerEmail(email: string) {
+  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex") === OWNER_EMAIL_HASH;
+}
 
 export function normalizeEmail(value: unknown) {
   const email = String(value ?? "").trim().toLowerCase();
@@ -41,7 +51,7 @@ export async function canManageBeta(clerkUserId: string | null | undefined) {
   try {
     const user = await prisma.user.findUnique({ where: { clerkUserId }, select: { isInternal: true } });
     if (user?.isInternal) return true;
-    return (await verifiedEmails(clerkUserId)).some((email) => createHash("sha256").update(email).digest("hex") === OWNER_EMAIL_HASH);
+    return (await verifiedEmails(clerkUserId)).some(isOwnerEmail);
   } catch {
     return false;
   }
@@ -59,12 +69,42 @@ export async function betaStateFor(user: { userId: string; clerkUserId: string; 
   return rows.length ? "pending" : "none";
 }
 
-/** Returns false when the account has no verified email to approve. */
+/** Returns null when the account has no verified email to approve. */
 export async function requestBeta(user: { userId: string; clerkUserId: string }) {
   const [email] = await verifiedEmails(user.clerkUserId);
-  if (!email) return false;
-  await prisma.betaTester.upsert({ where: { email }, create: { email, userId: user.userId }, update: { userId: user.userId } });
-  return true;
+  if (!email) return null;
+  return prisma.betaTester.upsert({ where: { email }, create: { email, userId: user.userId }, update: { userId: user.userId }, select: { id: true, email: true } });
+}
+
+/**
+ * Approves an account that enters a beta code. The code only opens the trial: its discount isn't
+ * applied, because the 30 days are already free. Stripe therefore doesn't count these uses, so a
+ * limit set on the code is checked against our own records.
+ */
+export async function redeemBetaCode(stripe: Stripe, user: { userId: string; clerkUserId: string }, input: unknown): Promise<"approved" | "invalid" | "full" | "unverified"> {
+  const typed = String(input ?? "").trim();
+  if (!/^[A-Za-z0-9-]{1,100}$/.test(typed)) return "invalid";
+  const [found, program] = await Promise.all([
+    stripe.promotionCodes.list({ code: typed, active: true, limit: 1 }),
+    stripe.promotionCodes.retrieve(BETA_PROMOTION_ID),
+  ]);
+  const promotion = found.data[0];
+  if (!promotion || (promotion.id !== program.id && (!couponId(promotion) || couponId(promotion) !== couponId(program)))) return "invalid";
+
+  const [email] = await verifiedEmails(user.clerkUserId);
+  if (!email) return "unverified";
+  if (promotion.max_redemptions !== null) {
+    const used = await prisma.betaTester.count({ where: { promoCode: promotion.code, email: { not: email } } });
+    if (used + promotion.times_redeemed >= promotion.max_redemptions) return "full";
+  }
+  const approval = { userId: user.userId, approvedAt: new Date(), promoCode: promotion.code };
+  await prisma.betaTester.upsert({ where: { email }, create: { email, ...approval }, update: approval });
+  return "approved";
+}
+
+function couponId(promotion: Stripe.PromotionCode) {
+  const coupon = promotion.promotion.coupon;
+  return typeof coupon === "string" ? coupon : coupon?.id ?? null;
 }
 
 /** The parts of a Stripe Checkout session that make it a card-free trial that ends by itself. */

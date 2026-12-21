@@ -66,6 +66,8 @@ model BetaTester {
   user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   approvedAt DateTime?
   startedAt  DateTime?
+  /// The code that approved them, when it was a code rather than the owner.
+  promoCode  String?
   createdAt  DateTime  @default(now())
 
   @@index([userId])
