@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import BillingActions from "@/components/BillingActions";
+import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
 import { hasPremiumAccess } from "@/lib/billing";
@@ -185,6 +186,8 @@ export default async function BillingPage({
 
         <PlanComparison free={plans.free} premium={plans.premium} premiumAmount={premiumAmount} />
 
+        <FaqSection id="billing-faq" title="Pricing questions" items={billingFaq(plans.free, plans.premium, premiumAmount)} className="max-w-4xl" />
+
         <footer className="pb-2 text-center">
           <p className="text-sm text-slate-600">
             To download your data or delete your account, go to{" "}
@@ -237,6 +240,8 @@ async function PublicPlans() {
         />
 
         <PlanComparison free={plans.free} premium={plans.premium} premiumAmount={premiumAmount} />
+
+        <FaqSection id="billing-faq" title="Pricing questions" items={billingFaq(plans.free, plans.premium, premiumAmount)} className="max-w-4xl" />
 
         <footer className="pb-2 text-center">
           <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">
@@ -377,6 +382,32 @@ function PlanComparison({ free, premium, premiumAmount }: { free: PlanDefinition
       </div>
     </section>
   );
+}
+
+/** Answers built from the Plan table, so they always match the limits the app enforces. */
+function billingFaq(free: PlanDefinition, premium: PlanDefinition, premiumAmount: string): FaqItem[] {
+  return [
+    {
+      question: "Do I need a credit card to start?",
+      answer: `No. The Free plan costs nothing and needs no card. It includes the AI task list generator, ${countText(free.features.projects, "projects").toLowerCase()} and ${free.aiRequestsPerDay} AI requests a day, and it does not expire.`,
+    },
+    {
+      question: "What do I get with Premium?",
+      answer: `Premium is ${premiumAmount} a month. It gives you ${countText(premium.features.projects, "projects").toLowerCase()}, ${premium.aiRequestsPerDay} AI requests a day, two-way Google Calendar sync, Gmail reply tracking and drafts, unlimited client follow-ups, a morning briefing every day and project memory that keeps your full history.`,
+    },
+    {
+      question: "What counts as an AI request?",
+      answer: "Each time you ask Mate-E to do something, such as generate a plan, draft an email or answer a question, counts as one request, however much work it does behind the scenes. Scheduled jobs that run on their own do not count. Your allowance resets every day at midnight UTC.",
+    },
+    {
+      question: "Can I cancel any time?",
+      answer: "Yes. On this page, choose Manage subscription to open the secure Stripe billing portal, where you can cancel, update your card or download invoices. If you cancel, Premium stays on until the end of the period you have paid for.",
+    },
+    {
+      question: "How are payments handled?",
+      answer: "Payments are processed by Stripe. Mate-E receives only your subscription status and billing identifiers, never your full card number.",
+    },
+  ];
 }
 
 function pickSearchParam(value: string | string[] | undefined) {

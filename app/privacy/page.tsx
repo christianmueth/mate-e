@@ -86,20 +86,30 @@ export default function PrivacyPage() {
         </ul>
         <p>
           Mate-E searches only for messages to or from the email addresses and threads in your follow-ups, and, if you turned on
-          suggestions, your sent email from the last 10 days; contact suggestions read only the names and addresses on recent email. It never sends an email you have not
-          reviewed and chosen to send, and it never deletes email or changes labels; drafts stay in your Gmail until you send or delete
-          them. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled follow-up on its own if the person
-          replies first. Email content you receive is read when needed and is not stored by Mate-E. We keep the thread&rsquo;s ID, when the
+          suggestions, your sent email from the last 10 days; contact suggestions read only the names and addresses on recent email.
+        </p>
+        <p>
+          It never sends an email you have not reviewed and chosen to send, and it never deletes email or changes labels; drafts stay in
+          your Gmail until you send or delete them. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled
+          follow-up on its own if the person replies first.
+        </p>
+        <p>
+          Email content you receive is read when needed and is not stored by Mate-E. We keep the thread&rsquo;s ID, when the
           reply arrived with a one-line note of what it meant (for example &ldquo;Asked for your pitch deck&rdquo;), and for emails sent from
-          Mate-E the recipient, subject and time sent. For a suggested follow-up we keep the recipient, subject and reason until you track or
+          Mate-E the recipient, subject and time sent.
+        </p>
+        <p>
+          For a suggested follow-up we keep the recipient, subject and reason until you track or
           dismiss it, then only the message ID so it isn&rsquo;t suggested again. The text of a scheduled email is kept only until it is sent
           or canceled.
         </p>
         <p>
           To create plans, event titles and times may be sent to our AI provider to process your request. To summarize a thread, draft a
           follow-up, work out what a reply means or check whether a sent email needs an answer, the text of those emails is sent to our
-          AI provider for that request only. None of this is used to
-          train AI models. We do not sell Google user data, use it for advertising, or use it to build profiles of you for any other purpose.
+          AI provider for that request only. None of this is used to train AI models.
+        </p>
+        <p>
+          We do not sell Google user data, use it for advertising, or use it to build profiles of you for any other purpose.
           People at Mate-E do not read your Google data unless you ask us to (for example, for support), it is needed for security or to
           comply with the law, or it has been aggregated and anonymized for internal operations.
         </p>
@@ -113,8 +123,12 @@ export default function PrivacyPage() {
         <p>
           You can disconnect Gmail in Mate-E at any time; we stop reading your email, cancel any scheduled emails, and delete the
           thread IDs and follow-up suggestions we kept.
+        </p>
+        <p>
           You can disconnect Google Calendar in Mate-E at any time. When you do, we stop syncing and delete the copies of your Google
           events stored by Mate-E. Events Mate-E already added to your Google Calendar stay there, and you can delete them in Google.
+        </p>
+        <p>
           You can also revoke Mate-E&rsquo;s access in your Google Account&rsquo;s{" "}
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">third-party access settings</a>;
           syncing and Gmail access then stop.
@@ -138,7 +152,10 @@ export default function PrivacyPage() {
         <h2>Retention, export and deletion</h2>
         <p>
           We keep your information while your account is active. From the <Link href="/account">Your data</Link> page you can download a
-          copy of everything in your account, or delete your account. Deleting your account permanently removes your projects, tasks,
+          copy of everything in your account, or delete your account.
+        </p>
+        <p>
+          Deleting your account permanently removes your projects, tasks,
           events, memories, conversations and uploaded files, and cancels any active subscription. Copies in our providers&rsquo; backups
           expire on their regular backup schedule. We may keep limited records where the law requires it, such as payment records.
         </p>
