@@ -160,7 +160,7 @@ export default function ProjectMemoryCard() {
   const visible = showAll ? ordered : ordered.slice(0, COLLAPSED_COUNT);
 
   return (
-    <section aria-labelledby="memory-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+    <section aria-labelledby="memory-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h2 id="memory-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">What Mate-E remembers</h2>

@@ -524,7 +524,7 @@ export default function FollowUpsCard() {
   };
 
   return (
-    <section aria-labelledby="follow-ups-heading" className="scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+    <section aria-labelledby="follow-ups-heading" className="ai-card scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <h2 id="follow-ups-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Email</h2>
         {!composing ? (

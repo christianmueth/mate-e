@@ -106,14 +106,14 @@ export default function ScheduledInstructionsCard() {
   }
 
   if (!payload) return null;
-  const { briefing, instructions, limit } = payload;
+  const { briefing, instructions, limit, emailWorks = false } = payload;
   // The weekly review is built in, like the briefing, and doesn't count toward the limit.
   const atLimit = instructions.filter((item) => item.kind === "custom").length >= limit;
 
   return (
-    <section aria-labelledby="schedules-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+    <section aria-labelledby="schedules-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <h2 id="schedules-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Scheduled</h2>
-      <p className="mt-1 text-sm text-slate-600">Things Mate-E does on its own, on a schedule. Results show at the top of this page{briefing.emailEnabled ? " and by email" : ""}.</p>
+      <p className="mt-1 text-sm text-slate-600">Things Mate-E does on its own, on a schedule. Results show at the top of this page{emailWorks && briefing.emailEnabled ? " and by email" : ""}.</p>
 
       <div className="mt-4 rounded-2xl bg-slate-50 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -121,7 +121,7 @@ export default function ScheduledInstructionsCard() {
             <p className="text-sm font-semibold text-slate-950">Morning briefing</p>
             <p className="text-xs text-slate-600">
               {briefing.enabled ? `${briefing.description} (${briefing.timeZone.replace(/_/g, " ")})` : "Off"} · Top 3 priorities placed on your day
-              {briefing.enabled && payload.briefingFrequency === "weekly" ? " · Free plan: sent on Mondays only" : ""}
+              {briefing.enabled && payload.briefingFrequency === "weekly" ? " · Free plan: Mondays only" : ""}
             </p>
           </div>
           <Toggle label="Morning briefing on" checked={briefing.enabled} disabled={busy === briefing.id} onChange={(value) => void patch(briefing, { enabled: value })} />
@@ -141,10 +141,12 @@ export default function ScheduledInstructionsCard() {
               />
             </label>
             <DayPicker days={briefing.days} onChange={(days) => void patch(briefing, { days })} />
-            <label className="flex items-center gap-1.5 text-xs text-slate-700">
-              <input type="checkbox" checked={briefing.emailEnabled} onChange={(event) => void patch(briefing, { emailEnabled: event.target.checked })} />
-              Email it to me
-            </label>
+            {emailWorks ? (
+              <label className="flex items-center gap-1.5 text-xs text-slate-700">
+                <input type="checkbox" checked={briefing.emailEnabled} onChange={(event) => void patch(briefing, { emailEnabled: event.target.checked })} />
+                Email it to me
+              </label>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -155,13 +157,13 @@ export default function ScheduledInstructionsCard() {
             <li key={item.id} className="flex flex-wrap items-start gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className={`text-sm font-medium ${item.enabled ? "text-slate-950" : "text-slate-500"}`}>{item.title}</p>
-                <p className="mt-0.5 text-xs text-slate-600">{item.enabled ? item.description : "Paused"}{item.emailEnabled ? " · email" : ""}{item.projectId ? "" : " · all projects"}</p>
+                <p className="mt-0.5 text-xs text-slate-600">{item.enabled ? item.description : "Paused"}{emailWorks && item.emailEnabled ? " · email" : ""}{item.projectId ? "" : " · all projects"}</p>
                 {item.title !== item.instruction ? <p className="mt-1 text-xs text-slate-500">&ldquo;{item.instruction}&rdquo;</p> : null}
               </div>
               <div className="flex shrink-0 flex-wrap gap-1">
                 <SmallButton label={busy === `run:${item.id}` ? "Running…" : "Run now"} disabled={busy === `run:${item.id}`} onClick={() => void runNow(item)} />
                 <SmallButton label={item.enabled ? "Pause" : "Resume"} disabled={busy === item.id} onClick={() => void patch(item, { enabled: !item.enabled })} />
-                <SmallButton label={item.emailEnabled ? "Email off" : "Email on"} disabled={busy === item.id} onClick={() => void patch(item, { emailEnabled: !item.emailEnabled })} />
+                {emailWorks ? <SmallButton label={item.emailEnabled ? "Email off" : "Email on"} disabled={busy === item.id} onClick={() => void patch(item, { emailEnabled: !item.emailEnabled })} /> : null}
                 <SmallButton label="Remove" danger disabled={busy === item.id} onClick={() => void remove(item)} />
               </div>
             </li>
@@ -219,10 +221,12 @@ export default function ScheduledInstructionsCard() {
               <input type="radio" name="instruction-scope" checked={draft.scope === "all"} onChange={() => setDraft((current) => ({ ...current, scope: "all" }))} />
               All my projects
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-slate-700">
-              <input type="checkbox" checked={draft.emailEnabled} onChange={(event) => setDraft((current) => ({ ...current, emailEnabled: event.target.checked }))} />
-              Email results
-            </label>
+            {emailWorks ? (
+              <label className="flex items-center gap-1.5 text-xs text-slate-700">
+                <input type="checkbox" checked={draft.emailEnabled} onChange={(event) => setDraft((current) => ({ ...current, emailEnabled: event.target.checked }))} />
+                Email results
+              </label>
+            ) : null}
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={() => setAdding(false)} className="text-xs font-medium text-slate-600 hover:underline">Cancel</button>
               <button

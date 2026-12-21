@@ -4,7 +4,7 @@ import { safeTimeZone } from "@/lib/assistant/time";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { can } from "@/lib/entitlements";
 import { ensureWeeklyReview } from "@/lib/weeklyReview";
-import { customInstructionLimit, ensureBriefingInstruction, instructionForClient, runForClient } from "@/lib/scheduledRuns";
+import { customInstructionLimit, emailDeliveryWorks, ensureBriefingInstruction, instructionForClient, runForClient } from "@/lib/scheduledRuns";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const briefing = await ensureBriefingInstruction(userId, zone);
     await ensureWeeklyReview(userId, zone ?? briefing.timeZone);
     const since = new Date(Date.now() - 7 * 86_400_000);
-    const [instructions, runs, limit] = await Promise.all([
+    const [instructions, runs, limit, emailWorks] = await Promise.all([
       prisma.scheduledInstruction.findMany({ where: { userId, deletedAt: null, kind: { not: "briefing" } }, orderBy: { createdAt: "asc" } }),
       prisma.scheduledRun.findMany({
         where: { userId, dismissedAt: null, status: { in: ["READY", "FAILED"] }, createdAt: { gte: since } },
@@ -29,6 +29,7 @@ export async function GET(request: Request) {
         take: 12,
       }),
       customInstructionLimit(userId),
+      emailDeliveryWorks(),
     ]);
     const dailyBriefing = await can(userId, "dailyBriefing");
     // Only the newest briefing matters, and only while it is from the last day.
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
       briefing: instructionForClient(briefing),
       instructions: instructions.map(instructionForClient),
       limit,
+      emailWorks,
       // "weekly": the plan sends the briefing on Mondays only.
       briefingFrequency: dailyBriefing ? "daily" : "weekly",
       runs: [...(latestBriefing ? [latestBriefing] : []), ...others].map(runForClient),

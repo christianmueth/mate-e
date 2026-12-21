@@ -26,6 +26,24 @@ export default function CreateForm({
   const [writtenContent, setWrittenContent] = useState("");
   const [captureContent, setCaptureContent] = useState("");
   const [uploadKind, setUploadKind] = useState<UploadKind>("pdf");
+  const [dropping, setDropping] = useState(false);
+
+  /** Attaches a dropped file through the same input as "Attach file", so it is sent the same way. */
+  function attachDropped(files: FileList) {
+    const file = files[0];
+    const input = uploadRef.current;
+    if (!file || !input) return;
+    if (!/\.(pptx|pdf|srt|vtt|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|png|jpe?g|webp|gif)$/i.test(file.name)) {
+      toast.error("That file type isn't supported. Try a PDF, slides, image, audio, video or subtitles.");
+      return;
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    setUploadName(file.name);
+    setUploadKind(classifyUploadKind(file));
+    if (files.length > 1) toast("One file at a time, so only the first was attached.");
+  }
   const [uploadName, setUploadName] = useState("");
   const [cardCount, setCardCount] = useState(20); // Default 20 cards
   const [generationMode, setGenerationMode] = useState<"flashcards" | "notes">(lockedGenerationMode || defaultGenerationMode);
@@ -368,15 +386,31 @@ export default function CreateForm({
       )}
 
       {isMinimalCapture ? (
-        <div className="space-y-4">
+        <div
+          className="space-y-4"
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            setDropping(true);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+          }}
+          onDrop={(event) => {
+            if (!event.dataTransfer.types.includes("Files")) return;
+            event.preventDefault();
+            setDropping(false);
+            attachDropped(event.dataTransfer.files);
+          }}
+        >
           <textarea
             ref={writeRef}
             name="writeContent"
             rows={12}
             value={captureContent}
             onChange={(e) => setCaptureContent(e.target.value)}
-            placeholder="What do you need to remember?"
-            className="min-h-[280px] w-full rounded-[1.5rem] border border-slate-300 px-4 py-4 text-base text-slate-900 outline-none focus:border-slate-900"
+            placeholder={dropping ? "Let go to attach your file" : "What do you need to remember? Write, paste, or drop a file here."}
+            className={`min-h-[280px] w-full rounded-[1.5rem] border border-slate-300 px-4 py-4 text-base text-slate-900 outline-none focus:border-slate-900 ${dropping ? "ai-drop" : ""}`}
           />
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -554,7 +588,7 @@ export default function CreateForm({
         </>
       )}
 
-      <button className="px-4 py-2 rounded bg-black text-white disabled:opacity-60" type="submit" disabled={pending}>
+      <button className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-60" type="submit" disabled={pending}>
         {pending 
           ? "Preparing..." 
           : isMinimalCapture

@@ -301,6 +301,19 @@ export async function processDueInstructions(now = new Date(), budgetMs = 45_000
 // ---------------------------------------------------------------------------
 // Email
 
+/**
+ * Whether scheduled results really reach people by email: sending is set up, and an email went
+ * out in the last two weeks. Until then the app doesn't promise email. Nothing else depends on
+ * it: runs still try to send, so this turns true by itself after the first one that works.
+ */
+export async function emailDeliveryWorks(now = new Date()) {
+  if (!process.env.RESEND_API_KEY || !process.env.RESEND_FROM_EMAIL) return false;
+  const sent = await prisma.scheduledRun
+    .findFirst({ where: { emailedAt: { gte: new Date(now.getTime() - 14 * 86_400_000) } }, select: { id: true } })
+    .catch(() => null);
+  return Boolean(sent);
+}
+
 async function emailAddressFor(clerkUserId: string) {
   try {
     const { clerkClient } = await import("@clerk/nextjs/server");

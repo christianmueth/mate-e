@@ -56,7 +56,7 @@ export default function PendingPlanImport() {
   }
 
   return (
-    <section aria-labelledby="pending-plan" className="rounded-3xl border border-teal-200 bg-teal-50/60 p-5 shadow-sm sm:p-6">
+    <section aria-labelledby="pending-plan" className="ai-glow rounded-3xl border border-teal-200 bg-teal-50/60 p-5 shadow-sm sm:p-6">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Your saved plan</p>
       <h2 id="pending-plan" className="mt-1 text-lg font-semibold text-teal-950">{plan.title}</h2>
       <ul className="mt-3 divide-y divide-teal-100 text-sm text-slate-800">

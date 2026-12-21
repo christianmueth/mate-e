@@ -193,7 +193,7 @@ export default function GoalsCard() {
   const now = Date.now();
 
   return (
-    <section aria-labelledby="goals-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+    <section aria-labelledby="goals-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex items-baseline justify-between gap-3">
         <div className="min-w-0">
           <p id="goals-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals</p>

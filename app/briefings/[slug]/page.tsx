@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { findCaptureByKey } from "@/lib/captures";
 import { captureHref } from "@/lib/routes";
+import AiSurface from "@/components/AiSurface";
 import CaptureViewClient from "@/components/CaptureViewClient";
 import type { Metadata } from "next";
 
@@ -32,5 +33,5 @@ export default async function BriefingPage({ params }: { params: Promise<{ slug:
     }
   }
 
-  return <CaptureViewClient initialBriefing={initialBriefing} />;
+  return <AiSurface><CaptureViewClient initialBriefing={initialBriefing} /></AiSurface>;
 }
