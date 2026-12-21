@@ -5,7 +5,6 @@ export type AppPlan = "free" | "premium";
 export type StoredPlan = "FREE" | "PREMIUM";
 
 const PREMIUM_STATUSES = new Set(["active", "trialing", "past_due"]);
-const TRIAL_GRACE_MS = 24 * 60 * 60 * 1000;
 const BLOCKED_STATUSES = new Set(["canceled", "incomplete_expired", "unpaid"]);
 
 export function toStoredPlan(plan: AppPlan): StoredPlan {
@@ -32,10 +31,9 @@ export function hasPremiumAccess(
     return false;
   }
 
-  // Stripe ends a trial by itself; the day of grace is for its message to arrive. If the message
-  // never comes, the trial still ends here.
-  if (subscriptionStatus === "trialing" && currentPeriodEnd && currentPeriodEnd.getTime() + TRIAL_GRACE_MS < Date.now()) {
-    return false;
+  // Stripe ends a trial by itself, but access stops at the end date even if its message is late or lost.
+  if (subscriptionStatus === "trialing") {
+    return Boolean(currentPeriodEnd && currentPeriodEnd.getTime() > Date.now());
   }
 
   if (PREMIUM_STATUSES.has(subscriptionStatus)) {

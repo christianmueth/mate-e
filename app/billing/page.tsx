@@ -150,7 +150,7 @@ export default async function BillingPage({
               {complimentary
                 ? "You have full Premium access, so there is nothing to pay or set up."
                 : trialing
-                ? `Your trial ends by itself and you go back to the free plan, with nothing to pay. To keep Premium for ${premiumAmount} a month, add a card before then.`
+                ? `Add a card to keep Premium for ${premiumAmount} a month after your trial. Without one, you go back to the free plan with nothing to pay, and your projects, tasks and documents stay.`
                 : isPremium
                 ? "Update your card, download invoices or cancel in the secure Stripe portal."
                 : hasSubscriptionHistory

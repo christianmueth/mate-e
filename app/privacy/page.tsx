@@ -158,7 +158,8 @@ export default function PrivacyPage() {
         <p>
           Deleting your account permanently removes your projects, tasks,
           events, memories, conversations and uploaded files, and cancels any active subscription. Copies in our providers&rsquo; backups
-          expire on their regular backup schedule. We may keep limited records where the law requires it, such as payment records.
+          expire on their regular backup schedule. We may keep limited records where the law requires it, such as payment records. If you had a free beta
+          trial, we keep a one-way fingerprint of your email address (not the address itself) so the trial can only be used once.
         </p>
       </section>
 
