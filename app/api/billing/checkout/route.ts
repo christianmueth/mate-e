@@ -111,7 +111,7 @@ function getBillingCheckoutErrorMessage(error: unknown) {
     || /price specified is inactive/i.test(message)
     || /only accepts active prices/i.test(message)
   ) {
-    return "Stripe checkout is configured with an inactive price. Update STRIPE_PREMIUM_PRICE_ID in production to an active recurring Stripe price.";
+    return "Stripe checkout is configured with an inactive price. Update PREMIUM_MONTHLY_PRICE_ID in lib/stripe.ts to an active recurring Stripe price.";
   }
 
   return message || "Unable to start checkout.";

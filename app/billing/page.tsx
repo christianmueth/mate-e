@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import BillingActions from "@/components/BillingActions";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
+import { LegalLinks } from "@/components/LegalPage";
 import { hasPremiumAccess } from "@/lib/billing";
 import { getUserBillingState } from "@/lib/db";
 import { getPremiumDisplayPrices, isAnnualBillingConfigured, isStripeCheckoutConfigured, type DisplayPrice } from "@/lib/stripe";
@@ -9,6 +12,16 @@ import { entitlementsFor, getPlans, remainingAi, type PlanDefinition } from "@/l
 import { PREMIUM_PRICE_USD } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: { absolute: "Pricing and Plans | Mate-E" },
+  description: `Mate-E is free to start. Premium is $${PREMIUM_PRICE_USD} a month for unlimited projects, Google Calendar sync, Gmail follow-ups and daily briefings.`,
+  alternates: { canonical: "/billing" },
+};
+
+const PAGE_BACKGROUND =
+  "min-h-[calc(100vh-64px)] bg-[radial-gradient(circle_at_top,rgba(45,212,191,0.12),transparent_42%),linear-gradient(180deg,#f7fffd_0%,#ffffff_100%)] px-4 py-10 sm:px-6 sm:py-14";
+const CARD = "rounded-[2rem] border border-teal-100 bg-white/90 shadow-sm";
 
 type BillingPageSearchParams = Promise<{
   checkout?: string | string[];
@@ -57,105 +70,298 @@ export default async function BillingPage({
   const internalAccess = Boolean(entitlements?.internal && !isPremium);
   const banner = buildBanner(checkoutState, isPremium);
   const billingReady = billingState.billingColumnsReady;
+  const premiumAmount = prices.month ? formatAmount(prices.month) : `$${PREMIUM_PRICE_USD}`;
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10">
-      <section className="rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-7 text-white shadow-[0_24px_90px_rgba(15,23,42,0.24)]">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-200">Billing</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Mate-E Premium</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-200">
-          Upgrade this account to Premium, manage payment details, or confirm the current subscription state.
-        </p>
-      </section>
+    <main className={PAGE_BACKGROUND}>
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
+        <PageHeading
+          eyebrow="Plans & billing"
+          title={isPremium ? "You're on Mate-E Premium" : "Upgrade your AI assistant for work"}
+          subtitle={isPremium ? "Thanks for supporting Mate-E. Manage your subscription below." : `Free to start. Premium is ${premiumAmount} a month, and you can cancel any time.`}
+        />
 
-      {banner ? (
-        <section className={banner.tone === "success"
-          ? "rounded-[1.5rem] border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-900"
-          : "rounded-[1.5rem] border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900"
-        }>
-          {banner.message}
-        </section>
-      ) : null}
+        {banner ? (
+          <p
+            role="status"
+            className={`mx-auto w-full max-w-3xl rounded-2xl px-5 py-4 text-center text-sm ${banner.tone === "success" ? "border border-emerald-200 bg-emerald-50 text-emerald-900" : "border border-amber-200 bg-amber-50 text-amber-900"}`}
+          >
+            {banner.message}
+          </p>
+        ) : null}
 
-      <section>
-        <article className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Current plan</p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-            {isPremium ? "Premium" : internalAccess ? "Free (team account: Premium features on)" : "Free"}
-          </h2>
-          {allowance ? (
-            <p className="mt-2 text-sm text-slate-600">
-              Today: {allowance.used} of {allowance.limit} AI requests used. Resets at midnight UTC.
+        <section aria-labelledby="your-plan" className={`${CARD} mx-auto w-full max-w-3xl p-6 sm:p-8`}>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Your plan</p>
+              <h2 id="your-plan" className="mt-1 text-2xl font-semibold tracking-tight text-teal-950">
+                {isPremium ? "Premium" : internalAccess ? "Free · team account with Premium features" : "Free"}
+              </h2>
+            </div>
+            <span className={`rounded-full px-3 py-1 text-xs font-medium ${isPremium ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700"}`}>
+              {statusLabel(billingState.stripeSubscriptionStatus, isPremium, billingReady)}
+            </span>
+          </div>
+
+          <dl className="mt-6 grid gap-5 text-sm sm:grid-cols-2">
+            {allowance ? (
+              <div>
+                <dt className="text-slate-500">AI requests today</dt>
+                <dd className="mt-1 font-medium text-slate-950">
+                  {allowance.used} of {allowance.limit} used
+                </dd>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-teal-50" aria-hidden="true">
+                  <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, Math.round((allowance.used / Math.max(1, allowance.limit)) * 100))}%` }} />
+                </div>
+                <p className="mt-1.5 text-xs text-slate-500">Resets at midnight UTC.</p>
+              </div>
+            ) : null}
+            <div>
+              <dt className="text-slate-500">{isPremium ? "Renews or ends on" : "Billing"}</dt>
+              <dd className="mt-1 font-medium text-slate-950">{isPremium ? formatPeriodEnd(billingState.stripeCurrentPeriodEnd) : "No subscription"}</dd>
+            </div>
+          </dl>
+
+          {!billingReady ? (
+            <p className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Billing is temporarily unavailable. Upgrading and managing your subscription will be back shortly.
             </p>
           ) : null}
-          <div className="mt-5 space-y-3 text-sm text-slate-700">
-            <p>
-              Stripe status: <span className="font-medium text-slate-950">{billingState.stripeSubscriptionStatus || (billingReady ? "Not subscribed" : "Database sync pending")}</span>
-            </p>
-            <p>
-              Access through: <span className="font-medium text-slate-950">{formatPeriodEnd(billingState.stripeCurrentPeriodEnd)}</span>
-            </p>
-            <p>
-              Customer record: <span className="font-medium text-slate-950">{billingState.stripeCustomerId ? "Linked" : (billingReady ? "Not linked yet" : "Unavailable")}</span>
-            </p>
-            {!billingReady ? (
-              <p className="rounded-[1rem] border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
-                Billing storage is not fully available in this deployment yet. Checkout and subscription management will stay disabled until billing data becomes readable.
-              </p>
-            ) : null}
-          </div>
 
-          <div className="mt-6">
-            <BillingActions
-              checkoutConfigured={checkoutConfigured && billingReady}
-              portalConfigured={portalConfigured && billingReady}
-              isPremium={isPremium}
-              hasCustomer={Boolean(billingState.stripeCustomerId)}
-              annualConfigured={annualConfigured}
-              priceLabels={priceLabels}
-              annualSavings={annualSavings}
-            />
-          </div>
-        </article>
-      </section>
+          {isPremium || billingState.stripeCustomerId ? (
+            <div className="mt-6 border-t border-teal-50 pt-5">
+              <BillingActions
+                checkoutConfigured={checkoutConfigured && billingReady}
+                portalConfigured={portalConfigured && billingReady}
+                isPremium={isPremium}
+                hasCustomer={Boolean(billingState.stripeCustomerId)}
+                showUpgrade={false}
+              />
+            </div>
+          ) : null}
+        </section>
 
-      <PlanComparison
-        free={plans.free}
-        premium={plans.premium}
-        currentPremium={isPremium}
-        premiumPrice={priceLabels.month ?? (plans.premium.priceCents ? `$${(plans.premium.priceCents / 100).toFixed(2)}/month` : null)}
-      />
-      <p className="text-sm text-slate-600">
-        To download your data or delete your account, go to <Link href="/account" className="font-medium text-cyan-800 hover:underline">Your data</Link>.
-      </p>
+        <PlanCards
+          free={plans.free}
+          premium={plans.premium}
+          premiumAmount={premiumAmount}
+          currentPremium={isPremium}
+          premiumAction={
+            isPremium ? (
+              <p className="rounded-full bg-teal-50 px-5 py-3 text-center text-sm font-medium text-teal-900">Your current plan</p>
+            ) : (
+              <BillingActions
+                checkoutConfigured={checkoutConfigured && billingReady}
+                portalConfigured={false}
+                isPremium={false}
+                hasCustomer={false}
+                annualConfigured={annualConfigured}
+                priceLabels={priceLabels}
+                annualSavings={annualSavings}
+                fullWidth
+              />
+            )
+          }
+          freeAction={
+            <p className="rounded-full border border-slate-200 bg-white px-5 py-3 text-center text-sm font-medium text-slate-600">
+              {isPremium ? "Included in Premium" : "Your current plan"}
+            </p>
+          }
+        />
+
+        <PlanComparison free={plans.free} premium={plans.premium} premiumAmount={premiumAmount} />
+
+        <footer className="pb-2 text-center">
+          <p className="text-sm text-slate-600">
+            To download your data or delete your account, go to{" "}
+            <Link href="/account" className="font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">Your data</Link>.
+          </p>
+          <LegalLinks className="mt-6" />
+        </footer>
+      </div>
     </main>
   );
 }
 
 async function PublicPlans() {
-  const [plans, prices] = await Promise.all([getPlans(), getPremiumDisplayPrices().catch(() => ({ month: null, year: null }))]);
-  const premiumPrice = prices.month ? formatPrice(prices.month) : plans.premium.priceCents ? `$${(plans.premium.priceCents / 100).toFixed(2)}/month` : null;
+  const [plans, prices] = await Promise.all([getPlans(), getPremiumDisplayPrices().catch(() => ({}) as Awaited<ReturnType<typeof getPremiumDisplayPrices>>)]);
+  const premiumAmount = prices.month ? formatAmount(prices.month) : `$${PREMIUM_PRICE_USD}`;
   const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  const startButton = (label: string, primary: boolean) =>
+    hasClerk ? (
+      <HomeClerkAuthControls nextTarget="/billing" startLabel={label} />
+    ) : (
+      <Link
+        href="/do"
+        className={primary ? "rounded-full bg-teal-600 px-6 py-3 text-center text-sm font-medium text-white hover:bg-teal-700" : "rounded-full border border-teal-200 bg-white px-6 py-3 text-center text-sm font-medium text-teal-900 hover:bg-teal-50"}
+      >
+        {label}
+      </Link>
+    );
+
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10">
-      <section className="rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-7 text-white shadow-[0_24px_90px_rgba(15,23,42,0.24)]">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-200">Plans</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Free to start; Premium is ${PREMIUM_PRICE_USD} per month</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-200">
-          Start on the free plan and upgrade to Premium whenever you need more.
-        </p>
-      </section>
-      <PlanComparison free={plans.free} premium={plans.premium} currentPremium={false} premiumPrice={premiumPrice} signedOut />
-      <section className="flex flex-col items-center gap-3 rounded-[1.75rem] border border-teal-100 bg-white p-6 text-center shadow-sm">
-        <p className="text-sm text-slate-700">Create a free account to get started. You can upgrade from this page any time.</p>
-        {hasClerk ? (
-          <HomeClerkAuthControls nextTarget="/billing" startLabel="Get started" />
-        ) : (
-          <Link href="/do" className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700">Get started</Link>
-        )}
-        <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4">Back to About</Link>
-      </section>
+    <main className={PAGE_BACKGROUND}>
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
+        <PageHeading
+          eyebrow="Pricing"
+          title="Simple pricing for your AI assistant for work"
+          subtitle={`Start free, no card needed. Upgrade to Premium for ${premiumAmount} a month when you need more, and cancel any time.`}
+        />
+
+        <PlanCards
+          free={plans.free}
+          premium={plans.premium}
+          premiumAmount={premiumAmount}
+          currentPremium={false}
+          freeAction={<div className="flex flex-wrap justify-center gap-3">{startButton("Start free", false)}</div>}
+          premiumAction={
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex flex-wrap justify-center gap-3">{startButton("Get started", true)}</div>
+              <p className="text-xs text-slate-500">Create a free account, then upgrade from this page.</p>
+            </div>
+          }
+        />
+
+        <PlanComparison free={plans.free} premium={plans.premium} premiumAmount={premiumAmount} />
+
+        <footer className="pb-2 text-center">
+          <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">
+            Learn more about Mate-E
+          </Link>
+          <LegalLinks className="mt-6" />
+        </footer>
+      </div>
     </main>
+  );
+}
+
+function PageHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle: string }) {
+  return (
+    <header className="mx-auto max-w-3xl text-center">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">{eyebrow}</p>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">{title}</h1>
+      <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">{subtitle}</p>
+    </header>
+  );
+}
+
+/** Free and Premium side by side; the highlights come from the Plan table, so they match the gates. */
+function PlanCards({ free, premium, premiumAmount, currentPremium, freeAction, premiumAction }: {
+  free: PlanDefinition;
+  premium: PlanDefinition;
+  premiumAmount: string;
+  currentPremium: boolean;
+  freeAction: ReactNode;
+  premiumAction: ReactNode;
+}) {
+  const freeHighlights = [
+    "Free AI task list generator",
+    countText(free.features.projects, "projects"),
+    `${free.aiRequestsPerDay} AI requests a day`,
+    followUpHighlight(free.features.followUps),
+    briefingHighlight(free.features.briefing),
+  ];
+  const premiumHighlights = [
+    countText(premium.features.projects, "projects"),
+    `${premium.aiRequestsPerDay} AI requests a day`,
+    premium.features.calendarSync ? "Two-way Google Calendar sync" : null,
+    premium.features.gmail ? "Gmail reply tracking and drafts" : null,
+    followUpHighlight(premium.features.followUps),
+    briefingHighlight(premium.features.briefing),
+    `Project memory: ${memoryText(premium.features.memoryDays).toLowerCase()}`,
+  ].filter((item): item is string => Boolean(item));
+
+  return (
+    <section aria-label="Plans" className="mx-auto grid w-full max-w-4xl gap-5 md:grid-cols-2">
+      <article className={`${CARD} flex flex-col p-7 sm:p-8`}>
+        <h2 className="text-lg font-semibold text-slate-950">{free.name}</h2>
+        <p className="mt-1 text-sm text-slate-600">Everything you need to try Mate-E.</p>
+        <p className="mt-5 flex items-baseline gap-1.5">
+          <span className="text-4xl font-semibold tracking-tight text-teal-950">$0</span>
+          <span className="text-sm text-slate-500">forever</span>
+        </p>
+        <FeatureList items={freeHighlights} />
+        <div className="mt-auto pt-7">{freeAction}</div>
+      </article>
+
+      <article className="relative flex flex-col rounded-[2rem] border-2 border-teal-500 bg-white p-7 shadow-[0_24px_80px_rgba(15,118,110,0.14)] sm:p-8">
+        <span className="absolute -top-3 left-7 rounded-full bg-teal-600 px-3 py-1 text-xs font-semibold text-white">
+          {currentPremium ? "Your plan" : "Full workspace"}
+        </span>
+        <h2 className="text-lg font-semibold text-slate-950">{premium.name}</h2>
+        <p className="mt-1 text-sm text-slate-600">Everything in Free, plus:</p>
+        <p className="mt-5 flex items-baseline gap-1.5">
+          <span className="text-4xl font-semibold tracking-tight text-teal-950">{premiumAmount}</span>
+          <span className="text-sm text-slate-500">per month</span>
+        </p>
+        <FeatureList items={premiumHighlights} accent />
+        <div className="mt-auto pt-7">{premiumAction}</div>
+      </article>
+    </section>
+  );
+}
+
+function FeatureList({ items, accent = false }: { items: string[]; accent?: boolean }) {
+  return (
+    <ul className="mt-6 space-y-2.5 text-sm text-slate-700">
+      {items.map((item) => (
+        <li key={item} className="flex gap-2.5">
+          <svg viewBox="0 0 20 20" className={`mt-0.5 h-4 w-4 shrink-0 ${accent ? "text-teal-600" : "text-slate-400"}`} fill="currentColor" aria-hidden="true">
+            <path fillRule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" clipRule="evenodd" />
+          </svg>
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Free vs Premium, straight from the Plan table, so the page always matches the gates. */
+function PlanComparison({ free, premium, premiumAmount }: { free: PlanDefinition; premium: PlanDefinition; premiumAmount: string }) {
+  const tableRows: Array<{ label: string; free: string; premium: string }> = [
+    { label: "Projects", free: countText(free.features.projects, "projects"), premium: countText(premium.features.projects, "projects") },
+    { label: "AI requests", free: `${free.aiRequestsPerDay} a day`, premium: `${premium.aiRequestsPerDay} a day` },
+    { label: "AI task plans", free: "Included", premium: "Included" },
+    { label: "Project memory", free: memoryText(free.features.memoryDays), premium: memoryText(premium.features.memoryDays) },
+    { label: "Morning briefing", free: briefingText(free.features.briefing), premium: briefingText(premium.features.briefing) },
+    { label: "Google Calendar sync", free: free.features.calendarSync ? "Two-way" : "—", premium: premium.features.calendarSync ? "Two-way" : "—" },
+    { label: "Gmail for follow-ups", free: free.features.gmail ? "Included" : "—", premium: premium.features.gmail ? "Included" : "—" },
+    { label: "Follow-ups", free: followUpText(free.features.followUps), premium: followUpText(premium.features.followUps) },
+    {
+      label: "Scheduled instructions",
+      free: free.features.scheduledInstructions === null ? "Unlimited" : `${free.features.scheduledInstructions}`,
+      premium: premium.features.scheduledInstructions === null ? "Unlimited" : `Up to ${premium.features.scheduledInstructions}`,
+    },
+    {
+      label: "Background jobs",
+      free: free.features.agentJobsPerDay === null ? "Unlimited" : `${free.features.agentJobsPerDay} a day`,
+      premium: premium.features.agentJobsPerDay === null ? "Unlimited" : `${premium.features.agentJobsPerDay} a day`,
+    },
+  ];
+  return (
+    <section aria-labelledby="compare-heading" className={`${CARD} mx-auto w-full max-w-4xl p-6 sm:p-8`}>
+      <h2 id="compare-heading" className="text-center text-xl font-semibold tracking-tight text-teal-950 sm:text-2xl">Compare plans</h2>
+      <div className="mt-5 overflow-x-auto">
+        <table className="w-full text-left text-xs sm:text-sm">
+          <thead>
+            <tr className="border-b border-teal-100">
+              <th scope="col" className="py-3 pr-4 font-medium"><span className="sr-only">Feature</span></th>
+              <th scope="col" className="py-3 pr-4 font-semibold text-slate-950">{free.name}</th>
+              <th scope="col" className="py-3 font-semibold text-teal-800">{premium.name}<span className="block text-xs font-medium sm:inline sm:text-sm"><span className="hidden sm:inline"> · </span>{premiumAmount}/month</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {tableRows.map((item) => (
+              <tr key={item.label} className="border-b border-slate-100 last:border-0">
+                <th scope="row" className="py-3 pr-4 font-medium text-slate-700">{item.label}</th>
+                <td className="py-3 pr-4 text-slate-600">{item.free}</td>
+                <td className="py-3 font-medium text-slate-950">{item.premium}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -169,32 +375,28 @@ function pickSearchParam(value: string | string[] | undefined) {
 
 function buildBanner(checkoutState: string, isPremium: boolean) {
   if (checkoutState === "success" && isPremium) {
-    return {
-      tone: "success" as const,
-      message: "Premium is active for this account.",
-    };
+    return { tone: "success" as const, message: "Welcome to Premium. Everything is unlocked." };
   }
-
   if (checkoutState === "success") {
-    return {
-      tone: "warning" as const,
-      message: "Checkout completed. Stripe is still syncing the subscription state through the webhook.",
-    };
+    return { tone: "warning" as const, message: "Payment received. Your Premium access will switch on in a moment; refresh this page shortly." };
   }
-
   if (checkoutState === "canceled") {
-    return {
-      tone: "warning" as const,
-      message: "Checkout was canceled before payment completed.",
-    };
+    return { tone: "warning" as const, message: "Checkout was canceled. You haven't been charged." };
   }
-
   return null;
+}
+
+function statusLabel(status: string | null, isPremium: boolean, billingReady: boolean) {
+  if (!billingReady) return "Unavailable";
+  if (status === "trialing") return "Trial";
+  if (status === "past_due" || status === "unpaid") return "Payment due";
+  if (status === "canceled") return isPremium ? "Ends soon" : "Canceled";
+  return isPremium ? "Active" : "Free plan";
 }
 
 function formatPeriodEnd(value: Date | null) {
   if (!value) {
-    return "No active renewal date";
+    return "—";
   }
 
   return new Intl.DateTimeFormat("en-US", {
@@ -204,13 +406,16 @@ function formatPeriodEnd(value: Date | null) {
   }).format(value);
 }
 
-function formatPrice(price: DisplayPrice) {
-  const amount = new Intl.NumberFormat("en-US", {
+function formatAmount(price: DisplayPrice) {
+  return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: price.currency.toUpperCase(),
     minimumFractionDigits: price.amount % 100 ? 2 : 0,
   }).format(price.amount / 100);
-  return `${amount}/${price.interval}`;
+}
+
+function formatPrice(price: DisplayPrice) {
+  return `${formatAmount(price)}/${price.interval}`;
 }
 
 /** "Save 18%" when a year costs less than twelve months. */
@@ -232,61 +437,14 @@ function briefingText(value: "daily" | "weekly") {
   return value === "daily" ? "Every day" : "Weekly, on Mondays";
 }
 
-function followUpText(value: number | null) {
-  return value === null ? "Unlimited" : `${value} at a time`;
+function followUpHighlight(value: number | null) {
+  return value === null ? "Unlimited client follow-ups" : `Up to ${value} client follow-ups at a time`;
 }
 
-/** Free vs Premium, straight from the Plan table, so the page always matches the gates. */
-function PlanComparison({ free, premium, currentPremium, premiumPrice, signedOut = false }: {
-  free: PlanDefinition;
-  premium: PlanDefinition;
-  currentPremium: boolean;
-  premiumPrice: string | null;
-  signedOut?: boolean;
-}) {
-  const tableRows: Array<{ label: string; free: string; premium: string }> = [
-    { label: "Projects", free: countText(free.features.projects, "projects"), premium: countText(premium.features.projects, "projects") },
-    { label: "AI requests", free: `${free.aiRequestsPerDay} a day`, premium: `${premium.aiRequestsPerDay} a day` },
-    { label: "AI task plans", free: "Included", premium: "Included" },
-    { label: "Project memory", free: memoryText(free.features.memoryDays), premium: memoryText(premium.features.memoryDays) },
-    { label: "Morning briefing", free: briefingText(free.features.briefing), premium: briefingText(premium.features.briefing) },
-    { label: "Google Calendar sync", free: free.features.calendarSync ? "Two-way" : "Not included", premium: premium.features.calendarSync ? "Two-way" : "Not included" },
-    { label: "Gmail for follow-ups", free: free.features.gmail ? "Included" : "Not included", premium: premium.features.gmail ? "Included" : "Not included" },
-    { label: "Follow-ups", free: followUpText(free.features.followUps), premium: followUpText(premium.features.followUps) },
-    {
-      label: "Scheduled instructions",
-      free: free.features.scheduledInstructions === null ? "Unlimited" : `${free.features.scheduledInstructions}`,
-      premium: premium.features.scheduledInstructions === null ? "Unlimited" : `Up to ${premium.features.scheduledInstructions}`,
-    },
-    {
-      label: "Background jobs",
-      free: free.features.agentJobsPerDay === null ? "Unlimited" : `${free.features.agentJobsPerDay} a day`,
-      premium: premium.features.agentJobsPerDay === null ? "Unlimited" : `${premium.features.agentJobsPerDay} a day`,
-    },
-  ];
-  return (
-    <section aria-labelledby="compare-heading" className="rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <h2 id="compare-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Compare plans</h2>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[28rem] text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 text-slate-500">
-              <th scope="col" className="py-2 pr-4 font-medium"><span className="sr-only">Feature</span></th>
-              <th scope="col" className="py-2 pr-4 font-semibold text-slate-950">{free.name}{currentPremium || signedOut ? "" : " · your plan"}</th>
-              <th scope="col" className="py-2 font-semibold text-teal-800">{premium.name}{premiumPrice ? ` · ${premiumPrice}` : ""}{currentPremium ? " · your plan" : ""}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tableRows.map((item) => (
-              <tr key={item.label} className="border-b border-slate-100 last:border-0">
-                <th scope="row" className="py-2.5 pr-4 font-medium text-slate-700">{item.label}</th>
-                <td className="py-2.5 pr-4 text-slate-600">{item.free}</td>
-                <td className="py-2.5 text-slate-950">{item.premium}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
+function briefingHighlight(value: "daily" | "weekly") {
+  return value === "daily" ? "Morning briefing every day" : "Weekly morning briefing on Mondays";
+}
+
+function followUpText(value: number | null) {
+  return value === null ? "Unlimited" : `${value} at a time`;
 }

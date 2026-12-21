@@ -12,5 +12,5 @@ export const ABOUT_DESCRIPTION =
 
 /** Paid plan price shown in copy and structured data. */
 export const PREMIUM_PRICE_USD = "11.99";
-/** The same price as copy; keep in step with the Stripe price in STRIPE_PREMIUM_PRICE_ID. */
+/** The same price as copy; keep in step with PREMIUM_MONTHLY_PRICE_ID in lib/stripe.ts. */
 export const PREMIUM_PRICE_LABEL = `$${PREMIUM_PRICE_USD}/month`;

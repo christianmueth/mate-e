@@ -31,8 +31,15 @@ export function getAppUrl() {
   return "http://localhost:3000";
 }
 
+/**
+ * Premium's monthly Stripe price ($11.99/month). Kept in code, next to the price shown in
+ * lib/site.ts, so the page and checkout can't drift apart; it replaces the old
+ * STRIPE_PREMIUM_PRICE_ID environment variable, which is no longer read.
+ */
+export const PREMIUM_MONTHLY_PRICE_ID = "price_1Uov6kFqfIdVyPBDo5iobt5K";
+
 export function isStripeCheckoutConfigured() {
-  return Boolean(readEnv("STRIPE_SECRET_KEY") && readEnv("STRIPE_PREMIUM_PRICE_ID"));
+  return Boolean(readEnv("STRIPE_SECRET_KEY"));
 }
 
 export function isStripeBillingConfigured() {
@@ -40,7 +47,7 @@ export function isStripeBillingConfigured() {
 }
 
 export function getStripePremiumPriceId() {
-  return requireEnv("STRIPE_PREMIUM_PRICE_ID", "Stripe Premium price");
+  return PREMIUM_MONTHLY_PRICE_ID;
 }
 
 export function getStripeWebhookSecret() {
@@ -80,7 +87,7 @@ export async function getPremiumDisplayPrices(): Promise<Partial<Record<BillingI
   if (priceCache && Date.now() - priceCache.at < 600_000) return priceCache.prices;
   const prices: Partial<Record<BillingInterval, DisplayPrice>> = {};
   if (!isStripeCheckoutConfigured()) return prices;
-  const ids: Array<[BillingInterval, string]> = [["month", readEnv("STRIPE_PREMIUM_PRICE_ID")]];
+  const ids: Array<[BillingInterval, string]> = [["month", PREMIUM_MONTHLY_PRICE_ID]];
   if (readEnv("STRIPE_PREMIUM_ANNUAL_PRICE_ID")) ids.push(["year", readEnv("STRIPE_PREMIUM_ANNUAL_PRICE_ID")]);
   await Promise.all(ids.map(async ([interval, id]) => {
     try {
