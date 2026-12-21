@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { hasPremiumAccess } from "@/lib/billing";
+import { hasComplimentaryPremium } from "@/lib/complimentaryAccess";
 
 /**
  * Plans and entitlements (build guide, "Billing tiers and usage limits"). Every feature
@@ -110,24 +111,26 @@ export function clearPlanCache() {
   cache = null;
 }
 
-export type Entitlements = { userId: string; planId: PlanId; premium: boolean; internal: boolean; plan: PlanDefinition };
+export type Entitlements = { userId: string; planId: PlanId; premium: boolean; internal: boolean; complimentary: boolean; plan: PlanDefinition };
 
 /**
  * The plan a user is on. Premium when their subscription is active; the team's own
- * accounts (User.isInternal) get Premium too so they can use and test every feature.
+ * accounts (User.isInternal) get Premium too so they can use and test every feature,
+ * and so do complimentary accounts (lib/complimentaryAccess.ts).
  */
 export async function entitlementsFor(userId: string): Promise<Entitlements> {
   const [user, plans] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { plan: true, stripeSubscriptionStatus: true, stripeCurrentPeriodEnd: true, isInternal: true },
+      select: { clerkUserId: true, plan: true, stripeSubscriptionStatus: true, stripeCurrentPeriodEnd: true, isInternal: true },
     }).catch(() => null),
     getPlans(),
   ]);
   const internal = Boolean(user?.isInternal);
   const paying = user?.plan === "PREMIUM" || hasPremiumAccess(user?.stripeSubscriptionStatus ?? null, user?.stripeCurrentPeriodEnd ?? null);
-  const planId: PlanId = paying || internal ? "premium" : "free";
-  return { userId, planId, premium: planId === "premium", internal, plan: plans[planId] };
+  const complimentary = !paying && !internal && (await hasComplimentaryPremium(user?.clerkUserId));
+  const planId: PlanId = paying || internal || complimentary ? "premium" : "free";
+  return { userId, planId, premium: planId === "premium", internal, complimentary, plan: plans[planId] };
 }
 
 export type BooleanFeature = "calendarSync" | "gmail" | "dailyBriefing";

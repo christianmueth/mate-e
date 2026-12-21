@@ -1,6 +1,5 @@
-import { hasPremiumAccess } from "@/lib/billing";
 import { getUserBillingState, prisma } from "@/lib/db";
-import { getPlans, remainingAi } from "@/lib/entitlements";
+import { entitlementsFor, getPlans, remainingAi } from "@/lib/entitlements";
 
 export const FREE_TUTOR_CHAT_DAILY_LIMIT = 5;
 export const FREE_PRESENTATION_PLAN_DAILY_LIMIT = 2;
@@ -85,9 +84,6 @@ export async function getScheduleAssistEntitlement(clerkUserId: string): Promise
 
 async function getUsageEntitlement(clerkUserId: string, options: UsageEntitlementOptions): Promise<UsageEntitlement> {
   const billingState = await getUserBillingState(clerkUserId);
-  const premiumActive = billingState.plan === "premium"
-    || hasPremiumAccess(billingState.stripeSubscriptionStatus, billingState.stripeCurrentPeriodEnd);
-
   if (!billingState.userId) {
     return {
       plan: "free",
@@ -100,6 +96,7 @@ async function getUsageEntitlement(clerkUserId: string, options: UsageEntitlemen
     };
   }
 
+  const { premium: premiumActive } = await entitlementsFor(billingState.userId);
   const { start, end } = getTodayRange();
   const dailyCount = await prisma.reasoningRun.count({
     where: {

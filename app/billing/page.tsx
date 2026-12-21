@@ -69,6 +69,9 @@ export default async function BillingPage({
   const annualSavings = prices.month && prices.year ? savingsLabel(prices.month, prices.year) : null;
   // Team accounts get Premium features without a subscription.
   const internalAccess = Boolean(entitlements?.internal && !isPremium);
+  // Complimentary accounts too, and they are shown as Premium with nothing to pay.
+  const complimentary = Boolean(entitlements?.complimentary && !isPremium);
+  const onPremium = isPremium || complimentary;
   const banner = buildBanner(checkoutState, isPremium);
   const billingReady = billingState.billingColumnsReady;
   const premiumAmount = prices.month ? formatAmount(prices.month) : `$${PREMIUM_PRICE_USD}`;
@@ -81,8 +84,8 @@ export default async function BillingPage({
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
         <PageHeading
           eyebrow="Plans & billing"
-          title={isPremium ? "You're on Mate-E Premium" : "Upgrade your AI assistant for work"}
-          subtitle={isPremium ? "Thanks for supporting Mate-E. Manage your subscription below." : `Free to start. Premium is ${premiumAmount} a month, and you can cancel any time.`}
+          title={onPremium ? "You're on Mate-E Premium" : "Upgrade your AI assistant for work"}
+          subtitle={complimentary ? "Your account includes every Premium feature at no charge." : isPremium ? "Thanks for supporting Mate-E. Manage your subscription below." : `Free to start. Premium is ${premiumAmount} a month, and you can cancel any time.`}
         />
 
         {banner ? (
@@ -99,11 +102,11 @@ export default async function BillingPage({
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Your plan</p>
               <h2 id="your-plan" className="mt-1 text-2xl font-semibold tracking-tight text-teal-950">
-                {isPremium ? "Premium" : internalAccess ? "Free · team account with Premium features" : "Free"}
+                {onPremium ? "Premium" : internalAccess ? "Free · team account with Premium features" : "Free"}
               </h2>
             </div>
-            <span className={`rounded-full px-3 py-1 text-xs font-medium ${isPremium ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700"}`}>
-              {statusLabel(billingState.stripeSubscriptionStatus, isPremium, billingReady)}
+            <span className={`rounded-full px-3 py-1 text-xs font-medium ${onPremium ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700"}`}>
+              {complimentary ? "Complimentary" : statusLabel(billingState.stripeSubscriptionStatus, isPremium, billingReady)}
             </span>
           </div>
 
@@ -122,7 +125,7 @@ export default async function BillingPage({
             ) : null}
             <div>
               <dt className="text-slate-500">{isPremium ? "Renews or ends on" : "Billing"}</dt>
-              <dd className="mt-1 font-medium text-slate-950">{isPremium ? formatPeriodEnd(billingState.stripeCurrentPeriodEnd) : "No subscription"}</dd>
+              <dd className="mt-1 font-medium text-slate-950">{isPremium ? formatPeriodEnd(billingState.stripeCurrentPeriodEnd) : complimentary ? "No charge" : "No subscription"}</dd>
             </div>
           </dl>
 
@@ -134,7 +137,9 @@ export default async function BillingPage({
 
           <div className="mt-6 flex flex-col gap-4 border-t border-teal-50 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-slate-600">
-              {isPremium
+              {complimentary
+                ? "You have full Premium access, so there is nothing to pay or set up."
+                : isPremium
                 ? "Update your card, download invoices or cancel in the secure Stripe portal."
                 : hasSubscriptionHistory
                   ? `Your Premium subscription has ended. Upgrade again for ${premiumAmount} a month.`
@@ -150,6 +155,7 @@ export default async function BillingPage({
                 priceLabels={priceLabels}
                 annualSavings={annualSavings}
                 compactUpgrade
+                showUpgrade={!complimentary}
                 portalLabel={isPremium ? "Manage subscription" : "Past invoices"}
               />
             </div>
@@ -160,9 +166,9 @@ export default async function BillingPage({
           free={plans.free}
           premium={plans.premium}
           premiumAmount={premiumAmount}
-          currentPremium={isPremium}
+          currentPremium={onPremium}
           premiumAction={
-            isPremium ? (
+            onPremium ? (
               <p className="rounded-full bg-teal-50 px-5 py-3 text-center text-sm font-medium text-teal-900">Your current plan</p>
             ) : (
               <BillingActions
@@ -179,7 +185,7 @@ export default async function BillingPage({
           }
           freeAction={
             <p className="rounded-full border border-slate-200 bg-white px-5 py-3 text-center text-sm font-medium text-slate-600">
-              {isPremium ? "Included in Premium" : "Your current plan"}
+              {onPremium ? "Included in Premium" : "Your current plan"}
             </p>
           }
         />

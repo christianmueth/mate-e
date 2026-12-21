@@ -1,7 +1,8 @@
 export type FaqItem = { question: string; answer: string };
 
 /**
- * A visible list of questions and answers, plus matching FAQPage structured data.
+ * Questions that open and close to show their answers (native <details>, so it works without
+ * JavaScript and the answers stay in the HTML for search engines), plus matching FAQPage structured data.
  * The answers are plain text so the structured data says exactly what the page shows.
  */
 export default function FaqSection({ id, title, items, className = "" }: { id: string; title: string; items: FaqItem[]; className?: string }) {
@@ -18,14 +19,19 @@ export default function FaqSection({ id, title, items, className = "" }: { id: s
   return (
     <section aria-labelledby={id} className={`mx-auto w-full max-w-3xl rounded-[2rem] border border-teal-100 bg-white/90 p-6 text-left shadow-sm sm:p-8 ${className}`}>
       <h2 id={id} className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">{title}</h2>
-      <dl className="mt-6 divide-y divide-teal-50">
+      <div className="mt-6 divide-y divide-teal-100">
         {items.map((item) => (
-          <div key={item.question} className="py-4 first:pt-0 last:pb-0">
-            <dt className="font-semibold text-slate-950">{item.question}</dt>
-            <dd className="mt-1.5 text-sm leading-6 text-slate-600">{item.answer}</dd>
-          </div>
+          <details key={item.question} className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl py-4 font-semibold text-slate-950 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 [&::-webkit-details-marker]:hidden">
+              {item.question}
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-teal-600 transition-transform group-open:rotate-180 motion-reduce:transition-none">
+                <path d="m5 7.5 5 5 5-5" />
+              </svg>
+            </summary>
+            <p className="pb-5 pr-9 text-sm leading-6 text-slate-600">{item.answer}</p>
+          </details>
         ))}
-      </dl>
+      </div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
     </section>
   );
