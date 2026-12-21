@@ -1,5 +1,5 @@
 import { getUserBillingState, prisma } from "@/lib/db";
-import { entitlementsFor, getPlans, remainingAi } from "@/lib/entitlements";
+import { entitlementsFor, getPlans, remainingAi, usageWindowStart } from "@/lib/entitlements";
 
 export const FREE_TUTOR_CHAT_DAILY_LIMIT = 5;
 export const FREE_PRESENTATION_PLAN_DAILY_LIMIT = 2;
@@ -140,5 +140,6 @@ function getTodayRange() {
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
-  return { start, end };
+  const counted = usageWindowStart(new Date());
+  return { start: counted > start ? counted : start, end };
 }

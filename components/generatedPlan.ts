@@ -1,12 +1,12 @@
 /**
  * A plan from the homepage's free task list generator, and the hand-off that carries it
- * through sign-up: the homepage stores it in localStorage, and the Do page offers to add
- * it to the active project (PendingPlanImport).
+ * to the Do page: the homepage stores each new plan in localStorage, and the Do page offers
+ * to add it to the active project or dismiss it (PendingPlanImport).
  */
 
 export type GeneratedPlan = { title: string; steps: Array<{ task: string; detail: string }> };
 
-const PENDING_PLAN_KEY = "mate-e:pending-plan";
+export const PENDING_PLAN_KEY = "mate-e:pending-plan";
 /** A plan left behind longer than this is dropped instead of offered. */
 const PENDING_PLAN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 

@@ -177,6 +177,21 @@ export function startOfUtcDay(now: Date) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
+/**
+ * Daily allowances were reset for everyone at this moment: earlier usage no longer counts, but
+ * stays recorded for metrics. To reset again, set USAGE_RESET_AT (an ISO date and time) or
+ * change this value. It has no effect once that UTC day is over.
+ */
+const USAGE_RESET_AT = "2026-12-21T06:48:00Z";
+
+/** Where today's usage counting starts: midnight UTC, or the latest reset if that is later. */
+export function usageWindowStart(now: Date) {
+  const midnight = startOfUtcDay(now);
+  const reset = new Date(process.env.USAGE_RESET_AT || USAGE_RESET_AT);
+  // A mistyped or future reset is ignored, so it can't switch the limits off.
+  return reset > midnight && reset <= now ? reset : midnight;
+}
+
 export type AiAllowance = { planId: PlanId; premium: boolean; limit: number; used: number; remaining: number };
 
 /**
@@ -188,7 +203,7 @@ export async function remainingAi(userId: string, now = new Date()): Promise<AiA
   const [{ planId, premium, plan }, events] = await Promise.all([
     entitlementsFor(userId),
     prisma.analyticsEvent.findMany({
-      where: { userId, name: "ai_request", createdAt: { gte: startOfUtcDay(now) } },
+      where: { userId, name: "ai_request", createdAt: { gte: usageWindowStart(now) } },
       select: { properties: true },
       take: 2000,
     }).catch(() => [] as Array<{ properties: unknown }>),

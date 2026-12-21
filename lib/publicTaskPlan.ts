@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { callLLMResult } from "@/lib/aiClient";
 import { track } from "@/lib/analytics";
 import { prisma } from "@/lib/db";
-import { startOfUtcDay } from "@/lib/entitlements";
+import { usageWindowStart } from "@/lib/entitlements";
 
 /**
  * The free task list generator, shared by the homepage (/api/public/task-plan) and the public
@@ -68,7 +68,7 @@ export async function takeAnonymousAllowance(
   ipHash: string,
   limits: { perVisitor: number; siteWide: number },
 ): Promise<"ok" | "visitor" | "site"> {
-  const since = startOfUtcDay(new Date());
+  const since = usageWindowStart(new Date());
   const [byVisitor, siteWide] = await Promise.all([
     prisma.analyticsEvent.count({ where: { name: event, createdAt: { gte: since }, properties: { path: ["ipHash"], equals: ipHash } } }),
     prisma.analyticsEvent.count({ where: { name: event, createdAt: { gte: since } } }),
