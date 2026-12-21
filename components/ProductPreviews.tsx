@@ -200,7 +200,7 @@ export function DocumentPreview() {
             </div>
           ))}
         </div>
-        <div className={card}>
+        <div className={`${card} hidden sm:block`}>
           <p className="text-[11px] font-semibold text-slate-950">Edit with Mate-E</p>
           <p className="mt-0.5 text-[9px] leading-3 text-slate-500">Describe a change, or pick one. You&rsquo;ll see the result before anything is saved.</p>
           <div className="mt-2 flex flex-wrap gap-1">
@@ -278,13 +278,15 @@ export function PresentationPreview() {
           </div>
           <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2.5 py-0.5 text-[9px] font-medium text-white">Download PowerPoint</span>
         </div>
-        <div className="mt-2 overflow-hidden rounded-lg border border-slate-200"><SlideView slide={SAMPLE_DECK[0]} theme="ocean" index={0} thumbnail /></div>
-        <div className="mt-2 grid grid-cols-4 gap-1.5">
+        <div className="mt-2 grid gap-2 lg:grid-cols-[1fr_6rem]">
+        <div className="self-start overflow-hidden rounded-lg border border-slate-200"><SlideView slide={SAMPLE_DECK[0]} theme="ocean" index={0} thumbnail /></div>
+        <div className="grid grid-cols-4 content-between gap-1.5 lg:grid-cols-1">
           {SAMPLE_DECK.map((slide, index) => (
             <div key={slide.title} className={`overflow-hidden rounded border-2 ${index ? "border-slate-200" : "border-teal-500"}`}><SlideView slide={slide} theme="ocean" index={index} thumbnail /></div>
           ))}
         </div>
-        <p className="mt-2 text-[10px] leading-4 text-slate-600"><span className="font-semibold text-slate-900">Speaker notes:</span> Welcome everyone. Start with the deadline, then why it&rsquo;s realistic.</p>
+        </div>
+        <p className="mt-2 text-[10px] lg:hidden leading-4 text-slate-600"><span className="font-semibold text-slate-900">Speaker notes:</span> Welcome everyone. Start with the deadline, then why it&rsquo;s realistic.</p>
       </div>
     </BrowserFrame>
   );
