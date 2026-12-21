@@ -6,6 +6,7 @@ import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
+import AiSurface from "@/components/AiSurface";
 import Reveal from "@/components/Reveal";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
@@ -117,12 +118,13 @@ export default function AboutPage() {
   const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
-    <main className="bg-[radial-gradient(circle_at_top,rgba(45,212,191,0.12),transparent_42%),linear-gradient(180deg,#f7fffd_0%,#ffffff_100%)] px-4 py-10 sm:px-6 sm:py-14">
+    <AiSurface>
+    <main className="px-4 py-10 sm:px-6 sm:py-14">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 sm:gap-14">
-        <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/90 p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
+        <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <Image src="/logo.png" alt="Mate-E logo" width={160} height={160} className="h-28 w-28 sm:h-40 sm:w-40" priority />
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-teal-700">Mate-E</p>
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">AI productivity software for consultants and small businesses</h1>
+          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">AI productivity software for consultants and small businesses</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
             Your personal AI assistant for work. Mate-E plans your tasks, finds time for them, and helps you follow through.
           </p>
@@ -144,7 +146,7 @@ export default function AboutPage() {
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {AUDIENCES.map((audience, index) => (
               <Reveal key={audience.title} delay={index * 120}>
-                <div className="h-full rounded-2xl border border-teal-200 bg-teal-100/60 p-5 text-center">
+                <div className="ai-card glow-card h-full rounded-2xl border border-teal-200 bg-white p-5 text-center shadow-sm">
                   <h3 className="font-semibold text-teal-950">{audience.title}</h3>
                   <p className="mt-1.5 text-sm leading-6 text-slate-700">{audience.body}</p>
                 </div>
@@ -160,7 +162,7 @@ export default function AboutPage() {
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((feature, index) => (
               <Reveal key={feature.title} effect="pop" delay={(index % 3) * 120}>
-                <div className="glow-card flex h-full flex-col rounded-2xl border border-teal-100 bg-white p-5 shadow-sm">
+                <div className="ai-card glow-card flex h-full flex-col rounded-2xl border border-teal-100 bg-white p-5 shadow-sm">
                   <span className="glow-card-icon flex h-11 w-11 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
                       <path d={feature.icon} />
@@ -188,7 +190,7 @@ export default function AboutPage() {
         </Reveal>
 
         <Reveal className="grid gap-4 md:grid-cols-2">
-          <section aria-labelledby="pricing" className="rounded-[2rem] border border-teal-100 bg-white/90 p-6 shadow-sm sm:p-8">
+          <section aria-labelledby="pricing" className="ai-card glow-card h-full rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Pricing</p>
             <h2 id="pricing" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Free to start; Premium is ${PREMIUM_PRICE_USD} per month</h2>
             <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
@@ -198,7 +200,7 @@ export default function AboutPage() {
               See plans
             </Link>
           </section>
-          <section aria-labelledby="founder" className="rounded-[2rem] border border-teal-100 bg-white/90 p-6 shadow-sm sm:p-8">
+          <section aria-labelledby="founder" className="ai-card glow-card h-full rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Meet the founder</p>
             <h2 id="founder" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Christian Mueth</h2>
             <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
@@ -217,7 +219,7 @@ export default function AboutPage() {
           </Reveal>
           <div className="mt-6 grid items-start gap-4 md:grid-cols-2">
             <Reveal effect="pop">
-              <section aria-labelledby="google-calendar" className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+              <section aria-labelledby="google-calendar" className="ai-card rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
                 <h3 id="google-calendar" className="text-xl font-semibold tracking-tight text-slate-950">Google Calendar</h3>
                 <p className="mt-2 text-sm leading-6 text-slate-700">One schedule in both places.</p>
                 <ul className="mt-3 space-y-1.5 text-sm leading-6 text-slate-700">
@@ -255,7 +257,7 @@ export default function AboutPage() {
               </section>
             </Reveal>
             <Reveal effect="pop" delay={120}>
-              <section aria-labelledby="gmail" className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+              <section aria-labelledby="gmail" className="ai-card rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
                 <h3 id="gmail" className="text-xl font-semibold tracking-tight text-slate-950">Gmail</h3>
                 <p className="mt-2 text-sm leading-6 text-slate-700">Keep track of who you’re waiting on.</p>
                 <ul className="mt-3 space-y-1.5 text-sm leading-6 text-slate-700">
@@ -294,18 +296,18 @@ export default function AboutPage() {
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <Link href="/privacy" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:bg-teal-50/40">
+          <Link href="/privacy" className="ai-card glow-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-semibold text-slate-950">Privacy Policy</h2>
             <p className="mt-1.5 text-sm leading-6 text-slate-600">What we collect, how we use it, and how to export or delete your data.</p>
           </Link>
-          <Link href="/terms" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-200 hover:bg-teal-50/40">
+          <Link href="/terms" className="ai-card glow-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-semibold text-slate-950">Terms of Service</h2>
             <p className="mt-1.5 text-sm leading-6 text-slate-600">The terms for using Mate-E, including plans and billing.</p>
           </Link>
         </section>
 
         <Reveal>
-        <section className="flex flex-col items-center gap-4 rounded-[2rem] border border-teal-100 bg-white/90 p-7 text-center shadow-sm">
+        <section className="flex flex-col items-center ai-card ai-ring gap-4 rounded-[2rem] border border-teal-100 bg-white p-7 text-center shadow-sm">
           <h2 className="text-xl font-semibold text-teal-950 sm:text-2xl">Ready to move things forward?</h2>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
@@ -325,5 +327,6 @@ export default function AboutPage() {
         </footer>
       </div>
     </main>
+    </AiSurface>
   );
 }

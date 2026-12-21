@@ -1,5 +1,6 @@
 "use client";
 
+import Skeleton from "@/components/Skeleton";
 import { useEffect, useState } from "react";
 
 /**
@@ -51,7 +52,7 @@ export default function WelcomeBackCard({ projectId, since }: { projectId: strin
         ) : null}
       </div>
       {state === "loading" ? (
-        <p className="mt-2 text-sm text-cyan-900/80">Catching you up…</p>
+        <Skeleton label="Catching you up…" rows={1} className="mt-3" rowClassName="h-14" />
       ) : (
         <dl className="mt-3 grid gap-2 sm:grid-cols-3">
           {(lines ?? []).map((line, index) => (

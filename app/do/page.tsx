@@ -122,7 +122,7 @@ export default async function WorkspacePage() {
       <AgentJobsCard />
 
       <details className="group">
-        <summary className="cursor-pointer list-none px-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
+        <summary className="ai-card w-fit cursor-pointer list-none rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600 shadow-sm hover:text-teal-900 [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>
           Memory and schedules
         </summary>

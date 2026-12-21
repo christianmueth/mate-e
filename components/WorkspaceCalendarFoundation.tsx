@@ -2,6 +2,8 @@
 
 import { FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import Skeleton from "@/components/Skeleton";
+import SectionIcon from "@/components/SectionIcon";
 import CalendarPlanningAssistant, { type ScheduleDraft, type SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import TimeGrid from "@/components/calendar/TimeGrid";
 import GoogleCalendarPanel from "@/components/calendar/GoogleCalendarPanel";
@@ -392,7 +394,7 @@ export default function WorkspaceCalendarFoundation({
           <button type="button" onClick={() => exportCalendar(visibleEvents)} className="ml-auto text-xs font-medium text-slate-500 hover:text-slate-900">Export .ics</button>
         </div>
 
-        {loading ? <p className="mt-5 text-sm text-slate-600">Loading calendar…</p> : view === "month" ? (
+        {loading ? <Skeleton label="Loading calendar…" rows={6} className="mt-5" rowClassName="h-14" /> : view === "month" ? (
           <div className="mt-4">
             <div className="grid grid-cols-7 gap-1 pb-1 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               {displayedDates.slice(0, 7).map((date) => <span key={date.getDay()}>{new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date)}</span>)}
@@ -601,7 +603,7 @@ function DayAgenda({
 }) {
   const total = occurrences.filter((occurrence) => !occurrence.event.allDay).reduce((sum, occurrence) => sum + minutesBetween(occurrence.start, occurrence.end), 0);
   return (
-    <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+    <aside className="rounded-2xl border border-teal-100 bg-teal-50/40 p-4">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-sm font-semibold text-slate-950">{occurrences.length ? `${occurrences.length} event${occurrences.length === 1 ? "" : "s"}` : "Nothing scheduled"}</p>
         {total ? <p className="text-xs text-slate-500">{formatDuration(total)} booked</p> : null}
@@ -656,7 +658,7 @@ function ProjectTasksPanel({
     <section className="ai-card rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Goals in {project?.title ?? "this project"}</p>
+          <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="goals" />Goals in {project?.title ?? "this project"}</p>
           <h3 className="mt-1 text-lg font-semibold text-slate-950">Put events for your goals on the calendar</h3>
         </div>
       </div>
@@ -679,7 +681,7 @@ function ProjectTasksPanel({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => onSchedule(task)} className="rounded-full bg-violet-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-800">Schedule with Mate-E</button>
+                    <button type="button" onClick={() => onSchedule(task)} className="rounded-full bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800">Schedule with Mate-E</button>
                     <button type="button" onClick={() => onAddEvent(task)} className={smallButton}>Add event</button>
                     {linked.length ? <button type="button" onClick={() => onShowEvents(task)} aria-pressed={showing} className={showing ? smallButtonActive : smallButton}>{showing ? "Showing on calendar" : "Show on calendar"}</button> : null}
                   </div>

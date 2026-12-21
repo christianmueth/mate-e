@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { CaptureSummary } from "@/lib/captures";
+import Skeleton from "@/components/Skeleton";
+import SectionIcon from "@/components/SectionIcon";
 import { captureHref } from "@/lib/routes";
 import { confirmDialog } from "@/components/AppDialog";
 
@@ -67,7 +69,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-slate-950">Capture briefings</h2>
+        <h2 className="flex items-center gap-2.5 text-sm font-semibold text-slate-950"><SectionIcon name="library" />Capture briefings</h2>
         {captures && captures.length ? <span className="text-xs text-slate-500">{captures.length}{captures.length >= 50 ? "+" : ""}</span> : null}
       </div>
       <input
@@ -81,9 +83,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
 
       <div className={compact ? "mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto" : "mt-3 max-h-[420px] min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"}>
         {loading ? (
-          <div className="space-y-2" aria-hidden>
-            {[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-slate-100" />)}
-          </div>
+          <Skeleton label="Loading your capture briefings…" className="" rowClassName="h-16" />
         ) : error && !captures?.length ? (
           <p className="text-sm text-rose-700">{error}</p>
         ) : !captures?.length ? (
@@ -97,7 +97,7 @@ export default function CaptureLibrary({ currentId, compact = false, refreshKey 
               <div
                 key={capture.id}
                 className={active
-                  ? "group relative rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2.5"
+                  ? "group relative rounded-2xl border border-teal-300 bg-teal-50 px-3 py-2.5"
                   : "group relative rounded-2xl border border-slate-200 bg-white px-3 py-2.5 hover:border-slate-300 hover:bg-slate-50"
                 }
               >

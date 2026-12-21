@@ -291,7 +291,7 @@ export default function BriefingCard() {
           </div>
         </section>
       ) : payload.briefing.enabled ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
+        <section className="ai-card flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
           <p className="text-sm text-slate-700">
             <span className="font-medium text-slate-950">Morning briefing</span> ·{" "}
             {payload.briefingFrequency === "weekly" ? (

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import SectionIcon from "@/components/SectionIcon";
 import { browserTimeZone, fetchBriefings, SCHEDULES_CHANGED_EVENT, type BriefingsPayload, type InstructionView } from "@/components/BriefingCard";
 
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -112,7 +113,7 @@ export default function ScheduledInstructionsCard() {
 
   return (
     <section aria-labelledby="schedules-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <h2 id="schedules-heading" className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Scheduled</h2>
+      <h2 id="schedules-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="schedule" />Scheduled</h2>
       <p className="mt-1 text-sm text-slate-600">Things Mate-E does on its own, on a schedule. Results show at the top of this page{emailWorks && briefing.emailEnabled ? " and by email" : ""}.</p>
 
       <div className="mt-4 rounded-2xl bg-slate-50 p-4">

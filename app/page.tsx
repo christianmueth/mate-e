@@ -8,6 +8,7 @@ import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
+import AiSurface from "@/components/AiSurface";
 import Reveal from "@/components/Reveal";
 import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SHARE_DESCRIPTION, SHARE_TITLE, shareMetadata, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -98,8 +99,9 @@ export default async function Home({
   const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   return (
-    <main className="flex min-h-[calc(100vh-64px)] flex-col items-center justify-center gap-8 bg-[radial-gradient(circle_at_top,rgba(45,212,191,0.12),transparent_42%),linear-gradient(180deg,#f7fffd_0%,#ffffff_100%)] px-6 py-10">
-      <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 rounded-[2.5rem] border border-teal-100 bg-white/88 p-8 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] backdrop-blur sm:p-12">
+    <AiSurface>
+    <main className="flex min-h-[calc(100vh-64px)] flex-col items-center justify-center gap-8 px-6 py-10">
+      <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-8 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
         <Image
           src="/logo.png"
           alt="Mate-E logo"
@@ -109,7 +111,7 @@ export default async function Home({
           priority
         />
         <div className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-teal-950 sm:text-5xl">Your Personal AI Assistant for Work</h1>
+          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">Your Personal AI Assistant for Work</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
             Plan projects, manage tasks, schedule your day and never lose track of a client follow-up.
           </p>
@@ -126,7 +128,7 @@ export default async function Home({
           example={
             <Reveal effect="pop" className="pop-in mt-6">
               <details className="group">
-                <summary className="glow-card flex cursor-pointer list-none items-center gap-4 rounded-[1.6rem] border border-teal-200 bg-white p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:p-5 [&::-webkit-details-marker]:hidden">
+                <summary className="ai-card glow-card flex cursor-pointer list-none items-center gap-4 rounded-[1.6rem] border border-teal-200 bg-white p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:p-5 [&::-webkit-details-marker]:hidden">
                   <span className="glow-card-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
                       <path d="M12 3l1.8 5.2L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800L12 3Zm7 13v4m-2-2h4" />
@@ -144,7 +146,7 @@ export default async function Home({
                     </svg>
                   </span>
                 </summary>
-                <div className="pop-open mt-3 rounded-[1.6rem] border border-teal-100 bg-teal-50/50 p-5 sm:p-6">
+                <div className="ai-card pop-open mt-3 rounded-[1.6rem] border border-teal-100 bg-white p-5 sm:p-6">
                   <h3 className="text-base font-semibold text-teal-950">Your AI-generated action plan</h3>
                   <ol className="mt-3 space-y-2">
                     {EXAMPLE_PLAN.steps.map((step, index) => (
@@ -199,6 +201,7 @@ export default async function Home({
         <p className="mt-2 text-center text-xs text-slate-400">© {new Date().getFullYear()} Mate-E</p>
       </footer>
     </main>
+    </AiSurface>
   );
 }
 

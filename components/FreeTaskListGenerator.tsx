@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import Skeleton from "@/components/Skeleton";
 import { addStepsAsGoals, downloadPlanPdf, isSignedInBrowser, keepPendingSteps, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 const EXAMPLES: Array<{ label: string; goal: string }> = [
@@ -113,6 +114,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
         <label htmlFor="free-goal" className="text-sm font-medium text-slate-700">
           What do you want to accomplish?
         </label>
+        <div className={`ai-composer ${loading ? "ai-composer-busy" : ""}`} style={{ borderRadius: "1.6rem" }}>
         <input
           id="free-goal"
           type="text"
@@ -120,8 +122,9 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
           maxLength={200}
           onChange={(event) => setGoal(event.target.value)}
           placeholder="e.g. Win three new clients"
-          className="w-full rounded-[1.6rem] border border-teal-200 bg-white px-5 py-4 text-lg text-teal-950 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:ring-2 focus:ring-teal-100"
+          className="block w-full rounded-[1.5rem] bg-white px-5 py-4 text-lg text-teal-950 outline-none placeholder:text-slate-400"
         />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {EXAMPLES.map((option) => (
             <button
@@ -149,12 +152,17 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
       <div aria-live="polite">
         {error ? <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{error}</p> : null}
 
-        {plan ? (
-          <div className="mt-6 rounded-[1.6rem] border border-teal-100 bg-teal-50/40 p-5 sm:p-6">
+        {loading ? (
+          <div className="ai-rise mt-6 rounded-[1.6rem] border border-teal-100 bg-white p-5 sm:p-6">
+            <p className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="ai-dots"><i /><i /><i /></span><span className="ai-shimmer">Building your plan…</span></p>
+            <Skeleton label="" rows={4} rowClassName="h-11" />
+          </div>
+        ) : plan ? (
+          <div className="ai-card ai-rise mt-6 rounded-[1.6rem] border border-teal-100 bg-white p-5 shadow-sm sm:p-6">
             <h3 className="text-lg font-semibold text-teal-950">{plan.title}</h3>
             <ol className="mt-4 space-y-3">
               {plan.steps.map((step, index) => (
-                <li key={`${index}-${step.task}`} className="flex items-start gap-3">
+                <li key={`${index}-${step.task}`} className="ai-rise flex items-start gap-3" style={{ animationDelay: `${index * 0.07}s` }}>
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xs font-semibold text-white">
                     {index + 1}
                   </span>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import Skeleton from "@/components/Skeleton";
 import ChatHistoryMenu from "@/components/ChatHistoryMenu";
 import HandoffSheet from "@/components/HandoffSheet";
 import MarkdownText from "@/components/MarkdownText";
@@ -259,7 +260,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
 
       <div className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
         {loading ? (
-          <p className="text-sm text-slate-500">Loading conversation…</p>
+          <Skeleton label="Loading conversation…" rows={2} className="" />
         ) : turns.length === 0 ? (
           <p className="text-sm text-slate-600">
             Try “Give me ideas to get my first 10 customers”, “I’m stuck on the pricing page, help me think”, or one of the quick actions below.
@@ -424,11 +425,11 @@ function SuggestionList({ turn, busyKey, disabled, onAdd }: { turn: Turn; busyKe
   const open = suggestions.map((item, index) => (item.taskId ? -1 : index)).filter((index) => index >= 0);
   const busy = Boolean(busyKey?.startsWith(`${turn.id}:`));
   return (
-    <div className="rounded-xl border border-violet-200 bg-white p-2.5">
+    <div className="rounded-xl border border-teal-200 bg-white p-2.5">
       <div className="flex items-center justify-between gap-2 px-1">
-        <p className="text-xs font-semibold text-violet-900">Suggested goals</p>
+        <p className="text-xs font-semibold text-teal-900">Suggested goals</p>
         {open.length > 1 ? (
-          <button type="button" disabled={busy || disabled} onClick={() => onAdd(open)} className="rounded-full px-2 py-0.5 text-xs font-medium text-violet-800 hover:bg-violet-50 disabled:opacity-50">
+          <button type="button" disabled={busy || disabled} onClick={() => onAdd(open)} className="rounded-full px-2 py-0.5 text-xs font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-50">
             Add all
           </button>
         ) : null}
@@ -448,7 +449,7 @@ function SuggestionList({ turn, busyKey, disabled, onAdd }: { turn: Turn; busyKe
                 disabled={busy || disabled}
                 onClick={() => onAdd([index])}
                 aria-label={`Add goal ${item.title}`}
-                className="shrink-0 rounded-full bg-violet-700 px-3 py-1 text-xs font-medium text-white hover:bg-violet-800 disabled:opacity-50"
+                className="shrink-0 rounded-full bg-teal-700 px-3 py-1 text-xs font-medium text-white hover:bg-teal-800 disabled:opacity-50"
               >
                 {busyKey === `${turn.id}:${index}` ? "Adding…" : "+ Add"}
               </button>

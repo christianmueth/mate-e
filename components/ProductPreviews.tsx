@@ -27,7 +27,7 @@ export function BrowserFrame({ url, label, children }: { url: string; label: str
         <span className="text-xs font-semibold text-teal-950">Mate-E</span>
         <span className="flex items-center gap-1.5">
           {["Do", "Plan", "Capture"].map((tab) => (
-            <span key={tab} className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${url.endsWith(tab === "Do" ? "/do" : `/${tab.toLowerCase()}`) ? "bg-slate-950 text-white" : "border border-slate-200 text-slate-600"}`}>
+            <span key={tab} className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${url.endsWith(tab === "Do" ? "/do" : `/${tab.toLowerCase()}`) ? "bg-gradient-to-r from-teal-900 to-teal-600 text-white" : "border border-slate-200 text-slate-600"}`}>
               {tab}
             </span>
           ))}
@@ -75,7 +75,7 @@ export function PlannerPreview() {
         <div className={card}>
           <div className="flex items-center justify-between">
             <p className={eyebrow}>Goals</p>
-            <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-medium text-white">New goal</span>
+            <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2 py-0.5 text-[9px] font-medium text-white">New goal</span>
           </div>
           <ul className="mt-2 space-y-2.5">
             {goals.map((goal) => (
@@ -125,14 +125,14 @@ export function CalendarPreview() {
     >
       <div className={card}>
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-[10px]">
-          <span className="rounded-md bg-white px-2 py-1 font-semibold text-violet-900 shadow-sm">Schedule one event</span>
+          <span className="rounded-md bg-white px-2 py-1 font-semibold text-teal-900 shadow-sm">Schedule one event</span>
           <span className="px-2 py-1 font-semibold text-slate-600">Build a step-by-step plan</span>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-700">
           <span><span className="text-slate-500">Needs time:</span> <span className="font-medium text-slate-950">Final report</span></span>
           <span><span className="text-slate-500">Hours:</span> 3</span>
           <span><span className="text-slate-500">Finish by:</span> Fri 5:00 PM</span>
-          <span className="ml-auto rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-medium text-white">Add 2 blocks to calendar</span>
+          <span className="ml-auto rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2 py-0.5 text-[9px] font-medium text-white">Add 2 blocks to calendar</span>
         </div>
       </div>
       <div className={`${card} mt-2.5 p-2`}>
@@ -216,7 +216,7 @@ export function CaptureBriefingPreview() {
             ))}
           </div>
           <div className="mt-2 rounded-lg border border-slate-200 px-2 py-1.5 text-[10px] text-slate-400">e.g. Make the intro shorter</div>
-          <span className="mt-2 block rounded-full bg-slate-950 py-1 text-center text-[10px] font-medium text-white">Suggest edit</span>
+          <span className="mt-2 block rounded-full bg-gradient-to-r from-teal-900 to-teal-600 py-1 text-center text-[10px] font-medium text-white">Suggest edit</span>
         </div>
       </div>
     </BrowserFrame>
@@ -237,7 +237,7 @@ export function EmailPreview() {
       <div className={card}>
         <div className="flex items-center justify-between">
           <p className={eyebrow}>Email · Waiting on</p>
-          <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[9px] font-medium text-white">Write an email</span>
+          <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2 py-0.5 text-[9px] font-medium text-white">Write an email</span>
         </div>
         <ul className="mt-2 divide-y divide-slate-100">
           {waiting.map((item) => (
@@ -261,7 +261,7 @@ export function EmailPreview() {
           Would Thursday work?
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-slate-950 px-2.5 py-0.5 text-[9px] font-medium text-white">Send</span>
+          <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2.5 py-0.5 text-[9px] font-medium text-white">Send</span>
           <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Send later</span>
           <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Edit</span>
         </div>

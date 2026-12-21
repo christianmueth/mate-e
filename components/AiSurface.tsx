@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 /**
- * The look of the signed-in workspace (Do, Plan, Capture): a slow ambient background, buttons
+ * The look of every page: a slow ambient background, buttons
  * that light up, and cards (`ai-card`) lit where the pointer is. The styles are in globals.css
  * under .ai-ui; this only tells the card under the pointer where the light goes.
  */
