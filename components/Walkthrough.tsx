@@ -1,80 +1,145 @@
 import type { ReactNode } from "react";
-import { BrowserFrame, CalendarPreview, DocumentPreview, EmailPreview, PlannerPreview, PresentationPreview } from "@/components/ProductPreviews";
+import { BrowserFrame, DocumentPreview, GoalChatPreview, PortalResearchPreview, PresentationPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
 import Reveal from "@/components/Reveal";
 
-/** `icon` is the path of a 24x24 outline icon. */
-type Step = { id: string; name: string; title: string; text: string; icon: string; preview: ReactNode };
+type Step = { id: string; name: string; title: string; text: string; preview: ReactNode };
+/** One of the app's three pages. `icon` is the path of a 24x24 outline icon, the same one the app's tabs use. */
+type Phase = { id: string; name: string; purpose: string; icon: string; steps: Step[] };
 
-/** One sample job, a proposal for Wrenfield Interiors, followed from first note to reply. */
-const STEPS: Step[] = [
-  { id: "capture", name: "Capture", title: "Drop in what you have", text: "Add your meeting notes, PDFs, slides or photos. Messy is fine: Mate-E reads them and pulls out the decisions, dates and next steps.", icon: "M12 4v11m-4.500-4.500L12 15l4.500-4.500M4 19h16", preview: <CapturePreview /> },
-  { id: "plan", name: "Plan", title: "See what comes next", text: "Your goal becomes a project plan with clear steps, in order. Ask your AI assistant what to do next and it tells you why.", icon: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", preview: <PlannerPreview /> },
-  { id: "schedule", name: "Schedule", title: "Get the time booked", text: "Say how many hours the work needs and when it is due. Mate-E finds the gaps between your meetings and blocks out the time.", icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z", preview: <CalendarPreview /> },
-  { id: "write", name: "Write", title: "Open a finished draft", text: "The proposal is written from your notes. Change it yourself or ask for an edit, then download it as Word or PDF.", icon: "M7 3h7l5 5v13H6V3h1Zm7 0v5h5M9 13h6m-6 4h6", preview: <DocumentPreview /> },
-  { id: "present", name: "Present", title: "Turn it into slides", text: "The same work becomes a presentation with speaker notes, ready for the room. Pick a color theme and download it as PowerPoint.", icon: "M4 4h16v11H4V4Zm8 11v5m-4 0h8M8 11V9m4 2V7m4 4v-1", preview: <PresentationPreview /> },
-  { id: "follow-up", name: "Follow up", title: "Send it, and hear back", text: "Mate-E drafts the email and you approve it. Connect Gmail and it watches for the reply, then drafts your follow-up if nobody answers.", icon: "M4 6h16v12H4V6Zm0 1 8 6 8-6", preview: <EmailPreview /> },
+/** One sample job, a proposal for Wrenfield Interiors, taken through Do, then Plan, then Capture. */
+const PHASES: Phase[] = [
+  {
+    id: "do",
+    name: "Do",
+    purpose: "Say what you need",
+    icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z",
+    steps: [
+      { id: "goal", name: "Set the goal", title: "Tell it what came up", text: "A client wants a proposal by Thursday. Tell your AI assistant in plain words and it adds the goal, with the due date.", preview: <GoalChatPreview /> },
+      { id: "research", name: "Hand off research", title: "Hand off the research", text: "Ask for the background work and carry on with your day. You get a written report, with a link to the source of each fact.", preview: <PortalResearchPreview /> },
+    ],
+  },
+  {
+    id: "plan",
+    name: "Plan",
+    purpose: "Make time for it",
+    icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
+    steps: [
+      { id: "steps", name: "Break it into steps", title: "Break it into steps", text: "Mate-E turns the goal into a step-by-step plan and finds a free time for each step. Change anything before you add it.", preview: <StepPlanPreview /> },
+      { id: "week", name: "See your week", title: "See it in your week", text: "The steps land on your calendar, in the gaps between your meetings. Check them off as you go and the goal moves forward.", preview: <WeekPreview /> },
+    ],
+  },
+  {
+    id: "capture",
+    name: "Capture",
+    purpose: "Get it finished",
+    icon: "M12 4v11m0 0-4-4m4 4 4-4M5 19h14",
+    steps: [
+      { id: "notes", name: "Drop in notes", title: "Drop in what you have", text: "When it is time to write, add your meeting notes, PDFs, slides or photos. Messy is fine: Mate-E pulls out the decisions, dates and next steps.", preview: <CapturePreview /> },
+      { id: "draft", name: "Get the draft", title: "Open a finished draft", text: "The proposal is written from your notes. Change it yourself or ask for an edit, then download it as Word or PDF.", preview: <DocumentPreview /> },
+      { id: "slides", name: "Make the slides", title: "Turn it into slides", text: "The same work becomes a presentation with speaker notes. Pick a color theme and download it as PowerPoint.", preview: <PresentationPreview /> },
+    ],
+  },
 ];
 
-export const WALKTHROUGH_STEPS = STEPS.length;
+/** Every step with its number across the whole walkthrough. */
+const NUMBERED = PHASES.flatMap((phase) => phase.steps).map((step, index) => ({ id: step.id, number: index + 1 }));
+const numberOf = (id: string) => NUMBERED.find((step) => step.id === id)?.number ?? 0;
+
+export const WALKTHROUGH_STEPS = NUMBERED.length;
 
 export default function Walkthrough() {
   return (
     <section id="walkthrough" aria-labelledby="walkthrough-heading" className="scroll-mt-24">
       <Reveal className="text-center">
-        <h2 id="walkthrough-heading" className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Walkthrough: one proposal, start to finish</h2>
+        <h2 id="walkthrough-heading" className="text-balance text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">Walkthrough: one proposal, from Do to Plan to Capture</h2>
       </Reveal>
 
       <Reveal effect="pop" className="mt-6">
         <WorkflowDiagram />
       </Reveal>
 
-      <ol className="mt-8 space-y-6 sm:space-y-8">
-        {STEPS.map((step, index) => (
-          <li key={step.id} id={`step-${step.id}`} className="scroll-mt-24">
-            <Reveal>
-              <div className={`ai-card grid grid-cols-1 items-center gap-5 rounded-[2rem] border border-teal-100 bg-white p-5 shadow-sm sm:p-8 lg:gap-10 ${index % 2 ? "lg:grid-cols-[1.9fr_1fr]" : "lg:grid-cols-[1fr_1.9fr]"}`}>
-                <div className={index % 2 ? "lg:order-2" : ""}>
-                  <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-600 text-lg font-semibold text-white">{index + 1}</span>
-                  <h3 className="mt-3 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl">{step.title}</h3>
-                  <p className="mt-2 text-base leading-7 text-slate-700">{step.text}</p>
-                </div>
-                <div className="min-w-0">{step.preview}</div>
-              </div>
-            </Reveal>
-          </li>
-        ))}
-      </ol>
+      {PHASES.map((phase) => (
+        <section key={phase.id} id={`phase-${phase.id}`} aria-labelledby={`phase-${phase.id}-heading`} className="scroll-mt-24 pt-10 sm:pt-12">
+          <Reveal>
+            <div className="flex items-center gap-4">
+              <PhaseIcon path={phase.icon} />
+              <h3 id={`phase-${phase.id}-heading`} className="text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl">
+                {phase.name}: <span className="font-medium text-teal-700">{phase.purpose.charAt(0).toLowerCase() + phase.purpose.slice(1)}</span>
+              </h3>
+            </div>
+          </Reveal>
+          <ol start={numberOf(phase.steps[0].id)} className="mt-5 space-y-6 sm:space-y-8">
+            {phase.steps.map((step) => {
+              const number = numberOf(step.id);
+              const flipped = number % 2 === 0;
+              return (
+                <li key={step.id} id={`step-${step.id}`} className="scroll-mt-24">
+                  <Reveal>
+                    <div className={`ai-card grid grid-cols-1 items-center gap-5 rounded-[2rem] border border-teal-100 bg-white p-5 shadow-sm sm:p-8 lg:gap-10 ${flipped ? "lg:grid-cols-[1.9fr_1fr]" : "lg:grid-cols-[1fr_1.9fr]"}`}>
+                      <div className={flipped ? "lg:order-2" : ""}>
+                        <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-600 text-lg font-semibold text-white">{number}</span>
+                        <h4 className="mt-3 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950">{step.title}</h4>
+                        <p className="mt-2 text-base leading-7 text-slate-700">{step.text}</p>
+                      </div>
+                      <div className="min-w-0">{step.preview}</div>
+                    </div>
+                  </Reveal>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
     </section>
   );
 }
 
-/** The six steps in order, each linking to its picture, with what is learned feeding the next job. */
+function PhaseIcon({ path }: { path: string }) {
+  return (
+    <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-indigo-500 text-white shadow-md">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6"><path d={path} /></svg>
+    </span>
+  );
+}
+
+/** The three pages in order, each listing its steps as links, and a line back to Do for the next job. */
 function WorkflowDiagram() {
   return (
-    <nav aria-label="Workflow, step by step" className="ai-card ai-ring rounded-[2rem] border border-teal-100 bg-white px-4 py-6 shadow-sm sm:p-8">
-      <ol className="grid grid-cols-3 gap-y-6 lg:grid-cols-6">
-        {STEPS.map((step, index) => (
-          <li key={step.id} className="relative flex justify-center">
-            {index < STEPS.length - 1 ? (
-              <svg aria-hidden="true" viewBox="0 0 60 12" preserveAspectRatio="none" className={`absolute left-[calc(50%+2rem)] top-[1.6rem] h-3 w-[calc(100%-4rem)] text-teal-400 sm:left-[calc(50%+2.4rem)] sm:w-[calc(100%-4.800rem)] ${index === 2 ? "hidden lg:block" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2 6h54m-6-4 6 4-6 4" vectorEffect="non-scaling-stroke" />
+    <nav aria-label="Workflow, step by step" className="ai-card ai-ring rounded-[2rem] border border-teal-100 bg-white p-5 shadow-sm sm:p-8">
+      <ol className="grid gap-9 lg:grid-cols-3 lg:gap-12">
+        {PHASES.map((phase, index) => (
+          <li key={phase.id} className="relative rounded-3xl border border-teal-100 bg-teal-50/50 p-4 sm:p-5">
+            <a href={`#phase-${phase.id}`} className="flex items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600">
+              <PhaseIcon path={phase.icon} />
+              <span>
+                <span className="block text-xl font-semibold leading-tight text-teal-950">{phase.name}</span>
+                <span className="block text-sm text-slate-700">{phase.purpose}</span>
+              </span>
+            </a>
+            <ol className="mt-3">
+              {phase.steps.map((step) => (
+                <li key={step.id}>
+                  <a href={`#step-${step.id}`} className="flex items-center gap-3 rounded-xl px-2 py-2 font-medium text-teal-950 hover:bg-white focus-visible:outline-2 focus-visible:outline-teal-600">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-teal-300 bg-white text-sm font-semibold text-teal-800">{numberOf(step.id)}</span>
+                    {step.name}
+                  </a>
+                </li>
+              ))}
+            </ol>
+            {index < PHASES.length - 1 ? (
+              <svg aria-hidden="true" viewBox="0 0 36 16" fill="none" stroke="currentColor" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round" className="absolute left-1/2 top-full mt-2.5 h-4 w-9 -translate-x-1/2 rotate-90 text-teal-500 lg:left-full lg:top-1/2 lg:ml-1.5 lg:mt-0 lg:-translate-y-1/2 lg:translate-x-0 lg:rotate-0">
+                <path d="M3 8h29m-7-6 7 6-7 6" />
               </svg>
             ) : null}
-            <a href={`#step-${step.id}`} className="group flex flex-col items-center gap-2 rounded-xl text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-indigo-500 text-white shadow-md transition-transform group-hover:-translate-y-0.5 motion-reduce:transition-none">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" className="h-7 w-7"><path d={step.icon} /></svg>
-              </span>
-              <span className="text-xs font-semibold text-teal-950 sm:text-sm">{index + 1}. {step.name}</span>
-            </a>
           </li>
         ))}
       </ol>
-      <div className="mx-[16.6%] mt-4 lg:mx-[8.3%]">
+      <div className="mx-[16.6%] mt-3 hidden lg:block">
         <svg aria-hidden="true" viewBox="0 0 100 20" preserveAspectRatio="none" className="h-7 w-full text-indigo-400" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="5 5" strokeLinecap="round">
           <path d="M100 0v10q0 8-3 8H3q-3 0-3-8V1" vectorEffect="non-scaling-stroke" />
         </svg>
-        <p className="mt-1.5 text-center text-sm font-medium text-indigo-900">What it learns carries into the next job</p>
       </div>
+      <p className="mt-4 text-balance text-center text-sm font-medium text-indigo-900 lg:mt-1.5">Then back to Do, to send it and start the next job</p>
     </nav>
   );
 }
