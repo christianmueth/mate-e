@@ -6,6 +6,7 @@ import { emptySlide, type Slide } from "@/lib/presentationContent";
  * Small, static HTML previews of Mate-E's pages for the homepage carousel: a browser
  * window with sample data, drawn in the app's own styles instead of a screenshot.
  * Each is one image to assistive tech (role="img" with a description).
+ * Labels every window repeats are drawn with CSS (.mock-label), so they aren't counted as the page's own text.
  */
 
 export function BrowserFrame({ url, label, children }: { url: string; label: string; children: ReactNode }) {
@@ -26,12 +27,10 @@ export function BrowserFrame({ url, label, children }: { url: string; label: str
         </span>
       </div>
       <div className="flex items-center justify-between border-b border-teal-50 bg-white px-4 py-2">
-        <span className="text-xs font-semibold text-teal-950">Mate-E</span>
+        <span className="mock-label text-xs font-semibold text-teal-950" data-label="Mate-E" />
         <span className="flex items-center gap-1.5">
           {["Do", "Plan", "Capture"].map((tab) => (
-            <span key={tab} className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${url.endsWith(tab === "Do" ? "/do" : `/${tab.toLowerCase()}`) ? "bg-gradient-to-r from-teal-900 to-teal-600 text-white" : "border border-slate-200 text-slate-600"}`}>
-              {tab}
-            </span>
+            <span key={tab} data-label={tab} className={`mock-label rounded-full px-2.5 py-0.5 text-[10px] font-medium ${url.endsWith(tab === "Do" ? "/do" : `/${tab.toLowerCase()}`) ? "bg-gradient-to-r from-teal-900 to-teal-600 text-white" : "border border-slate-200 text-slate-600"}`} />
           ))}
         </span>
       </div>
@@ -153,12 +152,10 @@ export function CalendarPreview() {
               {events.filter((event) => event.day === dayIndex).map((event) => (
                 <span
                   key={`${event.title}-${event.start}`}
-                  title={event.title}
-                  className={`absolute inset-x-0.5 truncate whitespace-nowrap rounded border px-1 py-0.5 text-[8px] font-medium leading-[10px] ${TONES[event.tone]}`}
+                  data-label={`${event.tone === "booked" ? "✦ " : ""}${event.title}`}
+                  className={`mock-label absolute inset-x-0.5 truncate whitespace-nowrap rounded border px-1 py-0.5 text-[8px] font-medium leading-[10px] ${TONES[event.tone]}`}
                   style={{ top: event.start * rowHeight + 1, height: event.span * rowHeight - 2 }}
-                >
-                  {event.tone === "booked" ? "✦ " : ""}{event.title}
-                </span>
+                />
               ))}
             </div>
           ))}

@@ -23,7 +23,7 @@ export default function FaqSection({ id, title, items, className = "" }: { id: s
         {items.map((item) => (
           <details key={item.question} className="group">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl py-4 font-semibold text-slate-950 transition-[padding,color,background-color] duration-200 hover:bg-teal-50/70 hover:px-3 hover:text-teal-800 group-open:text-teal-800 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 [&::-webkit-details-marker]:hidden">
-              {item.question}
+              <h3 className="min-w-0 text-base font-semibold">{item.question}</h3>
               <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-teal-600 transition-transform group-open:rotate-180 motion-reduce:transition-none">
                 <path d="m5 7.5 5 5 5-5" />
               </svg>
