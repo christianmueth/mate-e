@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { downloadPlanPdf, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
+import { addStepsAsGoals, downloadPlanPdf, isSignedInBrowser, planAsText, savePendingPlan, type GeneratedPlan } from "@/components/generatedPlan";
 
 const EXAMPLES: Array<{ label: string; goal: string }> = [
   { label: "Plan my day", goal: "Plan my workday around two client deliverables and my inbox" },
@@ -21,6 +21,9 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [adding, setAdding] = useState(false);
+  /** Goals added from the current plan; set once "Add to my goals" succeeds. */
+  const [addedCount, setAddedCount] = useState<number | null>(null);
 
   async function generate(event: FormEvent) {
     event.preventDefault();
@@ -29,6 +32,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
     setLoading(true);
     setError(null);
     setCopied(false);
+    setAddedCount(null);
     try {
       const response = await fetch("/api/public/task-plan", {
         method: "POST",
@@ -70,13 +74,27 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
     }
   }
 
-  function saveToWorkspace() {
-    if (!plan) return;
-    savePendingPlan(plan);
-    // Clerk's browser SDK exposes the session on window.Clerk; signed-in visitors skip sign-up.
-    const signedIn = Boolean((window as unknown as { Clerk?: { user?: unknown } }).Clerk?.user);
-    // A full page load, so the server sees a fresh session.
-    window.location.href = signedIn ? "/do" : workspaceHref;
+  async function addToGoals() {
+    if (!plan || adding) return;
+    if (!isSignedInBrowser()) {
+      // Visitors sign up first; the Do page then offers to add the saved plan.
+      savePendingPlan(plan);
+      window.location.href = workspaceHref;
+      return;
+    }
+    setAdding(true);
+    setError(null);
+    try {
+      const { added, failed, firstError } = await addStepsAsGoals(plan);
+      if (!added) {
+        setError(firstError || "Couldn't add the goals. Please try again.");
+        return;
+      }
+      setAddedCount(added);
+      if (failed) setError(`${failed} to-do${failed === 1 ? "" : "s"} couldn't be added.`);
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (
@@ -138,13 +156,23 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
               ))}
             </ol>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={saveToWorkspace}
-                className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700"
-              >
-                Save to my Mate-E workspace
-              </button>
+              {addedCount ? (
+                <a
+                  href="/do"
+                  className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700"
+                >
+                  ✓ {addedCount} goals added · Open my goals →
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={addToGoals}
+                  disabled={adding}
+                  className="rounded-full bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-60"
+                >
+                  {adding ? "Adding goals…" : `Add all ${plan.steps.length} to my goals`}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={downloadPdf}
@@ -161,7 +189,7 @@ export default function FreeTaskListGenerator({ workspaceHref, example }: { work
                 {copied ? "Copied" : "Copy plan"}
               </button>
             </div>
-            <p className="mt-3 text-xs text-slate-500">Saving adds this plan to your workspace as a goal with its steps. New to Mate-E? You&apos;ll create a free account first.</p>
+            <p className="mt-3 text-xs text-slate-500">Each to-do becomes its own goal in your Mate-E goals list. New to Mate-E? You&apos;ll create a free account first.</p>
           </div>
         ) : (
           example
