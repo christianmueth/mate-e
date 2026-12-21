@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { callLLMResult } from "@/lib/aiClient";
 import { track } from "@/lib/analytics";
-import { prisma } from "@/lib/db";
-import { startOfUtcDay } from "@/lib/entitlements";
+import { prisma, safeUpsertUser } from "@/lib/db";
+import { remainingAi, startOfUtcDay } from "@/lib/entitlements";
 
 /**
- * The homepage's free AI task list generator. No account needed, so every call is capped:
- * a few plans per visitor (hashed IP) and a site-wide ceiling per UTC day, both counted
+ * The homepage's free AI task list generator. Signed-in users spend their account's daily
+ * AI requests, like everywhere else in the app. Visitors need no account, so their calls are
+ * capped: a few plans per visitor (hashed IP) and a site-wide ceiling per UTC day, both counted
  * from the "public_task_plan" analytics events, which are written before the model call.
  */
 
@@ -76,6 +78,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `Keep the goal under ${MAX_GOAL_CHARS} characters.` }, { status: 400 });
   }
 
+  const clerkUserId = (await auth().catch(() => null))?.userId ?? null;
+  const user = clerkUserId ? await safeUpsertUser(clerkUserId, { id: true }).catch(() => null) : null;
+  if (user) {
+    const allowance = await remainingAi(user.id).catch(() => null);
+    if (!allowance) {
+      return NextResponse.json({ error: "The generator isn't available right now. Please try again later." }, { status: 503 });
+    }
+    if (allowance.remaining <= 0) {
+      return NextResponse.json(
+        {
+          error: allowance.premium
+            ? `You've used today's ${allowance.limit} AI requests. They reset at midnight UTC.`
+            : `You've used today's ${allowance.limit} AI requests on the free plan. Upgrade to Premium for more, or try again after midnight UTC.`,
+          limit: "account",
+        },
+        { status: 429 },
+      );
+    }
+    return generatePlan(goal, user.id);
+  }
+
   const ipHash = visitorKey(request);
   const since = startOfUtcDay(new Date());
   try {
@@ -104,6 +127,10 @@ export async function POST(request: Request) {
   // Counted before the call, so failed or abandoned attempts still use the allowance.
   await track(null, EVENT, { properties: { ipHash } });
 
+  return generatePlan(goal, null);
+}
+
+async function generatePlan(goal: string, userId: string | null) {
   const result = await callLLMResult(
     [
       { role: "system", content: SYSTEM_PROMPT },
@@ -114,7 +141,7 @@ export async function POST(request: Request) {
     {
       responseFormat: { type: "json_schema", json_schema: { name: "task_plan", strict: true, schema: PLAN_SCHEMA } },
       timeoutMs: 30_000,
-      run: { feature: "public_task_plan", userId: null },
+      run: { feature: "public_task_plan", userId },
     },
   );
 
@@ -137,6 +164,9 @@ export async function POST(request: Request) {
   if (steps.length === 0) {
     return NextResponse.json({ error: "Tell Mate-E a goal you want to accomplish, like \u201cLaunch my consulting business\u201d." }, { status: 422 });
   }
+
+  // Like the rest of the app, only a successful request counts toward the account's allowance.
+  if (userId) await track(userId, "ai_request", { properties: { feature: "public_task_plan" } }).catch(() => undefined);
 
   return NextResponse.json({ title: cleanText(parsed.title, 120) || goal, steps });
 }
