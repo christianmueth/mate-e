@@ -33,6 +33,14 @@ const EXAMPLE_PLAN = {
   ],
 };
 
+/** What Mate-E makes, named in the hero; each opens its slide in the carousel below. */
+const DELIVERABLES = [
+  { label: "Write emails", slide: "ai-email-assistant", icon: "M4 6h16v12H4V6Zm0 1 8 6 8-6" },
+  { label: "Create documents", slide: "ai-capture-briefings", icon: "M7 3h7l5 5v13H6V3h1Zm7 0v5h5M9 13h6m-6 4h6" },
+  { label: "Conduct research", slide: "ai-web-research", icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5" },
+  { label: "Build presentations", slide: "ai-presentation-maker", icon: "M4 4h16v11H4V4Zm8 11v5m-4 0h8M8 11V9m4 2V7m4 4v-1" },
+];
+
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@graph": [
@@ -60,7 +68,12 @@ const HOME_FAQ: FaqItem[] = [
   {
     question: "What is Mate-E?",
     answer:
-      "Mate-E is a personal AI assistant for work. It turns your goals into projects and tasks, schedules focused work in the free gaps of your Google Calendar, tracks the clients and colleagues you are waiting on, and plans your day with a morning briefing.",
+      "Mate-E is a personal AI assistant that does work for you. It writes emails and follow-ups, creates documents and proposals, researches topics on the web with cited sources, and builds presentations you can download as PowerPoint. It also plans your projects, manages your tasks and schedules the work, all in one workspace.",
+  },
+  {
+    question: "What work can Mate-E do for me?",
+    answer:
+      "Ask for an email, a proposal, a plan, a checklist, a research report or a slide deck, and Mate-E writes a complete first version from your notes and project details. You review it, edit it or ask for changes, then send, copy or download it. Longer research runs in the background, and you get an email when it is ready.",
   },
   {
     question: "How does the free AI task list generator work?",
@@ -69,7 +82,7 @@ const HOME_FAQ: FaqItem[] = [
   },
   {
     question: "Is Mate-E free?",
-    answer: `Yes. The free plan needs no credit card and includes the task list generator, projects, goals and a weekly briefing. Premium costs $${PREMIUM_PRICE_USD} a month and adds unlimited projects, more AI requests, two-way Google Calendar sync, Gmail follow-ups and a daily briefing. You can cancel any time.`,
+    answer: `Yes. The free plan needs no credit card. It includes the task list generator, projects and goals, a weekly briefing, and daily AI requests you can use for emails, documents, research and presentations. Premium costs $${PREMIUM_PRICE_USD} a month and adds unlimited projects, more AI requests, two-way Google Calendar sync, Gmail follow-ups and a daily briefing. You can cancel any time.`,
   },
   {
     question: "Does Mate-E work with Google Calendar and Gmail?",
@@ -79,7 +92,7 @@ const HOME_FAQ: FaqItem[] = [
   {
     question: "Who is Mate-E for?",
     answer:
-      "Consultants, freelancers and small business owners who juggle client work, deadlines and follow-ups, and want one place to plan the work and make sure it gets done.",
+      "Consultants, freelancers and small business owners who want client emails, proposals, research and presentations done faster, with the projects, deadlines and follow-ups behind them kept in one place.",
   },
   {
     question: "What happens to my data?",
@@ -106,11 +119,35 @@ export default async function Home({
         <AnimatedLogo className="w-48 sm:w-60" />
         <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
         <div className="space-y-3">
-          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">Your Personal AI Assistant for Work</h1>
+          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">AI that does your work.</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Plan projects, manage tasks, schedule your day and never lose track of a client follow-up.
+            Write emails, create documents, research topics, and build presentations — all in one AI workspace.
           </p>
         </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {hasClerk ? (
+            <HomeClerkAuthControls nextTarget={nextTarget} startLabel="Get started for free" />
+          ) : (
+            <Link href="/do" className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700">
+              Get started for free
+            </Link>
+          )}
+        </div>
+
+        <ul aria-label="What Mate-E does for you" className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {DELIVERABLES.map((item) => (
+            <li key={item.slide}>
+              <a href={`#slide-${item.slide}`} className="ai-card glow-card flex h-full flex-col items-center gap-2 rounded-2xl border border-teal-100 bg-white px-2 py-3.5 text-sm font-semibold text-teal-950">
+                <span className="glow-card-icon flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><path d={item.icon} /></svg>
+                </span>
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-slate-600">Your personal AI assistant for work also plans projects, manages tasks and schedules your day.</p>
 
         {hasClerk ? <AuthResync nextTarget={bouncedFrom} /> : null}
 
@@ -160,25 +197,13 @@ export default async function Home({
         />
 
         <p className="text-sm text-slate-600">Free to start · Full workspace access for {PREMIUM_PRICE_LABEL}</p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {hasClerk ? (
-            <HomeClerkAuthControls nextTarget={nextTarget} />
-          ) : (
-            <Link
-              href="/do"
-              className="rounded-full bg-teal-600 px-6 py-3 text-sm font-medium text-white hover:bg-teal-700"
-            >
-              Open Mate-E
-            </Link>
-          )}
-        </div>
         <Link href="/about" className="text-sm font-medium text-teal-700 underline-offset-4 hover:text-teal-900 hover:underline">
           Explore the full AI workspace →
         </Link>
       </section>
 
       <Reveal className="w-full">
-        <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does" />
+        <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does for you" />
       </Reveal>
 
       <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">

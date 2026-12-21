@@ -19,48 +19,48 @@ export const metadata: Metadata = {
 };
 
 const AUDIENCES = [
-  { title: "Consultants", body: "Task management, client follow-up and AI project management in one workspace." },
-  { title: "Freelancers", body: "Simple task management that plans your week around client deadlines." },
-  { title: "Small businesses", body: "AI workflow automation and project plans, without a heavy setup." },
+  { title: "Consultants", body: "Proposals, research and client decks written for you, with AI project management behind them." },
+  { title: "Freelancers", body: "Client emails and documents done faster, and task management built around your deadlines." },
+  { title: "Small businesses", body: "AI workflow automation that hands you finished drafts, without a heavy setup." },
 ];
 
 /** `icon` is the path of a 24x24 outline icon. */
 const FEATURES = [
   {
-    title: "AI project planning and scheduling",
-    body: "Turn goals into a plan, with focused work booked in the free gaps of your calendar.",
-    points: ["Conflict alerts", "Missed work moved", "Morning briefing"],
-    icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm4 9 2 2 4-4",
+    title: "Emails that sound like you",
+    body: "Say what you want to get across. Mate-E writes the email or follow-up in your voice, ready to review and send.",
+    points: ["Send from Gmail", "Schedule", "Drafted replies"],
+    icon: "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm-1 1.500 9 6 9-6",
   },
   {
-    title: "Email that sounds like you",
-    body: "Say what you want to get across and get a draft in your voice, ready to edit.",
-    points: ["Send from Gmail", "Schedule", "Open drafts in Gmail"],
-    icon: "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm-1 1.5 9 6 9-6",
-  },
-  {
-    title: "Client follow-up software",
-    body: "See everyone you\u2019re waiting on, and know when they reply.",
-    points: ["Reply alerts", "Thread summaries", "Drafted nudges"],
-    icon: "M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6M12 8v4l3 2",
-  },
-  {
-    title: "Capture briefings and drafts",
-    body: "Turn notes, PDFs, slides, links and videos into briefings you can edit and export.",
-    points: ["Sketch board", "Proposals", "Slide decks"],
+    title: "Documents, reports and proposals",
+    body: "Turn rough notes, PDFs, slides or pictures into a finished document you can edit and export.",
+    points: ["Proposals", "Briefings", "Word and PDF"],
     icon: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm7 0v5h5M9 13h6m-6 4h6",
   },
   {
-    title: "Research and AI workflow automation",
-    body: "Hand off web research like you would to a personal AI agent, and hear back when it\u2019s ready.",
-    points: ["Cited sources", "Background jobs", "Recurring tasks"],
-    icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5M11 8v6m-3-3h6",
+    title: "Web research with cited sources",
+    body: "Hand off a question like you would to a personal AI agent. Get a written report, with links to where each fact came from.",
+    points: ["Cited sources", "Runs in the background", "Emailed when ready"],
+    icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5M8.500 11h5m-5 2.500h3",
   },
   {
-    title: "AI project management you control",
-    body: "Each project keeps its own goals, notes, files and memory, so you never re-explain.",
-    points: ["Review changes", "Undo", "Export or delete data"],
-    icon: "M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.500-8-9V6l8-3Zm-3.500 9 2.500 2.500 4.500-4.500",
+    title: "Presentations and slide decks",
+    body: "Give Mate-E your notes and get slides with speaker notes. Edit them, then download as PowerPoint.",
+    points: ["Editable slides", "Speaker notes", "PowerPoint"],
+    icon: "M4 4h16v11H4V4Zm8 11v5m-4 0h8M8 11V9m4 2V7m4 4v-1",
+  },
+  {
+    title: "AI project management and scheduling",
+    body: "Turn a goal into a plan, with time booked in the free gaps of your calendar.",
+    points: ["Goals and tasks", "Morning briefing", "Undo any change"],
+    icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm4 9 2 2 4-4",
+  },
+  {
+    title: "Client follow-up software",
+    body: "See everyone you\u2019re waiting on, know when they reply, and get the next message drafted for you.",
+    points: ["Reply alerts", "Thread summaries", "Drafted nudges"],
+    icon: "M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6M12 8v4l3 2",
   },
 ];
 
@@ -69,12 +69,12 @@ const ABOUT_FAQ: FaqItem[] = [
   {
     question: "What makes Mate-E different from other AI productivity tools for consultants?",
     answer:
-      "Most tools cover one piece: a task list, a calendar or an email client. Mate-E connects them. A goal becomes tasks, the tasks get time on your calendar, and the emails you send for them are tracked until the client replies, so nothing falls through the gaps between apps.",
+      "Most tools either organize your work or chat about it. Mate-E does both parts of the job: it writes the proposal, the client email, the research report or the slide deck, and keeps each one with the project, deadline and follow-up it belongs to. You don\u2019t have to re-explain the project or copy work between apps.",
   },
   {
     question: "Is Mate-E good for task management for freelancers?",
     answer:
-      "Yes. Freelancers can keep a project per client, turn each deliverable into goals and tasks, and let Mate-E book the work around deadlines. The free plan is enough to try it on a real project before deciding on Premium.",
+      "Yes. Freelancers can keep a project per client, have Mate-E draft the emails, proposals and documents each one needs, and book the remaining work around deadlines. The free plan is enough to try it on a real project before deciding on Premium.",
   },
   {
     question: "How does the client follow-up software work?",
@@ -84,12 +84,12 @@ const ABOUT_FAQ: FaqItem[] = [
   {
     question: "What AI workflow automation can Mate-E do?",
     answer:
-      "It can run longer research as a background job and write up the results with sources, run recurring instructions on a schedule, send a morning briefing, and suggest follow-ups from your sent email if you turn that on. It lets you know when a result is ready.",
+      "It can run longer research as a background job and deliver a report with cited sources or a slide deck, run recurring instructions on a schedule, send a morning briefing, and suggest follow-ups from your sent email if you turn that on. It lets you know when a result is ready.",
   },
   {
     question: "Can a small business use Mate-E for AI project management?",
     answer:
-      "Yes. Each project keeps its own goals, notes, files and memory, and Mate-E plans the steps and schedules them. Every change can be undone, and you can export or delete your data at any time.",
+      "Yes. Each project keeps its own goals, notes, files and memory. Mate-E plans the steps, schedules them, and drafts the documents, emails and presentations they call for. Every change it makes to your goals or calendar can be undone, and you can export or delete your data at any time.",
   },
 ];
 
@@ -125,9 +125,9 @@ export default function AboutPage() {
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <AnimatedLogo className="w-52 sm:w-72" />
           <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
-          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">AI productivity software for consultants and small businesses</h1>
+          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">From idea to finished work, with AI.</h1>
           <p className="max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">
-            Your personal AI assistant for work. Mate-E plans your tasks, finds time for them, and helps you follow through.
+            Mate-E is AI productivity software for consultants and small businesses. Instead of just telling you what to do next, it helps do the work: emails, documents, research and presentations, connected to your projects and calendar.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
@@ -158,7 +158,7 @@ export default function AboutPage() {
 
         <section aria-labelledby="features">
           <Reveal>
-            <h2 id="features" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you can do with Mate-E</h2>
+            <h2 id="features" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What Mate-E does for you</h2>
           </Reveal>
           <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((feature, index) => (
@@ -309,7 +309,7 @@ export default function AboutPage() {
 
         <Reveal>
         <section className="flex flex-col items-center ai-card ai-ring gap-4 rounded-[2rem] border border-teal-100 bg-white p-7 text-center shadow-sm">
-          <h2 className="text-xl font-semibold text-teal-950 sm:text-2xl">Ready to move things forward?</h2>
+          <h2 className="text-xl font-semibold text-teal-950 sm:text-2xl">Ready to hand off some work?</h2>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
               <HomeClerkAuthControls nextTarget="/do" startLabel="Get started" />

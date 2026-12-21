@@ -400,7 +400,7 @@ function billingFaq(free: PlanDefinition, premium: PlanDefinition, premiumAmount
   return [
     {
       question: "Do I need a credit card to start?",
-      answer: `No. The Free plan costs nothing and needs no card. It includes the AI task list generator, ${countText(free.features.projects, "projects").toLowerCase()} and ${free.aiRequestsPerDay} AI requests a day, and it does not expire.`,
+      answer: `No. The Free plan costs nothing and needs no card. It includes the AI task list generator, ${countText(free.features.projects, "projects").toLowerCase()} and ${free.aiRequestsPerDay} AI requests a day for things like emails, documents and presentations, and it does not expire.`,
     },
     {
       question: "What do I get with Premium?",
@@ -408,7 +408,7 @@ function billingFaq(free: PlanDefinition, premium: PlanDefinition, premiumAmount
     },
     {
       question: "What counts as an AI request?",
-      answer: "Each time you ask Mate-E to do something, such as generate a plan, draft an email or answer a question, counts as one request, however much work it does behind the scenes. Scheduled jobs that run on their own do not count. Your allowance resets every day at midnight UTC.",
+      answer: "Each time you ask Mate-E to do something, such as draft an email, write a document, build a presentation or answer a question, counts as one request, however much work it does behind the scenes. Scheduled jobs that run on their own do not count. Your allowance resets every day at midnight UTC.",
     },
     {
       question: "Can I cancel any time?",
