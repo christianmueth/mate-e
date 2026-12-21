@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { track } from "@/lib/analytics";
 import { GoogleApiError } from "@/lib/googleCalendar";
-import { createGmailDraft, followUpThread, gmailAccess, GmailError, isAuthError, searchableEmail, sendGmailMessage } from "@/lib/gmail";
+import { followUpThread, gmailAccess, GmailError, isAuthError, searchableEmail, sendGmailMessage } from "@/lib/gmail";
 
 /**
  * Sending email through the user's Gmail (follow-up nudges and "Draft this" emails).
@@ -24,7 +24,7 @@ export class OutboxError extends Error {
   }
 }
 
-export type ComposeAction = "send" | "schedule" | "draft";
+export type ComposeAction = "send" | "schedule";
 
 export type ComposeInput = {
   action: ComposeAction;
@@ -107,12 +107,31 @@ async function messageContext(userId: string, input: ComposeInput) {
   if (typeof input.deckId === "string" && input.deckId) {
     const deck = await prisma.deck.findFirst({ where: { id: input.deckId, userId }, select: { id: true, taskId: true } });
     if (!deck) throw new OutboxError("That draft no longer exists.", 404);
-    return { followUpId: null, deckId: deck.id, taskId: deck.taskId, contactName: null, defaultTo: null, thread: null };
+    const reply = deck.taskId ? await savedReplyThread(userId, deck.taskId, input) : null;
+    return { followUpId: null, deckId: deck.id, taskId: deck.taskId, contactName: reply?.contactName ?? null, defaultTo: reply?.contactEmail ?? null, thread: reply?.thread ?? null };
   }
   if (input.standalone === true) {
     return { followUpId: null, deckId: null, taskId: null as string | null, contactName: text(input.contactName, 120) || null, defaultTo: null, thread: null };
   }
   throw new OutboxError("Nothing to send.");
+}
+
+/**
+ * A reply saved to capture briefings still goes out in its thread: same goal, same person and the
+ * thread's own subject. Anything else sent from a capture is a new email.
+ */
+async function savedReplyThread(userId: string, taskId: string, input: ComposeInput) {
+  const to = searchableEmail(text(input.to, 200));
+  const topic = (subject: string) => subject.replace(/^((re|fwd?|fw):\s*)+/i, "").trim().toLowerCase();
+  const subject = text(input.subject, 200);
+  if (!to || !/^re:/i.test(subject)) return null;
+  const followUp = await prisma.followUp.findFirst({
+    where: { userId, taskId, deletedAt: null, contactEmail: { equals: to, mode: "insensitive" } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, contactName: true, contactEmail: true },
+  });
+  const thread = followUp ? await followUpThread(userId, followUp.id) : null;
+  return followUp && thread && topic(thread.subject) === topic(subject) ? { ...followUp, thread } : null;
 }
 
 /**
@@ -137,7 +156,7 @@ async function removeUnusedHearBackGoal(userId: string, taskId: string) {
 }
 
 /**
- * "I sent it myself": the user emailed from their own mail app. Wait for the reply the same way
+ * "I sent it myself": the user sent it from Gmail or elsewhere. Wait for the reply the same way
  * as for an email sent from Mate-E: a waiting goal and a follow-up that reminds them.
  */
 export async function trackSentElsewhere(userId: string, input: { to?: unknown; contactName?: unknown; subject?: unknown; checkBackDays?: unknown }) {
@@ -158,7 +177,7 @@ export async function trackSentElsewhere(userId: string, input: { to?: unknown; 
 }
 
 /**
- * The user pressed Send, Schedule or Save to Gmail drafts. Sending now happens before this
+ * The user pressed Send or Schedule. Sending now happens before this
  * returns; a scheduled message goes out from the outbox cron.
  */
 export async function composeEmail(userId: string, input: ComposeInput, now = new Date()) {
@@ -174,12 +193,6 @@ export async function composeEmail(userId: string, input: ComposeInput, now = ne
   const sameThread = Boolean(context.thread) && searchableEmail(context.defaultTo) === to;
   const threadId = sameThread ? context.thread!.threadId : null;
   const inReplyTo = sameThread ? context.thread!.inReplyTo : null;
-
-  if (input.action === "draft") {
-    const draft = await createGmailDraft(clerkUserId, { to, subject, body, threadId, inReplyTo });
-    void track(userId, "gmail_draft_saved", { properties: { kind: context.followUpId ? "follow_up" : "draft", inThread: Boolean(threadId) } }).catch(() => undefined);
-    return { action: "draft" as const, url: draft.url, inThread: Boolean(threadId) };
-  }
 
   const checkBackDays = cleanCheckBackDays(input.checkBackDays);
   const sendAt = input.action === "schedule" ? cleanSendAt(input.sendAt, now) : now;

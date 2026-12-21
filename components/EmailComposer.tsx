@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import ContactInput from "@/components/ContactInput";
+import { OpenInGmail, SaveToCaptures } from "@/components/EmailDraftActions";
 import { fillRecipientName, hasNamePlaceholder } from "@/lib/emailText";
 import WhenPicker, { formatWhen } from "@/components/WhenPicker";
 
@@ -19,7 +20,7 @@ export type OutgoingEmail = {
   sentAt: string | null;
 };
 
-export type ComposeResult = { action: "send" | "schedule" | "draft"; email?: OutgoingEmail; followUp?: { id: string; waitUntil: string } | null; url?: string; inThread?: boolean };
+export type ComposeResult = { action: "send" | "schedule"; email?: OutgoingEmail; followUp?: { id: string; waitUntil: string } | null };
 
 const CHECK_BACK_DAYS = [2, 3, 5, 7, 14];
 
@@ -32,8 +33,12 @@ type Props = {
   /** Replying in an existing Gmail thread: the subject stays "Re: …" so the reply lands there. */
   inThread?: boolean;
   initialBody: string;
-  /** Gmail is connected and allowed: Send, Send later and Save to Gmail drafts are offered. */
+  /** Gmail is connected and allowed: Send and Send later are offered. */
   canSend: boolean;
+  /** The connected Gmail address, so "Open draft in Gmail" opens the right account. */
+  gmailAccount?: string | null;
+  /** The recipient's name, kept with a draft saved to capture briefings. */
+  toName?: string | null;
   /** Shown instead of the Gmail buttons when sending isn't available. */
   sendHint?: string | null;
   /** Follow-ups always wait again after a send; a drafted email can start a follow-up if it has a goal. */
@@ -63,9 +68,8 @@ export default function EmailComposer(props: Props) {
 
   const validTo = /^[^\s@"'(){}<>,;:\\[\]]+@[^\s@"'(){}<>,;:\\[\]]+\.[^\s@"'(){}<>,;:\\[\]]+$/.test(to.trim());
   const ready = validTo && Boolean(subject.trim()) && Boolean(body.trim());
-  const mailto = `mailto:${encodeURIComponent(to.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-  async function submit(action: "send" | "schedule" | "draft", sendAt?: Date) {
+  async function submit(action: "send" | "schedule", sendAt?: Date) {
     setBusy(action);
     try {
       const response = await fetch("/api/emails", {
@@ -85,10 +89,8 @@ export default function EmailComposer(props: Props) {
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't do that. Try again.");
       if (action === "send") {
         toast.success(data.followUp ? `Sent to ${to.trim()}. Mate-E will check back ${new Date(data.followUp.waitUntil).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} if they don't reply.` : `Sent to ${to.trim()}.`);
-      } else if (action === "schedule") {
-        toast.success(`Scheduled for ${formatWhen(sendAt!)}. You can cancel it until then.`);
       } else {
-        toast.success(data.inThread ? "Saved to Gmail drafts, in your thread with them." : "Saved to Gmail drafts.", data.url ? { action: { label: "Open", onClick: () => window.open(data.url, "_blank", "noopener") } } : undefined);
+        toast.success(`Scheduled for ${formatWhen(sendAt!)}. You can cancel it until then.`);
       }
       props.onDone(data);
     } catch (error) {
@@ -187,20 +189,18 @@ export default function EmailComposer(props: Props) {
               <button type="button" onClick={() => setMode("later")} disabled={!ready || busy !== null} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
                 Send later…
               </button>
-              <button type="button" onClick={() => void submit("draft")} disabled={!ready || busy !== null} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50">
-                {busy === "draft" ? "Saving…" : "Save to Gmail drafts"}
-              </button>
             </>
           ) : null}
-          {validTo ? (
-            <a href={mailto} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100">
-              Open in email app
-            </a>
-          ) : null}
+          <OpenInGmail email={{ to, subject, body }} account={props.gmailAccount} />
+          {/* A capture's own email is already saved there. */}
+          {"deckId" in props.target ? null : (
+            <SaveToCaptures email={{ to, subject, body }} toName={props.toName} followUpId={"followUpId" in props.target ? props.target.followUpId : undefined} disabled={busy !== null} />
+          )}
           <button type="button" onClick={() => void copy()} className="rounded-full px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
             Copy
           </button>
           {props.extra}
+          {props.inThread ? <p className="w-full text-xs text-slate-500">Opening it in Gmail starts a new email. Send it from here to reply in your thread.</p> : null}
           {!props.canSend && props.sendHint ? <p className="w-full text-xs text-slate-500">{props.sendHint}</p> : null}
         </div>
       )}

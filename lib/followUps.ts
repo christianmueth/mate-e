@@ -401,8 +401,5 @@ export async function draftFollowUp(userId: string, id: string, timeZone: string
   // Replying in the email thread keeps its subject, so it lands in the same conversation.
   if (thread?.subject) subject = thread.subject;
   else subject = subject.replace(/^((re|fwd?|fw):\s*)+/i, "").trim();
-  const mailto = followUp.contactEmail
-    ? `mailto:${encodeURIComponent(followUp.contactEmail)}?subject=${encodeURIComponent(subject || `Following up: ${followUp.task.title}`)}&body=${encodeURIComponent(message)}`
-    : null;
-  return { subject, message, mailto, tone, inThread: Boolean(thread), instruction: ask || null, sources: research.sources };
+  return { subject, message, tone, inThread: Boolean(thread), instruction: ask || null, sources: research.sources };
 }

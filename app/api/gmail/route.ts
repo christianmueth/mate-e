@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     if (body.action === "connect") {
       const result = await connectGmail(user.userId, user.clerkUserId);
       if (!result.ok) {
-        const error = result.status === "not_connected" ? "Google wasn't connected." : "Mate-E doesn't have permission to read and draft Gmail yet.";
+        const error = result.status === "not_connected" ? "Google wasn't connected." : "Mate-E doesn't have permission to read your email and send from Gmail yet.";
         return NextResponse.json({ ok: false, status: result.status, error }, { status: 409 });
       }
       return NextResponse.json({ ok: true, account: result.account, replies: result.check.replies });

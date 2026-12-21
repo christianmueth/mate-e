@@ -42,7 +42,6 @@ export const ANALYTICS_EVENTS = [
   "email_tracked",
   "email_drafted",
   "reply_alerts_toggled",
-  "gmail_draft_saved",
   "email_sent",
   // The owner's "Send me a test email" on the Do page, when it was accepted for delivery.
   "email_test_sent",

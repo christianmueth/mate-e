@@ -214,7 +214,7 @@ export async function computeMetrics(now = new Date()) {
   // --- Feature usage (last 28 days)
   const usageNames = [
     "project_created", "task_created", "task_completed", "goal_created", "follow_up_created", "follow_up_auto_replied",
-    "scheduled_instruction_created", "document_drafted", "web_research", "agent_job_started", "gmail_connected", "gmail_draft_saved",
+    "scheduled_instruction_created", "document_drafted", "web_research", "agent_job_started", "gmail_connected",
     "briefing_action", "memory_edited", "assistant_action_undone",
   ];
   const usage = await eventCounts(usageNames, month);

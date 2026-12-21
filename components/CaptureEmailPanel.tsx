@@ -22,7 +22,7 @@ const GMAIL_RETURN_PARAM = "gmail";
 
 /**
  * "Send as email" for an email written by "Draft this": review it, then send it now, at a
- * time you pick, save it to Gmail drafts, or open it in your mail app. Gmail can be connected,
+ * time you pick, or open the draft in Gmail. Gmail can be connected,
  * reconnected or disconnected right here. Shows a message that's waiting to go out (with
  * Cancel) and when it was sent.
  */
@@ -150,10 +150,10 @@ export default function CaptureEmailPanel({ deckId, notes }: { deckId: string; n
           initialSubject={email.subject}
           initialBody={fillRecipientName(email.body, email.to ? email.toName : state?.contactName)}
           canSend={Boolean(canSend)}
+          gmailAccount={gmail?.connection?.account}
           sendHint={sendHint}
           checkBack={state?.goalId ? "optional" : "none"}
-          onDone={(result) => {
-            if (result.action === "draft") return;
+          onDone={() => {
             setOpen(false);
             setVersion((current) => current + 1);
             void load();
@@ -177,7 +177,7 @@ function GmailAccessRow({ gmail, busy, onConnect, onDisconnect }: { gmail: Gmail
   if (gmail.access === "upgrade") {
     return (
       <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        Sending from your Gmail is part of Premium. You can still open this email in your mail app.{" "}
+        Sending from your Gmail is part of Premium. You can still open this draft in Gmail and send it there.{" "}
         <Link href="/billing" className="font-medium text-teal-800 underline underline-offset-2">See plans</Link>
       </p>
     );

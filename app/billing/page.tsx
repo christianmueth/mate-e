@@ -295,7 +295,7 @@ function PlanCards({ free, premium, premiumAmount, currentPremium, freeAction, p
     countText(premium.features.projects, "projects"),
     `${premium.aiRequestsPerDay} AI requests a day`,
     premium.features.calendarSync ? "Two-way Google Calendar sync" : null,
-    premium.features.gmail ? "Gmail reply tracking and drafts" : null,
+    premium.features.gmail ? "Gmail reply tracking and sending" : null,
     followUpHighlight(premium.features.followUps),
     briefingHighlight(premium.features.briefing),
     `Project memory: ${memoryText(premium.features.memoryDays).toLowerCase()}`,
@@ -404,7 +404,7 @@ function billingFaq(free: PlanDefinition, premium: PlanDefinition, premiumAmount
     },
     {
       question: "What do I get with Premium?",
-      answer: `Premium is ${premiumAmount} a month. It gives you ${countText(premium.features.projects, "projects").toLowerCase()}, ${premium.aiRequestsPerDay} AI requests a day, two-way Google Calendar sync, Gmail reply tracking and drafts, unlimited client follow-ups, a morning briefing every day and project memory that keeps your full history.`,
+      answer: `Premium is ${premiumAmount} a month. It gives you ${countText(premium.features.projects, "projects").toLowerCase()}, ${premium.aiRequestsPerDay} AI requests a day, two-way Google Calendar sync, Gmail reply tracking and sending, unlimited client follow-ups, a morning briefing every day and project memory that keeps your full history.`,
     },
     {
       question: "What counts as an AI request?",

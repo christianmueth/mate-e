@@ -63,7 +63,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           If you choose to connect Gmail, Mate-E asks Google for permission to read your email (<code>gmail.readonly</code>) and to
-          create drafts and send email (<code>gmail.compose</code>). We use this access only for your follow-ups, the people you have
+          send email (<code>gmail.send</code>). We use this access only for your follow-ups, the people you have
           told Mate-E you are waiting on, and emails Mate-E drafted for you, and only for features you can see in Mate-E:
         </p>
         <ul>
@@ -78,7 +78,7 @@ export default function PrivacyPage() {
           <li>only if you turn it on, reading your recent sent email once a day to suggest follow-ups for messages still waiting for an
             answer. Each suggestion says why it was made; you choose whether to track it, and you can tell Mate-E never to suggest a
             person again;</li>
-          <li>using that thread to draft your follow-up message or reply, and saving the draft to your Gmail drafts when you ask;</li>
+          <li>using that thread to draft your follow-up message or reply;</li>
           <li>suggesting people as you type in a &ldquo;To&rdquo; box, from the From, To and Cc names and addresses of your recent
             email (sent in the last year, received in the last six months). Message text is not read for this, and the suggestions are
             not stored;</li>
@@ -89,8 +89,9 @@ export default function PrivacyPage() {
           suggestions, your sent email from the last 10 days; contact suggestions read only the names and addresses on recent email.
         </p>
         <p>
-          It never sends an email you have not reviewed and chosen to send, and it never deletes email or changes labels; drafts stay in
-          your Gmail until you send or delete them. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled
+          It never sends an email you have not reviewed and chosen to send, and it never deletes email or changes labels. It does not
+          create or change Gmail drafts: &ldquo;Open draft in Gmail&rdquo; opens Gmail with the text filled in, and what you do with it there
+          is up to you. A draft you save to capture briefings is kept in Mate-E until you delete it. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled
           follow-up on its own if the person replies first.
         </p>
         <p>

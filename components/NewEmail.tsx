@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import ContactInput from "@/components/ContactInput";
-import EmailComposer, { type ComposeResult } from "@/components/EmailComposer";
+import EmailComposer from "@/components/EmailComposer";
 import SourcesLine, { type WebSource } from "@/components/SourcesLine";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
@@ -24,10 +24,10 @@ function nameFromAddress(address: string) {
 
 /**
  * "Write an email" on the Do page: who it's to and what it's about, then Mate-E drafts it (or the
- * user writes it). It opens in the composer: send from Gmail now or later, save to Gmail drafts, or
- * use the mail app. "Remind me if they don't reply" starts waiting on them, with a goal to show for it.
+ * user writes it). It opens in the composer: send from Gmail now or later, open the
+ * draft in Gmail, or save it to capture briefings. "Remind me if they don't reply" starts waiting on them, with a goal to show for it.
  */
-export default function NewEmail({ canSend, sendHint, onClose }: { canSend: boolean; sendHint: string | null; onClose: () => void }) {
+export default function NewEmail({ canSend, gmailAccount, sendHint, onClose }: { canSend: boolean; gmailAccount?: string | null; sendHint: string | null; onClose: () => void }) {
   const [to, setTo] = useState("");
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
@@ -88,8 +88,7 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
     }
   }
 
-  function done(result: ComposeResult) {
-    if (result.action === "draft") return;
+  function done() {
     changed();
     onClose();
   }
@@ -118,6 +117,8 @@ export default function NewEmail({ canSend, sendHint, onClose }: { canSend: bool
           initialSubject={draft.subject}
           initialBody={draft.body}
           canSend={canSend}
+          gmailAccount={gmailAccount}
+          toName={contactName}
           sendHint={sendHint}
           checkBack="optional"
           defaultTrack

@@ -24,8 +24,9 @@ export async function GET(request: Request) {
   }
 }
 
-// POST /api/captures — { title, notes, projectId?, fromDo? } saves a capture written
-// elsewhere (the Do conversation handoff). Defaults to the active project.
+// POST /api/captures — { title, notes, projectId?, fromDo?, emailDraft?, followUpId? } saves a capture
+// written elsewhere: the Do conversation handoff, or an email drafted on the Do page (emailDraft),
+// which joins the project and goal of the follow-up it answers. Defaults to the active project.
 export async function POST(request: Request) {
   try {
     const { userId: clerkUserId } = await auth();
@@ -37,8 +38,15 @@ export async function POST(request: Request) {
     const notes = typeof body.notes === "string" ? body.notes.trim() : "";
     if (!title || !notes) return NextResponse.json({ ok: false, error: "Add a title and some text first." }, { status: 400 });
     if (notes.length > MAX_CAPTURE_NOTES) return NextResponse.json({ ok: false, error: "That capture is too long to save." }, { status: 413 });
+    const emailDraft = body.emailDraft === true;
     let projectId: string;
-    if (typeof body.projectId === "string" && body.projectId) {
+    let taskId: string | null = null;
+    if (emailDraft && typeof body.followUpId === "string" && body.followUpId) {
+      const followUp = await prisma.followUp.findFirst({ where: { id: body.followUpId, userId: user.id, deletedAt: null }, select: { taskId: true, task: { select: { projectId: true } } } });
+      if (!followUp) return NextResponse.json({ ok: false, error: "That follow-up no longer exists." }, { status: 404 });
+      projectId = followUp.task.projectId;
+      taskId = followUp.taskId;
+    } else if (typeof body.projectId === "string" && body.projectId) {
       const project = await prisma.workspaceProject.findFirst({ where: { id: body.projectId, userId: user.id, deletedAt: null }, select: { id: true } });
       if (!project) return NextResponse.json({ ok: false, error: "That project no longer exists." }, { status: 404 });
       projectId = project.id;
@@ -50,7 +58,9 @@ export async function POST(request: Request) {
         userId: user.id,
         projectId,
         title,
-        source: body.fromDo === true ? "do" : "text",
+        ...(taskId ? { taskId } : {}),
+        // "draft" is what "Draft this" uses too: the briefing's page offers to send it.
+        source: emailDraft ? "draft" : body.fromDo === true ? "do" : "text",
         cards: { create: { question: WORKSPACE_BRIEFING_CARD_QUESTION, answer: notes } },
       },
       select: { id: true },
