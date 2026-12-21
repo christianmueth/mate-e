@@ -5,6 +5,8 @@ import AuthResync from "@/components/AuthResync";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
+import ProductCarousel, { type CarouselSlide } from "@/components/ProductCarousel";
+import { CalendarPreview, EmailPreview, PlannerPreview } from "@/components/ProductPreviews";
 import { LegalLinks } from "@/components/LegalPage";
 import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -15,43 +17,31 @@ export const metadata: Metadata = {
   openGraph: { title: HOME_TITLE, description: HOME_DESCRIPTION, url: "/" },
 };
 
-/** The homepage's product sections, one H2 each: what it does, an example, and a real screenshot. */
-const PRODUCT_SECTIONS = [
+/** The homepage's product tour, one H2 per slide: what it does, an example, and a live preview of the page. */
+const PRODUCT_SLIDES: CarouselSlide[] = [
   {
     id: "ai-project-planner",
+    tab: "Project planner",
     title: "AI Project Planner & Task Manager",
     body: "Keep every project, goal and to-do in one place. Mate-E is an AI project planner that breaks big goals into clear next steps, and an AI task manager that adds, moves and prioritizes tasks for you when you ask in plain words. Each project remembers its own notes and decisions, so you never have to re-explain the context.",
     example: "Ask \u201cWhat should I do next?\u201d and Mate-E looks at your goals and deadlines, picks the next task, and can book time for it, with Undo on every change.",
-    image: {
-      src: "/screenshots/ai-project-planner-task-manager.png",
-      width: 1897,
-      height: 937,
-      alt: "Mate-E Do page: the AI assistant with quick actions like Brainstorm ideas, What should I do next? and Plan this week, next to the project's goals list",
-    },
+    preview: <PlannerPreview />,
   },
   {
     id: "ai-calendar-assistant",
+    tab: "Calendar",
     title: "AI Calendar Assistant & Daily Planner",
     body: "Turn plans into time on your calendar. The AI calendar assistant finds free slots in your working hours around your meetings and books focused work before your deadlines. It connects with Google Calendar both ways, and as a daily planner it sends a morning briefing that puts your top priorities on the day.",
     example: "Tell Mate-E the final report needs three hours by Friday at 5 PM. It suggests blocks that avoid your meetings, you adjust any of them, and they go on your calendar.",
-    image: {
-      src: "/screenshots/ai-calendar-assistant-week-view.png",
-      width: 1912,
-      height: 1011,
-      alt: "Mate-E calendar in week view, with Day, Week and Month views, a Connect Google Calendar button and a filter for each project",
-    },
+    preview: <CalendarPreview />,
   },
   {
     id: "ai-email-assistant",
+    tab: "Email follow-ups",
     title: "AI Email Assistant & Client Follow-Up Tracker",
     body: "Write emails in your own voice and never lose track of a reply. The AI email assistant drafts messages from a few points, and the client follow-up tracker watches Gmail for answers from the people you are waiting on, tells you when they reply, and drafts the nudge when it\u2019s your turn.",
     example: "Send a proposal and add \u201cremind me if they don\u2019t reply.\u201d If the client hasn\u2019t answered by then, Mate-E reminds you with a follow-up email ready to review and send.",
-    image: {
-      src: "/screenshots/ai-email-assistant-follow-ups.png",
-      width: 1912,
-      height: 1012,
-      alt: "Mate-E email panel with a Write an email button and a Waiting on list for client follow-ups, above background research jobs and the morning briefing schedule",
-    },
+    preview: <EmailPreview />,
   },
 ];
 
@@ -196,30 +186,7 @@ export default async function Home({
         </Link>
       </section>
 
-      {PRODUCT_SECTIONS.map((section) => (
-        <section
-          key={section.id}
-          aria-labelledby={section.id}
-          className="mx-auto w-full max-w-5xl overflow-hidden rounded-[2rem] border border-teal-100 bg-white/90 shadow-sm"
-        >
-          <div className="p-6 sm:p-8">
-            <h2 id={section.id} className="text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">{section.title}</h2>
-            <p className="mt-3 max-w-3xl text-base leading-7 text-slate-700">{section.body}</p>
-            <p className="mt-4 max-w-3xl rounded-2xl bg-teal-50/70 px-4 py-3 text-sm leading-6 text-teal-950">
-              <span className="font-semibold">For example: </span>
-              {section.example}
-            </p>
-          </div>
-          <Image
-            src={section.image.src}
-            alt={section.image.alt}
-            width={section.image.width}
-            height={section.image.height}
-            sizes="(min-width: 1024px) 1024px, 100vw"
-            className="h-auto w-full border-t border-teal-100"
-          />
-        </section>
-      ))}
+      <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does" />
 
       <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">
         See everything Mate-E does
