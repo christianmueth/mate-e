@@ -5,7 +5,7 @@ import AuthResync from "@/components/AuthResync";
 import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
-import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_USD, SITE_NAME, SITE_URL } from "@/lib/site";
+import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: { absolute: HOME_TITLE },
@@ -132,7 +132,7 @@ export default async function Home({
           }
         />
 
-        <p className="text-sm text-slate-600">Free to start · Full workspace access for $3/month</p>
+        <p className="text-sm text-slate-600">Free to start · Full workspace access for {PREMIUM_PRICE_LABEL}</p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           {hasClerk ? (
             <HomeClerkAuthControls nextTarget={nextTarget} />

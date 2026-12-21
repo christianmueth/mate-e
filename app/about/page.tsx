@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
-import { ABOUT_DESCRIPTION, ABOUT_TITLE } from "@/lib/site";
+import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: { absolute: ABOUT_TITLE },
@@ -109,7 +109,7 @@ export default function AboutPage() {
         <section className="grid gap-4 md:grid-cols-2">
           <section aria-labelledby="pricing" className="rounded-[2rem] border border-teal-100 bg-white/90 p-6 shadow-sm sm:p-8">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Pricing</p>
-            <h2 id="pricing" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Free to start; paid plans from $3 per month</h2>
+            <h2 id="pricing" className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Free to start; Premium is ${PREMIUM_PRICE_USD} per month</h2>
             <p className="mt-3 text-sm leading-7 text-slate-700 sm:text-base">
               Our goal is to make powerful AI productivity tools affordable and accessible to everyone.
             </p>

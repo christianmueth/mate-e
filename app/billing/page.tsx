@@ -6,6 +6,7 @@ import { hasPremiumAccess } from "@/lib/billing";
 import { getUserBillingState } from "@/lib/db";
 import { getPremiumDisplayPrices, isAnnualBillingConfigured, isStripeCheckoutConfigured, type DisplayPrice } from "@/lib/stripe";
 import { entitlementsFor, getPlans, remainingAi, type PlanDefinition } from "@/lib/entitlements";
+import { PREMIUM_PRICE_USD } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -139,7 +140,7 @@ async function PublicPlans() {
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 py-10">
       <section className="rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-7 text-white shadow-[0_24px_90px_rgba(15,23,42,0.24)]">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-200">Plans</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Free to start; paid plans from $3 per month</h1>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Free to start; Premium is ${PREMIUM_PRICE_USD} per month</h1>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-200">
           Start on the free plan and upgrade to Premium whenever you need more.
         </p>
