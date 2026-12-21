@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import WorkspaceCalendarFoundation from "@/components/WorkspaceCalendarFoundation";
+import type { ScheduleDraft, SchedulePrefill } from "@/components/CalendarPlanningAssistant";
 import { clearHandoffDraft, readHandoffDraft } from "@/components/HandoffSheet";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import type { PlanProposal, PlanTask } from "@/lib/plans";
@@ -187,6 +188,16 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
   // Remount the calendar after changes so it reloads its events.
   const [calendarKey, setCalendarKey] = useState(0);
 
+  // Two ways to put a goal on the calendar: one event ("schedule", the usual need) or a
+  // step-by-step plan ("build"). Links that ask for a plan open on "build".
+  const [mode, setMode] = useState<"schedule" | "build">(focusTaskId || initialObjective || handoffDraftId ? "build" : "schedule");
+  const [schedulePrefill, setSchedulePrefill] = useState<SchedulePrefill | null>(null);
+  const scheduleDraftRef = useRef<ScheduleDraft | null>(null);
+  const onScheduleDraftChange = useCallback((value: ScheduleDraft) => {
+    scheduleDraftRef.current = value;
+  }, []);
+  const onScheduleFocus = useCallback(() => setMode("schedule"), []);
+
   // Open tasks of the current project, for the task picker.
   useEffect(() => {
     let cancelled = false;
@@ -361,6 +372,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       }
       setTasksVersion((version) => version + 1);
       setCalendarKey((key) => key + 1);
+      setSchedulePrefill(null);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
       toast.success("Events added to your calendar. Check them off as you go.");
     } catch (err) {
@@ -383,6 +395,7 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't undo that.");
       setApplied({ ...applied, undone: true });
       setCalendarKey((key) => key + 1);
+      setSchedulePrefill(null);
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
       toast.success("Plan removed.");
     } catch (err) {
@@ -390,6 +403,34 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     } finally {
       setUndoing(false);
     }
+  }
+
+  /**
+   * Switch between "Schedule one event" and "Build a plan". The goal and deadline come along,
+   * unless the other side already has a suggestion or draft in progress.
+   */
+  function switchMode(next: "schedule" | "build") {
+    if (next === mode) return;
+    const scheduled = scheduleDraftRef.current;
+    if (next === "schedule") {
+      if (taskName && !scheduled?.hasProposal && scheduled?.title.trim() !== taskName) {
+        setSchedulePrefill({
+          title: taskName,
+          taskId: planningNewTask ? null : taskChoice || null,
+          ...(deadlineDate ? { deadline: deadlineDate, deadlineTime: deadlineTime || "17:00" } : {}),
+          nonce: Date.now(),
+        });
+      }
+    } else if (!plan && scheduled?.title.trim() && scheduled.title.trim() !== taskName) {
+      if (scheduled.taskId && projectTasks?.some((task) => task.id === scheduled.taskId)) {
+        setTaskChoice(scheduled.taskId);
+      } else {
+        setTaskChoice(NEW_TASK);
+        setObjective(scheduled.title.trim().slice(0, 160));
+      }
+      if (scheduled.deadline) setDeadline(joinDue(scheduled.deadline, scheduled.deadlineTime));
+    }
+    setMode(next);
   }
 
   function updateTask(key: string, patch: Partial<DraftTask>) {
@@ -484,17 +525,15 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
     void autoBook([task.key]);
   }
 
-  return (
-    <div className="grid gap-5">
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+  const buildPanel = (
+      <div>
         {fromDo ? (
           <p className="mb-3 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">
             Built from your Do conversation ·{" "}
             <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-violet-950">View conversation</Link>
           </p>
         ) : null}
-        <h2 className="text-xl font-semibold text-slate-950">Build a plan from your calendar</h2>
-        <p className="mt-1 text-sm text-slate-600">Pick a goal, or name a new one. Mate-E breaks it into steps and books each one as an event in the free gaps of your calendar. Check events off as you do them to track progress. You can change anything before it’s added.</p>
+        <p className="text-sm leading-6 text-slate-600">For bigger goals: Mate-E breaks the goal into steps and books each one as an event in the free gaps of your calendar. Check events off as you do them to track progress. You can change anything before it’s added.</p>
 
         <div className="mt-5 grid gap-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -777,9 +816,59 @@ export default function PlanBuilder({ initialObjective = "", initialNotes = "", 
             </div>
           </div>
         ) : null}
-      </section>
+      </div>
+  );
 
-      <WorkspaceCalendarFoundation key={calendarKey} />
+  const tabs = [
+    { id: "schedule" as const, label: "Schedule one event", hint: "Find time for a single piece of work" },
+    { id: "build" as const, label: "Build a step-by-step plan", hint: "Break a bigger goal into booked steps" },
+  ];
+
+  return (
+    <div className="grid gap-5">
+      <WorkspaceCalendarFoundation
+        key={calendarKey}
+        schedulePrefill={schedulePrefill}
+        onScheduleDraftChange={onScheduleDraftChange}
+        onScheduleFocus={onScheduleFocus}
+        renderPlanner={(scheduleAssistant) => (
+          <section aria-label="Put a goal on your calendar" className="rounded-[2rem] border border-violet-200 bg-white p-5 shadow-sm md:p-6">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Plan with Mate-E</p>
+                <h2 className="mt-1 text-xl font-semibold text-slate-950">Put a goal on your calendar</h2>
+              </div>
+              <p className="text-xs text-slate-500">Switch any time. Your goal and deadline come with you.</p>
+            </div>
+            <div role="tablist" aria-label="How to plan" className="mt-4 grid gap-1.5 rounded-2xl bg-slate-100 p-1.5 sm:grid-cols-2">
+              {tabs.map((tab) => {
+                const active = mode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    id={`plan-tab-${tab.id}`}
+                    aria-selected={active}
+                    aria-controls={`plan-panel-${tab.id}`}
+                    onClick={() => switchMode(tab.id)}
+                    className={`rounded-xl px-4 py-2.5 text-left transition ${active ? "bg-white shadow-sm ring-1 ring-violet-200" : "hover:bg-white/60"}`}
+                  >
+                    <span className={`block text-sm font-semibold ${active ? "text-violet-900" : "text-slate-700"}`}>{tab.label}</span>
+                    <span className="block text-xs text-slate-500">{tab.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div role="tabpanel" id="plan-panel-schedule" aria-labelledby="plan-tab-schedule" hidden={mode !== "schedule"} className="mt-5">
+              {scheduleAssistant}
+            </div>
+            <div role="tabpanel" id="plan-panel-build" aria-labelledby="plan-tab-build" hidden={mode !== "build"} className="mt-5">
+              {buildPanel}
+            </div>
+          </section>
+        )}
+      />
     </div>
   );
 }

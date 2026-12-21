@@ -12,7 +12,11 @@ type Proposal = { id: string; title: string; deadline: string; totalMinutes: num
 type DraftBlock = { key: string; title: string; date: string; start: string; end: string };
 type Request = { title: string; hours: number; deadline: string; deadlineTime: string; taskId: string | null };
 
-export type SchedulePrefill = { title: string; taskId: string | null; hours: number; deadline: string; deadlineTime?: string; nonce: number };
+/** Fills the form. Leave hours or deadline out to keep what is already there. */
+export type SchedulePrefill = { title: string; taskId: string | null; hours?: number; deadline?: string; deadlineTime?: string; nonce: number };
+
+/** What the form holds right now, so "Build a plan" can pick up the same goal. */
+export type ScheduleDraft = { title: string; taskId: string | null; deadline: string; deadlineTime: string; hasProposal: boolean };
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -40,7 +44,10 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
   /** Titles of existing events that overlap a time, for warnings on edited blocks. */
   findConflicts: (start: Date, end: Date) => string[];
   prefill?: SchedulePrefill | null;
-}>(function CalendarPlanningAssistant({ tasks, onApplied, findConflicts, prefill }, ref) {
+  /** Shown inside the calendar's planning card: no card or heading of its own. */
+  embedded?: boolean;
+  onDraftChange?: (draft: ScheduleDraft) => void;
+}>(function CalendarPlanningAssistant({ tasks, onApplied, findConflicts, prefill, embedded = false, onDraftChange }, ref) {
   const [availability, setAvailability] = useState<Availability>({ workdays: [1, 2, 3, 4, 5], startMinutes: 540, endMinutes: 1020 });
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState("2");
@@ -64,12 +71,18 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
     if (!prefill) return;
     setTitle(prefill.title);
     setTaskId(prefill.taskId ?? "");
-    setHours(String(prefill.hours));
-    setDeadline(prefill.deadline);
-    setDeadlineTime(prefill.deadlineTime || "17:00");
+    if (prefill.hours !== undefined) setHours(String(prefill.hours));
+    if (prefill.deadline !== undefined) {
+      setDeadline(prefill.deadline);
+      setDeadlineTime(prefill.deadlineTime || "17:00");
+    }
     setProposal(null);
     setDraft([]);
   }, [prefill]);
+
+  useEffect(() => {
+    onDraftChange?.({ title, taskId: taskId || null, deadline, deadlineTime, hasProposal: Boolean(proposal) });
+  }, [onDraftChange, title, taskId, deadline, deadlineTime, proposal]);
 
   async function saveAvailability() {
     const response = await fetch("/api/calendar/availability", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(availability) });
@@ -163,10 +176,14 @@ const CalendarPlanningAssistant = forwardRef<HTMLElement, {
   const requestedMinutes = proposal?.totalMinutes ?? 0;
 
   return (
-    <section ref={ref} id="schedule-assistant" className="scroll-mt-6 rounded-[2rem] border border-violet-200 bg-violet-50/50 p-5 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Schedule with Mate-E</p>
-      <h3 className="mt-1 text-xl font-semibold text-slate-950">Find time for a piece of work</h3>
-      <p className="mt-1 text-sm leading-6 text-slate-700">Mate-E suggests time around everything on your calendar. You can edit the suggestion before anything is added.</p>
+    <section ref={ref} id="schedule-assistant" className={embedded ? "scroll-mt-6" : "scroll-mt-6 rounded-[2rem] border border-violet-200 bg-violet-50/50 p-5 shadow-sm"}>
+      {embedded ? null : (
+        <>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-800">Schedule with Mate-E</p>
+          <h3 className="mt-1 text-xl font-semibold text-slate-950">Find time for a piece of work</h3>
+        </>
+      )}
+      <p className={embedded ? "text-sm leading-6 text-slate-600" : "mt-1 text-sm leading-6 text-slate-700"}>Tell Mate-E what needs time and when it’s due. It finds a free slot around everything on your calendar, and you can edit the suggestion before anything is added.</p>
 
       <form onSubmit={requestProposal} className="mt-4 grid gap-3">
         <label className="text-sm font-medium text-slate-800">What needs time?<input required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Draft the final report" className={inputClass} /></label>
