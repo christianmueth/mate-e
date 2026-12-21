@@ -44,7 +44,7 @@ function toMarkdown(draft: Handoff) {
 
 const lines = (value: string) => value.split("\n").map((line) => line.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
 
-export default function HandoffSheet({ type, timeZone, onClose }: { type: HandoffType; timeZone: string; onClose: () => void }) {
+export default function HandoffSheet({ type, timeZone, chatId, onClose }: { type: HandoffType; timeZone: string; chatId: string | null; onClose: () => void }) {
   const [draft, setDraft] = useState<Handoff | null>(null);
   const [itemsText, setItemsText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
     fetch("/api/assistant/handoff", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type, timeZone }),
+      body: JSON.stringify({ type, timeZone, chatId }),
     })
       .then(async (response) => {
         const data = (await response.json().catch(() => null)) as { ok?: boolean; handoff?: Handoff; error?: string } | null;
@@ -69,7 +69,7 @@ export default function HandoffSheet({ type, timeZone, onClose }: { type: Handof
     return () => {
       cancelled = true;
     };
-  }, [type, timeZone]);
+  }, [type, timeZone, chatId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && !opening && onClose();
