@@ -7,13 +7,13 @@ import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
 import Reveal from "@/components/Reveal";
-import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD } from "@/lib/site";
+import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: { absolute: ABOUT_TITLE },
   description: ABOUT_DESCRIPTION,
   alternates: { canonical: "/about" },
-  openGraph: { title: ABOUT_TITLE, description: ABOUT_DESCRIPTION, url: "/about" },
+  ...shareMetadata(ABOUT_TITLE, ABOUT_DESCRIPTION, "/about"),
 };
 
 const AUDIENCES = [

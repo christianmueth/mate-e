@@ -1,7 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { HOME_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { HOME_DESCRIPTION, SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 import { Toaster } from "sonner";
 import NavBar from "@/components/NavBar"; // <-- make sure this path exists
@@ -35,11 +35,10 @@ export const metadata: Metadata = {
     shortcut: `/site-logo.ico?v=${iconVersion}`,
     apple: `/site-logo.png?v=${iconVersion}`,
   },
-  openGraph: {
-    type: "website",
-    siteName: SITE_NAME,
-    images: [{ url: "/icon-512.png", width: 512, height: 512, alt: "Mate-E logo" }],
-  },
+  // Defaults for link previews. Titles and descriptions come from each page's own, so there is
+  // no title or url here; pages with their own openGraph use shareMetadata (lib/site).
+  openGraph: { type: "website", siteName: SITE_NAME, images: [SHARE_IMAGE] },
+  twitter: { card: "summary_large_image", images: [SHARE_IMAGE] },
 };
 
 export const viewport = {
