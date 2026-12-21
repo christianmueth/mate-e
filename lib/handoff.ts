@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { latestChatId, loadChatTurns } from "@/lib/assistant/chats";
 import { callLLMWithTools, type ToolDefinition } from "@/lib/aiClient";
 import { recordAiRun } from "@/lib/aiRuns";
 import { describeNow } from "@/lib/assistant/time";
@@ -72,16 +72,11 @@ const list = (value: unknown, max: number, len: number) =>
   (Array.isArray(value) ? value : []).map((item) => text(item, len)).filter(Boolean).slice(0, max);
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T12:00:00Z`).getTime());
 
-export async function buildHandoff(input: { userId: string; projectId: string; type: HandoffType; timeZone: string; now?: Date }): Promise<Handoff> {
-  const turns = await prisma.reasoningRun.findMany({
-    where: { userId: input.userId, mode: "tutor_chat", origin: "central_assistant", metadata: { path: ["projectId"], equals: input.projectId } },
-    orderBy: { createdAt: "desc" },
-    take: 12,
-    select: { id: true, prompt: true, finalAnswer: true },
-  });
+export async function buildHandoff(input: { userId: string; projectId: string; chatId?: string | null; type: HandoffType; timeZone: string; now?: Date }): Promise<Handoff> {
+  const chatId = input.chatId ?? (await latestChatId(input.userId, input.projectId));
+  const turns = chatId ? await loadChatTurns(input.userId, input.projectId, chatId, 12) : [];
   if (!turns.length) throw new HandoffError("Talk with Mate-E first, then turn the conversation into a plan or capture.");
-  const transcript = [...turns]
-    .reverse()
+  const transcript = turns
     .map((turn) => `User: ${(turn.prompt ?? "").slice(0, 1500)}\nMate-E: ${(turn.finalAnswer ?? "").slice(0, 2500)}`)
     .join("\n\n")
     .slice(-16_000);

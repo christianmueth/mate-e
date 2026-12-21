@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import ChatHistoryMenu from "@/components/ChatHistoryMenu";
 import HandoffSheet from "@/components/HandoffSheet";
 import MarkdownText from "@/components/MarkdownText";
 import { trackClientEvent } from "@/lib/clientAnalytics";
@@ -31,8 +32,20 @@ type Turn = {
 
 type QuickAction = { label: string; prompt: string };
 
+/** Which chat this tab has open, so going to Plan and back doesn't lose it. */
+const OPEN_CHAT_KEY = "mate-e:open-chat";
+type OpenChat = { projectId: string; chatId: string };
+
+function readOpenChat(): OpenChat | null {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(OPEN_CHAT_KEY) ?? "null") as OpenChat | null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The central assistant on the Do page: one conversation per project. Every change the
+ * The central assistant on the Do page. Each project has its own chats. Every change the
  * assistant makes appears as a card with Undo; deletes appear as proposals to approve.
  */
 export default function AssistantPanel({ quickActions }: { quickActions: QuickAction[] }) {
@@ -48,6 +61,9 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   const [entitlement, setEntitlement] = useState<TutorChatEntitlement | null>(null);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [addingKey, setAddingKey] = useState<string | null>(null);
+  const [chat, setChat] = useState<OpenChat | null>(null);
+  const loadRef = useRef(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [turnMenuOpen, setTurnMenuOpen] = useState(false);
   const [handoff, setHandoff] = useState<"plan" | "capture" | null>(null);
   const turnMenuRef = useRef<HTMLDivElement>(null);
@@ -72,23 +88,48 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  /** Opens a chat; without one, the project's most recent. Only the latest call counts. */
+  const loadChat = useCallback(async (wanted: OpenChat | null) => {
+    const request = ++loadRef.current;
     setLoading(true);
-    fetch("/api/assistant", { cache: "no-store" })
-      .then((response) => response.json())
-      .then((data: { ok?: boolean; turns?: Turn[]; entitlement?: TutorChatEntitlement; error?: string }) => {
-        if (cancelled) return;
-        if (!data.ok) throw new Error(data.error || "Couldn't load the conversation.");
-        setTurns(data.turns || []);
-        setEntitlement(data.entitlement || null);
-      })
-      .catch((error) => !cancelled && toast.error(error instanceof Error ? error.message : "Couldn't load the conversation."))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const query = wanted ? `?${new URLSearchParams({ chat: wanted.chatId, project: wanted.projectId })}` : "";
+      const response = await fetch(`/api/assistant${query}`, { cache: "no-store" });
+      const data = (await response.json()) as { ok?: boolean; project?: { id: string }; chatId?: string; turns?: Turn[]; entitlement?: TutorChatEntitlement; error?: string };
+      if (request !== loadRef.current) return;
+      if (!data.ok) throw new Error(data.error || "Couldn't load the conversation.");
+      setTurns(data.turns || []);
+      setEntitlement(data.entitlement || null);
+      if (data.project && data.chatId) setChat({ projectId: data.project.id, chatId: data.chatId });
+    } catch (error) {
+      if (request === loadRef.current) toast.error(error instanceof Error ? error.message : "Couldn't load the conversation.");
+    } finally {
+      if (request === loadRef.current) setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadChat(readOpenChat());
+    return () => {
+      loadRef.current += 1;
+    };
+  }, [loadChat]);
+
+  useEffect(() => {
+    if (!chat) return;
+    try {
+      window.sessionStorage.setItem(OPEN_CHAT_KEY, JSON.stringify(chat));
+    } catch {
+      // Private mode: the most recent chat opens next time.
+    }
+  }, [chat]);
+
+  /** An empty chat. Nothing is saved until the first message. */
+  function startNewChat() {
+    setTurns([]);
+    setChat((current) => (current ? { ...current, chatId: crypto.randomUUID() } : current));
+    inputRef.current?.focus();
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -105,7 +146,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, timeZone }),
+        body: JSON.stringify({ message, timeZone, chatId: chat?.chatId }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; turn?: Turn; error?: string; entitlement?: TutorChatEntitlement } | null;
       if (data?.entitlement) setEntitlement(data.entitlement);
@@ -119,7 +160,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
     } finally {
       setSending(false);
     }
-  }, [router, sending, timeZone]);
+  }, [chat?.chatId, router, sending, timeZone]);
 
   useEffect(() => {
     if (!starterPrompt || loading || entitlement?.locked || handledStarterRef.current === starterPrompt) return;
@@ -176,9 +217,25 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
 
   return (
     <section id="assistant" className="ai-card scroll-mt-6 rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span aria-hidden="true" className={`ai-orb ${sending ? "ai-orb-busy" : ""}`} />
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Assistant</p>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={startNewChat}
+            disabled={loading || sending || !turns.length}
+            className="whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            New chat
+          </button>
+          <ChatHistoryMenu
+            currentId={chat?.chatId ?? null}
+            disabled={loading || sending}
+            onOpen={(chatId) => chat && chatId !== chat.chatId && void loadChat({ ...chat, chatId })}
+            onDeleted={(chatId) => (chatId === "all" || chatId === chat?.chatId) && startNewChat()}
+          />
+        </div>
       </div>
       <p className="mt-2 text-sm text-slate-600">Think it through, then act: it can add and move tasks and book time, with Undo.</p>
 
@@ -262,6 +319,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
       >
         <div className={`ai-composer min-w-0 flex-1 ${sending ? "ai-composer-busy" : ""}`}>
         <textarea
+          ref={inputRef}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -317,7 +375,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           </div>
         ) : null}
       </div>
-      {handoff ? <HandoffSheet type={handoff} timeZone={timeZone} onClose={() => setHandoff(null)} /> : null}
+      {handoff ? <HandoffSheet type={handoff} timeZone={timeZone} chatId={chat?.chatId ?? null} onClose={() => setHandoff(null)} /> : null}
     </section>
   );
 }
