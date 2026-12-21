@@ -8,6 +8,7 @@ import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import { LegalLinks } from "@/components/LegalPage";
+import Reveal from "@/components/Reveal";
 import { HOME_DESCRIPTION, HOME_TITLE, PREMIUM_PRICE_LABEL, PREMIUM_PRICE_USD, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -123,21 +124,41 @@ export default async function Home({
         <FreeTaskListGenerator
           workspaceHref={hasClerk ? "/sign-up" : "/do"}
           example={
-            <section aria-labelledby="example-plan" className="mt-6 rounded-[1.6rem] border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Example goal</p>
-              <p className="mt-1 font-medium text-slate-900">{EXAMPLE_PLAN.goal}</p>
-              <h3 id="example-plan" className="mt-4 text-base font-semibold text-teal-950">Your AI-generated action plan</h3>
-              <ol className="mt-3 space-y-2">
-                {EXAMPLE_PLAN.steps.map((step, index) => (
-                  <li key={step} className="flex gap-3 text-sm text-slate-700">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-800">
-                      {index + 1}
-                    </span>
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            </section>
+            <Reveal effect="pop" className="pop-in mt-6">
+              <details className="group">
+                <summary className="glow-card flex cursor-pointer list-none items-center gap-4 rounded-[1.6rem] border border-teal-200 bg-white p-4 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-600 sm:p-5 [&::-webkit-details-marker]:hidden">
+                  <span className="glow-card-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+                      <path d="M12 3l1.8 5.2L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800L12 3Zm7 13v4m-2-2h4" />
+                    </svg>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">Example goal</span>
+                    <span className="mt-0.5 block font-medium text-slate-900">{EXAMPLE_PLAN.goal}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-teal-700">
+                    <span className="hidden sm:group-open:hidden sm:inline">See the plan</span>
+                    <span className="hidden sm:group-open:inline">Hide</span>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 transition-transform group-open:rotate-180 motion-reduce:transition-none">
+                      <path d="m5 7.5 5 5 5-5" />
+                    </svg>
+                  </span>
+                </summary>
+                <div className="pop-open mt-3 rounded-[1.6rem] border border-teal-100 bg-teal-50/50 p-5 sm:p-6">
+                  <h3 className="text-base font-semibold text-teal-950">Your AI-generated action plan</h3>
+                  <ol className="mt-3 space-y-2">
+                    {EXAMPLE_PLAN.steps.map((step, index) => (
+                      <li key={step} className="flex gap-3 text-sm text-slate-700">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-100 text-xs font-semibold text-teal-800">
+                          {index + 1}
+                        </span>
+                        {step}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </details>
+            </Reveal>
           }
         />
 
@@ -159,13 +180,17 @@ export default async function Home({
         </Link>
       </section>
 
-      <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does" />
+      <Reveal className="w-full">
+        <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does" />
+      </Reveal>
 
       <Link href="/about" className="text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">
         See everything Mate-E does
       </Link>
 
-      <FaqSection id="home-faq" title="Frequently asked questions" items={HOME_FAQ} />
+      <Reveal effect="pop" className="w-full">
+        <FaqSection id="home-faq" title="Frequently asked questions" items={HOME_FAQ} />
+      </Reveal>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
 
