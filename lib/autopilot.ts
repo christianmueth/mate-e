@@ -7,6 +7,7 @@ import { formatSchedule, nextRunAt } from "@/lib/schedule";
 import { goalProgress, occurrencesOf, readOutcomes, type GoalEvent } from "@/lib/goalProgress";
 import { goalEventSelect } from "@/lib/projectGoals";
 import { syncGoogleSoon } from "@/lib/googleCalendarSync";
+import { runAfterResponse } from "@/lib/analytics";
 
 /**
  * Autopilot: a background agent that keeps goals moving without being asked.
@@ -21,7 +22,10 @@ import { syncGoogleSoon } from "@/lib/googleCalendarSync";
  *   4. learns: it checks whether the time it booked was kept, prefers the part of the day the user
  *      actually finishes sessions in, stops offering fixes the user keeps skipping, and goes back
  *      to asking first for a kind the user undid twice.
- * It never sends email. Every change it makes is listed with an Undo.
+ * Events wake it early (wakeAutopilot): a reply, a follow-up coming due, a missed session, a goal's
+ * date or status changing. A goal stuck on someone's reply gets a recovery plan (lib/recovery.ts).
+ * It sends email only when the user allowed follow-ups to go out on their own. Every change it
+ * makes to the calendar or goals is listed with an Undo.
  */
 
 const DAY_MS = 86_400_000;
@@ -33,15 +37,35 @@ const LEARNING_DAYS = 56;
 // ---------------------------------------------------------------------------
 // Settings (human approval controls)
 
-/** Fixes Autopilot may make on its own when the user allows it. Emails and new tasks always wait for the user. */
-export const AUTO_KINDS = ["reschedule", "book_time", "new_date"] as const;
+/** Fixes Autopilot may make on its own when the user allows it (all off until they do). New tasks always wait for the user. */
+export const AUTO_KINDS = ["reschedule", "book_time", "new_date", "send_nudge"] as const;
 export type AutoKind = (typeof AUTO_KINDS)[number];
-export type StepKind = AutoKind | "next_steps" | "nudge" | "reply_task";
+export type StepKind = "reschedule" | "book_time" | "new_date" | "next_steps" | "nudge" | "reply_task" | "postpone" | "repurpose" | "resumed";
+
+/** The permission that lets Autopilot make a kind of fix on its own. */
+export const PERMISSION_OF: Partial<Record<string, AutoKind>> = {
+  reschedule: "reschedule",
+  postpone: "reschedule",
+  repurpose: "reschedule",
+  book_time: "book_time",
+  new_date: "new_date",
+  nudge: "send_nudge",
+};
+
+/** Switches that are on unless the user turns them off. */
+export const SWITCHES = ["recovery", "react", "alerts"] as const;
+export type Switch = (typeof SWITCHES)[number];
 
 export type AutopilotSettings = {
   auto: Record<AutoKind, boolean>;
   /** Kinds Autopilot turned back to "ask first" because the user undid them. */
   demoted: AutoKind[];
+  /** Rescue goals stuck on someone's reply (draft the follow-up, find other work, warn about the date). */
+  recovery: boolean;
+  /** Check right away after a reply, a missed session or a change to a goal, not only once a day. */
+  react: boolean;
+  /** Email the user when a goal needs rescuing, so they don't have to open Mate-E to find out. */
+  alerts: boolean;
 };
 
 export function readSettings(value: unknown): AutopilotSettings {
@@ -51,6 +75,9 @@ export function readSettings(value: unknown): AutopilotSettings {
   return {
     auto: Object.fromEntries(AUTO_KINDS.map((kind) => [kind, auto[kind] === true])) as Record<AutoKind, boolean>,
     demoted: [...new Set(demoted)],
+    recovery: record.recovery !== false,
+    react: record.react !== false,
+    alerts: record.alerts !== false,
   };
 }
 
@@ -59,16 +86,53 @@ export async function getSettings(userId: string) {
   return readSettings(user?.autopilotSettings);
 }
 
-export async function updateSettings(userId: string, changes: Partial<Record<AutoKind, boolean>>) {
+export type SettingsChange = { auto?: Partial<Record<AutoKind, boolean>> } & Partial<Record<Switch, boolean>>;
+
+export async function updateSettings(userId: string, changes: SettingsChange) {
   const settings = await getSettings(userId);
   for (const kind of AUTO_KINDS) {
-    if (typeof changes[kind] !== "boolean") continue;
-    settings.auto[kind] = changes[kind]!;
+    if (typeof changes.auto?.[kind] !== "boolean") continue;
+    settings.auto[kind] = changes.auto[kind]!;
     // The user decided again, so the note about switching it back no longer applies.
     settings.demoted = settings.demoted.filter((item) => item !== kind);
   }
+  for (const name of SWITCHES) if (typeof changes[name] === "boolean") settings[name] = changes[name]!;
   await prisma.user.update({ where: { id: userId }, data: { autopilotSettings: settings as unknown as Prisma.InputJsonValue } });
   return settings;
+}
+
+// ---------------------------------------------------------------------------
+// Events (event-driven runs)
+
+/** A woken Autopilot won't run again sooner than this after its last run. */
+const WAKE_COOLDOWN_MS = 30 * 60_000;
+
+/**
+ * Something happened that may change a goal's plan (a reply came, a follow-up came due, a session
+ * was missed, a goal's date or status changed): run Autopilot at the next scheduler tick (every 15
+ * minutes) instead of waiting for the daily check. Cheap, never throws.
+ */
+export async function wakeAutopilot(userId: string, now = new Date()) {
+  try {
+    if (!(await getSettings(userId)).react) return false;
+    const woken = await prisma.scheduledInstruction.updateMany({
+      where: {
+        userId, kind: "autopilot", enabled: true, deletedAt: null,
+        nextRunAt: { gt: now },
+        OR: [{ lastRunAt: null }, { lastRunAt: { lt: new Date(now.getTime() - WAKE_COOLDOWN_MS) } }],
+      },
+      data: { nextRunAt: now },
+    });
+    return woken.count > 0;
+  } catch (error) {
+    console.warn("[autopilot] wake failed:", error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
+/** wakeAutopilot after the response is sent, for request handlers. */
+export function wakeAutopilotSoon(userId: string) {
+  runAfterResponse(() => wakeAutopilot(userId));
 }
 
 // ---------------------------------------------------------------------------
@@ -110,7 +174,10 @@ export async function ensureAutopilot(userId: string, timeZone: string | null) {
 // Goal health and bottlenecks
 
 export type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
-export type BottleneckKind = "dependency" | "waiting" | "asked" | "past_target" | "missed" | "unscheduled" | "slipping";
+export type BottleneckKind = "dependency" | "waiting" | "deadline_wait" | "asked" | "past_target" | "missed" | "unscheduled" | "slipping";
+
+/** A goal still waiting on someone this close to its date is at risk, even before the follow-up is due. */
+export const RECOVERY_WINDOW_DAYS = 5;
 
 export type GoalHealth = {
   id: string;
@@ -130,8 +197,15 @@ export type GoalHealth = {
   bottleneck: { kind: BottleneckKind; text: string } | null;
 };
 
-type GoalRow = Awaited<ReturnType<typeof loadGoals>>[number];
-type FollowUpRow = { id: string; taskId: string; contactName: string; status: string; waitUntil: Date; lastContactAt: Date | null; replyKind: string | null; replyNote: string | null; repliedAt: Date | null; replySeenAt: Date | null };
+export type GoalRow = Awaited<ReturnType<typeof loadGoals>>[number];
+export type FollowUpRow = {
+  id: string; taskId: string; contactName: string; contactEmail: string | null; channel: string; status: string; waitUntil: Date; lastContactAt: Date | null;
+  nudgeCount: number; expectedBy: Date | null; replyKind: string | null; replyNote: string | null; repliedAt: Date | null; replySeenAt: Date | null;
+};
+const followUpRowSelect = {
+  id: true, taskId: true, contactName: true, contactEmail: true, channel: true, status: true, waitUntil: true, lastContactAt: true,
+  nudgeCount: true, expectedBy: true, replyKind: true, replyNote: true, repliedAt: true, replySeenAt: true,
+} as const;
 
 async function loadGoals(userId: string) {
   return prisma.planTask.findMany({
@@ -142,12 +216,12 @@ async function loadGoals(userId: string) {
       id: true, title: true, description: true, dueAt: true, status: true, estimateMinutes: true, createdAt: true,
       project: { select: { id: true, title: true, goal: true } },
       dependsOn: { select: { title: true, status: true, deletedAt: true } },
-      subtasks: { where: { deletedAt: null }, select: { id: true, title: true, status: true } },
+      subtasks: { where: { deletedAt: null }, select: { id: true, title: true, status: true, dependsOnId: true } },
     },
   });
 }
 
-type Inputs = {
+export type Inputs = {
   goals: GoalRow[];
   events: Map<string, GoalEvent[]>;
   followUps: Map<string, FollowUpRow[]>;
@@ -165,8 +239,9 @@ async function loadInputs(userId: string): Promise<Inputs> {
     ? await Promise.all([
         prisma.calendarEvent.findMany({ where: { userId, deletedAt: null, taskId: { in: ids } }, select: goalEventSelect, take: 2000 }),
         prisma.followUp.findMany({
-          where: { userId, deletedAt: null, taskId: { in: ids }, status: { in: ["WAITING", "DUE"] } },
-          select: { id: true, taskId: true, contactName: true, status: true, waitUntil: true, lastContactAt: true, replyKind: true, replyNote: true, repliedAt: true, replySeenAt: true },
+          // Still waiting, or a reply that asked the user for something they haven't looked at yet.
+          where: { userId, deletedAt: null, taskId: { in: ids }, OR: [{ status: { in: ["WAITING", "DUE"] } }, { status: "REPLIED", replyKind: "action", replySeenAt: null }] },
+          select: followUpRowSelect,
         }),
       ])
     : [[], []];
@@ -195,8 +270,8 @@ function missedSessions(events: GoalEvent[], now: Date) {
     .sort((a, b) => b.event.endsAt.getTime() - a.event.endsAt.getTime());
 }
 
-const shortDate = (date: Date, timeZone: string) => new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(date);
-const slotLabel = (start: Date, end: Date, timeZone: string) => {
+export const shortDate = (date: Date, timeZone: string) => new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(date);
+export const slotLabel = (start: Date, end: Date, timeZone: string) => {
   const day = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(start);
   const time = (date: Date) => new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(date);
   return `${day} ${time(start)} to ${time(end)}`;
@@ -211,13 +286,14 @@ function doneBetween(events: GoalEvent[], from: Date, to: Date) {
   return count;
 }
 
-export function assessGoal(goal: GoalRow, inputs: Inputs, now: Date, timeZone: string): GoalHealth & { missed: ReturnType<typeof missedSessions>; followUp: FollowUpRow | null } {
+export function assessGoal(goal: GoalRow, inputs: Inputs, now: Date, timeZone: string): GoalHealth & { missed: ReturnType<typeof missedSessions>; followUp: FollowUpRow | null; waitingOn: FollowUpRow | null } {
   const events = inputs.events.get(goal.id) ?? [];
   const followUps = inputs.followUps.get(goal.id) ?? [];
   const progress = goalProgress(events, now);
   const missed = missedSessions(events, now);
   const due = followUps.find((item) => item.status === "DUE") ?? null;
-  const asked = followUps.find((item) => item.replyKind === "action" && item.repliedAt && !item.replySeenAt) ?? null;
+  const waitingOn = due ?? followUps.find((item) => item.status === "WAITING") ?? null;
+  const asked = followUps.find((item) => item.status === "REPLIED" && item.replyKind === "action" && item.repliedAt && !item.replySeenAt) ?? null;
   const ended = events.flatMap((event) => (event.allDay ? [] : occurrencesOf(event, now))).filter((item) => item.end <= now && item.end > new Date(now.getTime() - 21 * DAY_MS));
   const slipped = ended.filter((item) => item.outcome !== "done").length;
 
@@ -235,6 +311,10 @@ export function assessGoal(goal: GoalRow, inputs: Inputs, now: Date, timeZone: s
     status = "blocked";
     followUp = due;
     bottleneck = { kind: "waiting", text: `No reply from ${due.contactName}${due.lastContactAt ? ` since ${shortDate(due.lastContactAt, timeZone)}` : ""}` };
+  } else if (waitingOn && goal.dueAt && goal.dueAt.getTime() - now.getTime() < RECOVERY_WINDOW_DAYS * DAY_MS) {
+    status = goal.dueAt < now ? "blocked" : "at_risk";
+    followUp = waitingOn;
+    bottleneck = { kind: "deadline_wait", text: `Still waiting on ${waitingOn.contactName}, and it's due ${shortDate(goal.dueAt, timeZone)}` };
   } else if (goal.dueAt && goal.dueAt < now) {
     status = "at_risk";
     bottleneck = { kind: "past_target", text: `Past its target date (${shortDate(goal.dueAt, timeZone)})` };
@@ -275,6 +355,7 @@ export function assessGoal(goal: GoalRow, inputs: Inputs, now: Date, timeZone: s
     bottleneck,
     missed,
     followUp,
+    waitingOn,
   };
 }
 
@@ -345,7 +426,7 @@ async function learn(userId: string, now: Date, settings: AutopilotSettings): Pr
   // A kind the user undid twice in a month goes back to "ask first".
   const demoted = [...settings.demoted];
   for (const kind of AUTO_KINDS) {
-    const undone = steps.filter((step) => step.kind === kind && step.auto && step.status === "UNDONE" && step.resolvedAt && now.getTime() - step.resolvedAt.getTime() < 30 * DAY_MS).length;
+    const undone = steps.filter((step) => PERMISSION_OF[step.kind] === kind && step.auto && step.status === "UNDONE" && step.resolvedAt && now.getTime() - step.resolvedAt.getTime() < 30 * DAY_MS).length;
     if (settings.auto[kind] && undone >= 2 && !demoted.includes(kind)) demoted.push(kind);
   }
   return { buckets, best, fixes: { kept: checked.filter((step) => step.outcome === "worked").length, checked: checked.length }, skipped, demoted };
@@ -360,7 +441,7 @@ export function learningNotes(learning: Learning) {
     notes.push(`You finish ${rate(learning.best)}% of ${BUCKET_LABEL[learning.best]} sessions${others.length ? `, against ${others.map((key) => `${rate(key)}% in the ${BUCKET_LABEL[key]}`).join(" and ")}` : ""}. Autopilot books the ${BUCKET_LABEL[learning.best]} first.`);
   }
   if (learning.fixes.checked >= 2) notes.push(`Of the sessions Autopilot booked or moved, you kept ${learning.fixes.kept} of ${learning.fixes.checked}.`);
-  const labels: Record<AutoKind, string> = { reschedule: "moving missed sessions", book_time: "booking time", new_date: "moving target dates" };
+  const labels: Record<AutoKind, string> = { reschedule: "moving sessions", book_time: "booking time", new_date: "moving target dates", send_nudge: "sending follow-ups" };
   for (const kind of learning.demoted) notes.push(`Autopilot asks before ${labels[kind]} again, because you undid it twice.`);
   if (learning.skipped.size) notes.push(`${learning.skipped.size} suggestion${learning.skipped.size === 1 ? " you skipped is" : "s you skipped are"} on hold for now.`);
   return notes;
@@ -391,12 +472,19 @@ async function checkOutcomes(userId: string, now: Date) {
 // ---------------------------------------------------------------------------
 // Replanning: a fix per bottleneck
 
-type Candidate = { goalId: string; projectId: string; kind: StepKind; problem: string; title: string; detail: string | null; payload: Record<string, unknown> };
+export type Candidate = {
+  goalId: string; projectId: string; kind: StepKind; problem: string; title: string; detail: string | null; payload: Record<string, unknown>;
+  /** Part of a recovery plan for this follow-up. */
+  recoveryKey?: string;
+  /** PREPARING: the work queue still has to draft it. */
+  status?: "PROPOSED" | "PREPARING";
+};
 
-/** A free slot before `limit`, in the part of the day the user finishes sessions in when that is known. */
-async function pickSlot(ctx: ToolContext, minutes: number, limit: Date, learning: Learning, taken: Array<{ start: Date; end: Date }>, now: Date) {
-  const to = limit > now ? limit : new Date(now.getTime() + 7 * DAY_MS);
-  const slots = await findFreeSlots(ctx, { from: new Date(now.getTime() + 30 * 60_000), to, durationMinutes: minutes, count: 12, extraBusy: taken }).catch(() => []);
+/** A free slot after `from` (default: half an hour from now) and before `limit`, in the part of the day the user finishes sessions in when that is known. */
+export async function pickSlot(ctx: ToolContext, minutes: number, limit: Date, learning: Learning, taken: Array<{ start: Date; end: Date }>, now: Date, from?: Date) {
+  const start = new Date(Math.max(now.getTime() + 30 * 60_000, from?.getTime() ?? 0));
+  const to = limit > start ? limit : new Date(start.getTime() + 7 * DAY_MS);
+  const slots = await findFreeSlots(ctx, { from: start, to, durationMinutes: minutes, count: 12, extraBusy: taken }).catch(() => []);
   if (!slots.length) return null;
   const preferred = learning.best ? slots.find((slot) => bucketOf(localDay(slot.start, ctx.timeZone).minutes) === learning.best) : null;
   // Only wait for the better part of the day if it comes within two days of the first free time.
@@ -441,14 +529,19 @@ async function suggestNextSteps(userId: string, goal: GoalRow) {
   }
 }
 
-async function planFixes(userId: string, timeZone: string, now: Date, learning: Learning) {
+const MAX_RECOVERIES_PER_RUN = 2;
+
+async function planFixes(userId: string, timeZone: string, now: Date, learning: Learning, settings: AutopilotSettings) {
   const inputs = await loadInputs(userId);
   const health = inputs.goals.map((goal) => ({ goal, health: assessGoal(goal, inputs, now, timeZone) }));
   health.sort((a, b) => STATUS_ORDER[a.health.status] - STATUS_ORDER[b.health.status]);
   const taken: Array<{ start: Date; end: Date }> = [];
   const candidates: Candidate[] = [];
   let nextStepGoals = 0;
+  let recoveries = 0;
   const held = (goalId: string, kind: StepKind) => learning.skipped.has(`${goalId}:${kind}`);
+  // Follow-ups still waiting: a recovery plan for any other one is out of date.
+  const activeKeys = new Set([...inputs.followUps.values()].flat().filter((item) => item.status === "WAITING" || item.status === "DUE").map((item) => item.id));
 
   for (const { goal, health: item } of health) {
     if (candidates.length >= MAX_STEPS_PER_RUN) break;
@@ -456,6 +549,16 @@ async function planFixes(userId: string, timeZone: string, now: Date, learning: 
     if (!bottleneck) continue;
     const ctx: ToolContext = { userId, projectId: goal.project.id, projectTitle: goal.project.title, timeZone, email: null };
     const base = { goalId: goal.id, projectId: goal.project.id, problem: bottleneck.text };
+
+    // Project recovery: the goal can't move until someone replies.
+    if (settings.recovery && (bottleneck.kind === "waiting" || bottleneck.kind === "deadline_wait") && item.waitingOn) {
+      if (recoveries >= MAX_RECOVERIES_PER_RUN) continue;
+      recoveries++;
+      const { planRecovery } = await import("@/lib/recovery");
+      const plan = await planRecovery({ userId, timeZone, now, goal, followUp: item.waitingOn, events: inputs.events.get(goal.id) ?? [], learning, taken, held, settings });
+      candidates.push(...plan);
+      continue;
+    }
 
     if (bottleneck.kind === "waiting" && item.followUp && !held(goal.id, "nudge")) {
       candidates.push({ ...base, kind: "nudge", title: `Nudge ${item.followUp.contactName}`, detail: "Mate-E drafts the follow-up. You read it and choose when it goes.", payload: { followUpId: item.followUp.id } });
@@ -499,7 +602,9 @@ async function planFixes(userId: string, timeZone: string, now: Date, learning: 
       }
     }
   }
-  return { candidates: candidates.slice(0, MAX_STEPS_PER_RUN), health: health.map((entry) => entry.health) };
+  // A recovery plan stays whole, so it may run past the usual cap.
+  const capped = candidates.filter((candidate, index) => candidate.recoveryKey || index < MAX_STEPS_PER_RUN);
+  return { candidates: capped, health: health.map((entry) => entry.health), activeKeys };
 }
 
 // ---------------------------------------------------------------------------
@@ -554,8 +659,12 @@ async function applyStep(step: StepRecord, timeZone: string, now = new Date()) {
     const slot = await freeOrNext(ctx, new Date(String(payload.slotStart)), new Date(String(payload.slotEnd)), limit, now);
     if (!slot) throw new AutopilotError("There is no free time before the goal's date. Pick a time on the calendar.", 409);
     const title = typeof payload.title === "string" && payload.title ? payload.title : goal.title;
+    // Time for one step of the goal (work that doesn't wait on a reply) is linked to that step.
+    const stepTask = typeof payload.taskId === "string"
+      ? await prisma.planTask.findFirst({ where: { id: payload.taskId, userId: step.userId, deletedAt: null, status: { not: "DONE" } }, select: { id: true } })
+      : null;
     const event = await prisma.calendarEvent.create({
-      data: { userId: step.userId, projectId: goal.projectId, taskId: goal.id, title, startsAt: slot.start, endsAt: slot.end, timezone: timeZone },
+      data: { userId: step.userId, projectId: goal.projectId, taskId: stepTask?.id ?? goal.id, title, startsAt: slot.start, endsAt: slot.end, timezone: timeZone },
       select: { id: true },
     });
     syncGoogleSoon(step.userId);
@@ -584,14 +693,49 @@ async function applyStep(step: StepRecord, timeZone: string, now = new Date()) {
     return { undo: { kind: "tasks", taskIds: [taskId] }, payload, message: `Added \u201c${title}\u201d` };
   }
 
-  // A nudge is drafted and sent from the Email card, by the user.
-  throw new AutopilotError("Open the Email card to draft and send this.");
+  if (step.kind === "postpone") {
+    // A session that needs the reply moves to after it is expected.
+    const event = await prisma.calendarEvent.findFirst({ where: { id: String(payload.eventId), userId: step.userId, deletedAt: null, recurrence: "NONE" }, select: { id: true, title: true, startsAt: true, endsAt: true } });
+    if (!event) throw new AutopilotError("That session no longer exists.", 404);
+    const after = new Date(String(payload.after));
+    const from = Number.isNaN(after.getTime()) ? now : new Date(Math.max(after.getTime(), now.getTime()));
+    const planned = new Date(String(payload.slotStart));
+    const minutes = Math.round((event.endsAt.getTime() - event.startsAt.getTime()) / 60_000);
+    const later = goal.dueAt && goal.dueAt > from ? goal.dueAt : new Date(from.getTime() + 7 * DAY_MS);
+    const slot = planned >= from
+      ? await freeOrNext(ctx, planned, new Date(String(payload.slotEnd)), later, from)
+      : (await findFreeSlots(ctx, { from, to: later, durationMinutes: minutes, count: 1, excludeEventId: event.id }))[0] ?? null;
+    if (!slot) throw new AutopilotError("There is no free time after the reply is expected. Pick a time on the calendar.", 409);
+    await prisma.calendarEvent.update({ where: { id: event.id }, data: { startsAt: slot.start, endsAt: slot.end } });
+    syncGoogleSoon(step.userId);
+    return { undo: { kind: "move", eventId: event.id, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() }, payload, message: `Moved \u201c${event.title}\u201d to ${slotLabel(slot.start, slot.end, timeZone)}, after the reply` };
+  }
+
+  if (step.kind === "repurpose") {
+    // A booked session goes to a step that doesn't need the reply, so the time isn't lost.
+    const event = await prisma.calendarEvent.findFirst({ where: { id: String(payload.eventId), userId: step.userId, deletedAt: null }, select: { id: true, title: true, taskId: true, startsAt: true, endsAt: true } });
+    if (!event) throw new AutopilotError("That session no longer exists.", 404);
+    const task = await prisma.planTask.findFirst({ where: { id: String(payload.taskId), userId: step.userId, deletedAt: null, status: { not: "DONE" } }, select: { id: true, title: true } });
+    if (!task) throw new AutopilotError("That step is already done or gone.", 404);
+    await prisma.calendarEvent.update({ where: { id: event.id }, data: { title: task.title.slice(0, 200), taskId: task.id } });
+    syncGoogleSoon(step.userId);
+    return { undo: { kind: "retitle", eventId: event.id, title: event.title, taskId: event.taskId }, payload, message: `${slotLabel(event.startsAt, event.endsAt, timeZone)} now goes to \u201c${task.title}\u201d` };
+  }
+
+  // A nudge is drafted by the work queue and sent from the approval inbox, by the user (or on its own, if allowed).
+  throw new AutopilotError("Open the inbox on the Do page to read and send this.");
 }
 
 async function undoChange(userId: string, raw: unknown) {
-  const token = (raw ?? {}) as { kind?: string; eventId?: string; oldEventId?: string; oldDate?: string; oldOutcome?: string | null; taskId?: string; dueAt?: string | null; taskIds?: unknown };
+  const token = (raw ?? {}) as { kind?: string; eventId?: string; oldEventId?: string; oldDate?: string; oldOutcome?: string | null; taskId?: string | null; dueAt?: string | null; taskIds?: unknown; startsAt?: string; endsAt?: string; title?: string };
   const now = new Date();
-  if (token.kind === "event" && token.eventId) {
+  if (token.kind === "move" && token.eventId && token.startsAt && token.endsAt) {
+    await prisma.calendarEvent.updateMany({ where: { id: token.eventId, userId, deletedAt: null }, data: { startsAt: new Date(token.startsAt), endsAt: new Date(token.endsAt) } });
+    syncGoogleSoon(userId);
+  } else if (token.kind === "retitle" && token.eventId && token.title) {
+    await prisma.calendarEvent.updateMany({ where: { id: token.eventId, userId, deletedAt: null }, data: { title: token.title, taskId: token.taskId ?? null } });
+    syncGoogleSoon(userId);
+  } else if (token.kind === "event" && token.eventId) {
     await prisma.calendarEvent.updateMany({ where: { id: token.eventId, userId, deletedAt: null }, data: { deletedAt: now } });
     if (token.oldEventId && token.oldDate) {
       const old = await prisma.calendarEvent.findFirst({ where: { id: token.oldEventId, userId }, select: { id: true, outcomes: true } });
@@ -610,6 +754,21 @@ async function undoChange(userId: string, raw: unknown) {
     await prisma.planTask.updateMany({ where: { id: { in: ids }, userId, deletedAt: null }, data: { deletedAt: now } });
   } else {
     throw new AutopilotError("Nothing to undo.");
+  }
+}
+
+/** Apply a proposed fix on Autopilot's own authority (the caller checked the permission). */
+export async function autoApplyStep(stepId: string, timeZone: string, now = new Date()) {
+  const claimed = await prisma.autopilotStep.updateMany({ where: { id: stepId, status: "PROPOSED" }, data: { status: "APPLYING" } });
+  if (!claimed.count) return null;
+  const step = await prisma.autopilotStep.findUniqueOrThrow({ where: { id: stepId } });
+  try {
+    const result = await applyStep(step, timeZone, now);
+    await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "APPLIED", auto: true, resolvedAt: now, undo: result.undo as Prisma.InputJsonValue, payload: result.payload as Prisma.InputJsonValue, title: result.message.slice(0, 200) } });
+    return result.message;
+  } catch (error) {
+    await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "PROPOSED" } });
+    throw error;
   }
 }
 
@@ -646,7 +805,9 @@ export async function actOnStep(userId: string, stepId: string, action: "apply" 
 // ---------------------------------------------------------------------------
 // One run
 
-export type AutopilotRunData = { applied: string[]; proposed: string[]; counts: Record<GoalStatus, number>; timeZone: string };
+export type AutopilotRunData = { applied: string[]; proposed: string[]; preparing: string[]; recoveries: Array<{ goal: string; risk: string }>; counts: Record<GoalStatus, number>; timeZone: string };
+
+const OPEN_STATUSES = ["PROPOSED", "PREPARING", "DRAFTING"];
 
 export async function runAutopilot(userId: string, timeZone: string, now = new Date()) {
   const settings = await getSettings(userId);
@@ -658,17 +819,34 @@ export async function runAutopilot(userId: string, timeZone: string, now = new D
     await prisma.user.update({ where: { id: userId }, data: { autopilotSettings: settings as unknown as Prisma.InputJsonValue } });
   }
 
-  const { candidates, health } = await planFixes(userId, timeZone, now, learning);
-  // Yesterday's open suggestions are replaced by today's.
-  await prisma.autopilotStep.updateMany({ where: { userId, status: "PROPOSED" }, data: { status: "EXPIRED", resolvedAt: now } });
+  const { candidates, health, activeKeys } = await planFixes(userId, timeZone, now, learning, settings);
+  // Yesterday's open suggestions are replaced by today's. A recovery plan stays until the person
+  // replies or the user stops waiting (or turns recovery off).
+  await prisma.autopilotStep.updateMany({ where: { userId, status: "PROPOSED", recoveryKey: null }, data: { status: "EXPIRED", resolvedAt: now } });
+  await prisma.autopilotStep.updateMany({
+    where: { userId, status: { in: OPEN_STATUSES }, AND: [{ recoveryKey: { not: null } }, settings.recovery ? { recoveryKey: { notIn: [...activeKeys] } } : {}] },
+    data: { status: "EXPIRED", resolvedAt: now },
+  });
 
   const applied: string[] = [];
   const proposed: string[] = [];
+  const preparing: string[] = [];
+  const recoveries: AutopilotRunData["recoveries"] = [];
   for (const candidate of candidates) {
-    const allowed = (AUTO_KINDS as readonly string[]).includes(candidate.kind) && settings.auto[candidate.kind as AutoKind] && applied.length < MAX_AUTO_PER_RUN;
+    const permission = PERMISSION_OF[candidate.kind];
+    const preparingStep = candidate.status === "PREPARING";
+    const allowed = !preparingStep && candidate.kind !== "nudge" && permission !== undefined && settings.auto[permission] && applied.length < MAX_AUTO_PER_RUN;
     const step = await prisma.autopilotStep.create({
-      data: { userId, projectId: candidate.projectId, goalId: candidate.goalId, kind: candidate.kind, problem: candidate.problem.slice(0, 200), title: candidate.title.slice(0, 200), detail: candidate.detail?.slice(0, 600) ?? null, payload: candidate.payload as Prisma.InputJsonValue },
+      data: {
+        userId, projectId: candidate.projectId, goalId: candidate.goalId, kind: candidate.kind, problem: candidate.problem.slice(0, 200), title: candidate.title.slice(0, 200),
+        detail: candidate.detail?.slice(0, 600) ?? null, payload: candidate.payload as Prisma.InputJsonValue, status: preparingStep ? "PREPARING" : "PROPOSED", recoveryKey: candidate.recoveryKey ?? null,
+      },
     });
+    if (candidate.payload.lead === true && typeof candidate.payload.risk === "string") recoveries.push({ goal: String(candidate.payload.goalTitle ?? ""), risk: candidate.payload.risk });
+    if (preparingStep) {
+      preparing.push(candidate.title);
+      continue;
+    }
     if (!allowed) {
       proposed.push(candidate.title);
       continue;
@@ -688,11 +866,13 @@ export async function runAutopilot(userId: string, timeZone: string, now = new D
   const title = needAttention ? `Autopilot: ${needAttention} goal${needAttention === 1 ? " needs" : "s need"} a push` : "Autopilot: every goal is moving";
   const lines = [
     `${counts.on_track} of ${health.length} goal${health.length === 1 ? " is" : "s are"} on track.`,
+    recoveries.length ? `**At risk, and being rescued**\n${recoveries.map((item) => `- **${item.goal}**: ${item.risk}`).join("\n")}` : "",
     applied.length ? `**Done for you**\n${applied.map((item) => `- ${item}`).join("\n")}` : "",
+    preparing.length ? `**Working on it in the background**\n${preparing.map((item) => `- ${item}`).join("\n")}` : "",
     proposed.length ? `**Needs your OK**\n${proposed.map((item) => `- ${item}`).join("\n")}` : "",
   ].filter(Boolean);
-  const data: AutopilotRunData = { applied, proposed, counts, timeZone };
-  return { status: (health.length && (applied.length || proposed.length) ? "READY" : "SKIPPED") as "READY" | "SKIPPED", title, body: lines.join("\n\n"), data };
+  const data: AutopilotRunData = { applied, proposed, preparing, recoveries, counts, timeZone };
+  return { status: (health.length && (applied.length || proposed.length || preparing.length) ? "READY" : "SKIPPED") as "READY" | "SKIPPED", title, body: lines.join("\n\n"), data };
 }
 
 // ---------------------------------------------------------------------------
@@ -712,7 +892,7 @@ export async function autopilotView(userId: string, timeZone: string, now = new 
   ]);
   const goalIds = new Set(health.map((goal) => goal.id));
   return {
-    goals: health.map(({ missed: _missed, followUp: _followUp, ...goal }) => goal),
+    goals: health.map(({ missed: _missed, followUp: _followUp, waitingOn: _waitingOn, ...goal }) => goal),
     proposed: steps.filter((step) => step.status === "PROPOSED" && goalIds.has(step.goalId)).map(stepForClient),
     applied: steps.filter((step) => step.status === "APPLIED").map(stepForClient),
     notes: learningNotes(learning),

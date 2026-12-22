@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { OutcomeError, setEventOutcome } from "@/lib/projectGoals";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
+import { wakeAutopilotSoon } from "@/lib/autopilot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ ok: false, error: "outcome must be done, missed or null." }, { status: 400 });
     }
     const result = await setEventOutcome(userId, id, typeof body.date === "string" ? body.date : "", body.outcome);
+    // A missed session can leave its goal with nothing ahead: Autopilot rechecks soon.
+    if (body.outcome === "missed") wakeAutopilotSoon(userId);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     if (error instanceof OutcomeError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });

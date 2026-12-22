@@ -191,6 +191,16 @@ export async function resolveFollowUp(userId: string, id: string, outcome: Follo
   const task = await getTask(userId, followUp.taskId);
   if (task && task.status !== "DONE" && !(await othersWaiting(task.id, id))) await completeTask(userId, task.id);
   runAfterResponse(() => track(userId, "follow_up_resolved", { projectId: followUp.task.projectId, properties: { outcome } }));
+  // A recovery plan for this wait is over either way; a reply picks the goal back up.
+  runAfterResponse(async () => {
+    if (outcome === "replied") {
+      const { resumeAfterReply } = await import("@/lib/recovery");
+      await resumeAfterReply(userId, id);
+    } else {
+      const { wakeAutopilot } = await import("@/lib/autopilot");
+      await wakeAutopilot(userId);
+    }
+  });
   return { followUp: updated, before: { ...before, taskStatus: task?.status ?? null } };
 }
 
@@ -297,7 +307,13 @@ export async function taskFromReply(userId: string, id: string) {
 
 /** Daily flag: waiting follow-ups past their date become DUE. Cheap; runs with the scheduler. */
 export async function flagDueFollowUps(now = new Date()) {
-  const result = await prisma.followUp.updateMany({ where: { status: "WAITING", deletedAt: null, waitUntil: { lte: now } }, data: { status: "DUE" } });
+  const where = { status: "WAITING", deletedAt: null, waitUntil: { lte: now } };
+  const coming = await prisma.followUp.findMany({ where, select: { id: true, userId: true }, take: 500 });
+  if (!coming.length) return 0;
+  const result = await prisma.followUp.updateMany({ where: { ...where, id: { in: coming.map((item) => item.id) } }, data: { status: "DUE" } });
+  // No reply in time: Autopilot checks those goals now (and starts a recovery plan where one is needed).
+  const { wakeAutopilot } = await import("@/lib/autopilot");
+  for (const userId of new Set(coming.map((item) => item.userId))) await wakeAutopilot(userId, now);
   return result.count;
 }
 

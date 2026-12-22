@@ -21,6 +21,8 @@ export const ANALYTICS_EVENTS = [
   "welcome_back_shown",
   // Scheduled instructions and briefing
   "scheduled_run",
+  "autopilot_checked",
+  "inbox_decided",
   "briefing_opened",
   "briefing_clicked",
   "briefing_action",

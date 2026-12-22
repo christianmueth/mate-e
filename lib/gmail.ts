@@ -266,6 +266,9 @@ export async function applyReplyInsight(userId: string, followUp: WatchedFollowU
       where: { id: followUp.id },
       data: { ...seen, replyKind: insight.kind, replyNote: insight.note, expectedBy: expectedDate(insight.expectedBy), waitUntil, status: waitUntil <= now ? "DUE" : "WAITING" },
     });
+    // Out of office: the expected reply date moved, so Autopilot rechecks the plan.
+    const { wakeAutopilot } = await import("@/lib/autopilot");
+    await wakeAutopilot(userId, now);
     return insight.kind;
   }
   const kind = insight.kind === "unrelated" ? "reply" : insight.kind;
@@ -290,6 +293,9 @@ export async function applyReplyInsight(userId: string, followUp: WatchedFollowU
     await prisma.planTask.updateMany({ where: { id: followUp.taskId, userId, status: "WAITING" }, data: { status: "TODO" } });
   }
   void track(userId, "follow_up_auto_replied", { projectId: followUp.task.projectId, properties: { kind } }).catch(() => undefined);
+  // Project recovery: close the plan for this wait and pick the goal back up.
+  const { resumeAfterReply } = await import("@/lib/recovery");
+  await resumeAfterReply(userId, followUp.id, now);
   return kind;
 }
 

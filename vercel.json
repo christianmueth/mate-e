@@ -31,6 +31,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/autopilot",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/outbox",
       "schedule": "*/5 * * * *"
     },

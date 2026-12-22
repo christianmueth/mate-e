@@ -130,6 +130,14 @@ async function assertRelatedTasks(userId: string, projectId: string, taskId: str
   }
 }
 
+/** A change that can alter a goal's plan (its date, status or what it waits on): Autopilot rechecks soon. */
+function wakeAutopilotAfter(userId: string) {
+  runAfterResponse(async () => {
+    const { wakeAutopilot } = await import("@/lib/autopilot");
+    await wakeAutopilot(userId);
+  });
+}
+
 export async function listTasks(userId: string, projectId: string, options: { includeDone?: boolean } = {}) {
   const tasks = await prisma.planTask.findMany({
     where: { userId, projectId, deletedAt: null, ...(options.includeDone ? {} : { status: { not: "DONE" } }) },
@@ -182,6 +190,11 @@ export async function updateTask(userId: string, taskId: string, input: TaskInpu
     data: { ...data, ...(data.status && data.status !== "DONE" ? { completedAt: null } : {}) },
     select: taskSelect,
   });
+  const planChanged =
+    (data.status !== undefined && data.status !== existing.status) ||
+    (data.dueAt !== undefined && (data.dueAt?.getTime() ?? null) !== (existing.dueAt?.getTime() ?? null)) ||
+    (data.dependsOnId !== undefined && data.dependsOnId !== existing.dependsOnId);
+  if (planChanged) wakeAutopilotAfter(userId);
   return { task, before: existing, next: null as TaskRecord | null };
 }
 
@@ -234,6 +247,8 @@ export async function completeTask(userId: string, taskId: string, extra: Prisma
     return { task, next };
   });
 
+  // Finishing it can unblock a goal that waited on it.
+  wakeAutopilotAfter(userId);
   runAfterResponse(() => track(userId, "task_completed", {
     projectId: existing.projectId,
     properties: { source: existing.source, recurring: Boolean(existing.recurrenceRule), overdue: Boolean(existing.dueAt && existing.dueAt < now) },

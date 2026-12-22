@@ -279,16 +279,17 @@ export async function briefingDueToday(userId: string, timeZone: string, now: Da
 /** Claim and run every due instruction, oldest first, within a time budget. */
 export async function processDueInstructions(now = new Date(), budgetMs = 45_000) {
   const started = Date.now();
+  // Follow-ups past their wait-until date surface on the Do page and in briefings. Flagged first:
+  // a goal now stuck on a missing reply wakes Autopilot, which then runs in this same pass.
+  const { flagDueFollowUps } = await import("@/lib/followUps");
+  const followUpsDue = await flagDueFollowUps(now).catch(() => 0);
   const due = await prisma.scheduledInstruction.findMany({
     where: { enabled: true, deletedAt: null, nextRunAt: { lte: now } },
     orderBy: { nextRunAt: "asc" },
     take: 25,
     include: { user: { select: { clerkUserId: true } } },
   });
-  const summary = { due: due.length, ran: 0, skipped: 0, failed: 0, emailed: 0, stale: 0, followUpsDue: 0 };
-  // Follow-ups past their wait-until date surface on the Do page and in briefings.
-  const { flagDueFollowUps } = await import("@/lib/followUps");
-  summary.followUpsDue = await flagDueFollowUps(now).catch(() => 0);
+  const summary = { due: due.length, ran: 0, skipped: 0, failed: 0, emailed: 0, stale: 0, followUpsDue };
 
   for (const instruction of due) {
     if (Date.now() - started > budgetMs) break;
@@ -370,6 +371,15 @@ async function emailRun(runId: string, instruction: Instruction) {
   }
   await prisma.scheduledRun.update({ where: { id: runId }, data: { emailedAt: new Date() } });
   return true;
+}
+
+/** Email a run that was stored outside runInstruction (an Autopilot recovery alert). Its "Stop these emails" link turns off that instruction's emails. */
+export async function emailRunById(runId: string) {
+  const run = await prisma.scheduledRun.findUnique({ where: { id: runId }, select: { instructionId: true } });
+  if (!run?.instructionId) return false;
+  const instruction = await prisma.scheduledInstruction.findUnique({ where: { id: run.instructionId }, include: { user: { select: { clerkUserId: true } } } });
+  if (!instruction) return false;
+  return emailRun(runId, instruction);
 }
 
 function escapeHtml(value: string) {

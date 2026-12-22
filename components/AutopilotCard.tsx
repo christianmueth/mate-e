@@ -5,9 +5,11 @@ import { toast } from "sonner";
 import { browserTimeZone, SCHEDULES_CHANGED_EVENT } from "@/components/BriefingCard";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
+import { INBOX_CHANGED_EVENT } from "@/components/InboxCard";
 
 type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
-type AutoKind = "reschedule" | "book_time" | "new_date";
+type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge";
+type Switch = "recovery" | "react" | "alerts";
 
 type Goal = {
   id: string;
@@ -30,7 +32,7 @@ type View = {
   proposed: Step[];
   applied: Step[];
   notes: string[];
-  settings: { auto: Record<AutoKind, boolean>; demoted: AutoKind[] };
+  settings: { auto: Record<AutoKind, boolean>; demoted: AutoKind[] } & Record<Switch, boolean>;
   instruction: { id: string; enabled: boolean; lastRunAt: string | null; nextRunAt: string | null } | null;
 };
 
@@ -42,9 +44,16 @@ const STATUS: Record<GoalStatus, { label: string; dot: string; text: string }> =
 };
 
 const PERMISSIONS: Array<{ kind: AutoKind; label: string }> = [
-  { kind: "reschedule", label: "Move a missed session to the next free time" },
-  { kind: "book_time", label: "Book time for a goal with nothing on the calendar" },
-  { kind: "new_date", label: "Push back a target date that has passed" },
+  { kind: "reschedule", label: "Move a session that was missed, or that needs a reply that hasn't come" },
+  { kind: "book_time", label: "Book time for a goal, or for work that doesn't need the reply" },
+  { kind: "new_date", label: "Push back a target date that has passed or can't be met" },
+  { kind: "send_nudge", label: "Send the follow-up when someone hasn't replied (never the third, firmer one)" },
+];
+
+const SWITCH_LABELS: Array<{ name: Switch; label: string }> = [
+  { name: "recovery", label: "Rescue goals stuck on someone's reply: write the follow-up, find work that can go ahead, and warn me about the deadline" },
+  { name: "react", label: "Check right away when a reply comes, a session is missed or a goal changes, not just once a day" },
+  { name: "alerts", label: "Email me when a goal is at risk, so I don't have to open Mate-E to find out" },
 ];
 
 const GOALS_SHOWN = 4;
@@ -83,7 +92,7 @@ export default function AutopilotCard() {
 
   useEffect(() => {
     void load();
-    const events = [TASKS_CHANGED_EVENT, FOLLOW_UPS_CHANGED_EVENT, SCHEDULES_CHANGED_EVENT];
+    const events = [TASKS_CHANGED_EVENT, FOLLOW_UPS_CHANGED_EVENT, SCHEDULES_CHANGED_EVENT, INBOX_CHANGED_EVENT];
     for (const name of events) window.addEventListener(name, load);
     return () => {
       for (const name of events) window.removeEventListener(name, load);
@@ -119,6 +128,7 @@ export default function AutopilotCard() {
       if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't check right now.");
       toast.success(data.message || "Checked.");
       changed();
+      window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't check right now.");
@@ -130,6 +140,15 @@ export default function AutopilotCard() {
   async function setPermission(kind: AutoKind, value: boolean) {
     setView((current) => (current ? { ...current, settings: { ...current.settings, auto: { ...current.settings.auto, [kind]: value }, demoted: current.settings.demoted.filter((item) => item !== kind) } } : current));
     const response = await fetch("/api/autopilot", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ auto: { [kind]: value } }) }).catch(() => null);
+    if (!response?.ok) {
+      toast.error("Couldn't save that.");
+      void load();
+    }
+  }
+
+  async function setSwitch(name: Switch, value: boolean) {
+    setView((current) => (current ? { ...current, settings: { ...current.settings, [name]: value } } : current));
+    const response = await fetch("/api/autopilot", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [name]: value }) }).catch(() => null);
     if (!response?.ok) {
       toast.error("Couldn't save that.");
       void load();
@@ -184,28 +203,13 @@ export default function AutopilotCard() {
       </ul>
 
       {view.proposed.length ? (
-        <div className="mt-5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Needs your OK</h3>
-          <ul className="mt-2 space-y-2">
-            {view.proposed.map((step) => (
-              <li key={step.id} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-                <p className="text-xs text-amber-800"><span className="font-semibold">{titleOf(step.goalId)}</span> · {step.problem}</p>
-                <p className="mt-1 text-sm font-semibold text-slate-950">{step.title}</p>
-                {step.detail ? <p className="mt-0.5 text-xs leading-5 text-slate-600">{step.detail}</p> : null}
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {step.kind === "nudge" ? (
-                    <a href="#follow-ups-heading" className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-3 py-1 text-xs font-medium text-white">Draft the nudge</a>
-                  ) : (
-                    <button type="button" onClick={() => void act(step, "apply")} disabled={busy !== null} className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-60">
-                      {busy === `apply:${step.id}` ? "Working…" : "Do it"}
-                    </button>
-                  )}
-                  <button type="button" onClick={() => void act(step, "skip")} disabled={busy !== null} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">Skip</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <a href="#inbox-heading" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm hover:border-emerald-300">
+          <span>
+            <span className="font-semibold text-slate-950">{view.proposed.length} fix{view.proposed.length === 1 ? "" : "es"} waiting for your OK</span>
+            <span className="block text-xs text-slate-600">{[...new Set(view.proposed.map((step) => titleOf(step.goalId)))].slice(0, 3).join(" · ")}</span>
+          </span>
+          <span className="shrink-0 whitespace-nowrap text-xs font-medium text-emerald-800">Open inbox ↑</span>
+        </a>
       ) : null}
 
       {view.applied.length ? (
@@ -299,8 +303,16 @@ export default function AutopilotCard() {
             </div>
           ))}
           <p className="border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-600">
-            Emails always wait for you: Autopilot drafts nudges but never sends one. New steps for a goal are always suggestions. Everything it changes is listed above with an Undo.
+            Follow-ups wait in your inbox unless you let them go on their own above. New steps for a goal are always suggestions. Every change to your calendar or dates is listed above with an Undo.
           </p>
+          <div className="space-y-2 border-t border-slate-100 pt-2.5">
+            {SWITCH_LABELS.map(({ name, label }) => (
+              <label key={name} className="flex items-start gap-2 text-xs leading-5 text-slate-700">
+                <input type="checkbox" className="mt-1" checked={view.settings[name]} onChange={(event) => void setSwitch(name, event.target.checked)} />
+                {label}
+              </label>
+            ))}
+          </div>
           {instruction ? (
             <label className="flex items-center gap-2 text-xs text-slate-700">
               <input type="checkbox" checked={instruction.enabled} onChange={(event) => void setDailyCheck(event.target.checked)} />

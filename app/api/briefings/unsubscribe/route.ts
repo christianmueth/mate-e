@@ -8,8 +8,13 @@ async function unsubscribe(request: Request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("i") || "";
   if (!id || !verifyLink("unsubscribe", id, url.searchParams.get("t"))) return { ok: false as const };
-  const instruction = await prisma.scheduledInstruction.findUnique({ where: { id }, select: { title: true } });
+  const instruction = await prisma.scheduledInstruction.findUnique({ where: { id }, select: { title: true, kind: true, userId: true } });
   await prisma.scheduledInstruction.updateMany({ where: { id }, data: { emailEnabled: false } });
+  // Autopilot's emails include its "a goal is at risk" alerts.
+  if (instruction?.kind === "autopilot") {
+    const { updateSettings } = await import("@/lib/autopilot");
+    await updateSettings(instruction.userId, { alerts: false }).catch(() => undefined);
+  }
   return { ok: true as const, title: instruction?.title || "these emails" };
 }
 

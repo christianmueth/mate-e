@@ -75,7 +75,7 @@ model AutopilotStep {
   projectId  String?
   /// The goal (a top-level PlanTask) this is for.
   goalId     String
-  /// reschedule | book_time | new_date | next_steps | nudge | reply_task
+  /// reschedule | book_time | new_date | next_steps | nudge | reply_task | postpone | repurpose | resumed
   kind       String
   /// What the bottleneck is, in a few words ("Nothing on the calendar").
   problem    String
@@ -85,8 +85,12 @@ model AutopilotStep {
   detail     String?
   /// What applying it needs: event ids, slot times, a date, step titles, a follow-up id.
   payload    Json      @default("{}")
-  /// PROPOSED, APPLIED, SKIPPED, UNDONE, EXPIRED
+  /// PROPOSED, APPLIED, SKIPPED, UNDONE, EXPIRED; PREPARING while the work queue drafts it (DRAFTING once claimed)
   status     String    @default("PROPOSED")
+  /// Project recovery: the follow-up whose missing reply this step works around. Steps sharing it form one recovery plan.
+  recoveryKey String?
+  /// When a work-queue worker took it (a stale claim is released).
+  claimedAt  DateTime?
   /// Applied by Autopilot itself (the user allowed this kind), not by the user.
   auto       Boolean   @default(false)
   /// How to take it back.
@@ -99,6 +103,8 @@ model AutopilotStep {
 
   @@index([userId, status, createdAt])
   @@index([goalId])
+  @@index([recoveryKey])
+  @@index([status, createdAt])
 }
 
 /// Someone who asked to join, or was added to, the beta program (lib/beta.ts).
