@@ -8,6 +8,7 @@ import GoalsCard from "@/components/GoalsCard";
 import AiSurface from "@/components/AiSurface";
 import PendingPlanImport from "@/components/PendingPlanImport";
 import AgentJobsCard from "@/components/AgentJobsCard";
+import AutopilotCard from "@/components/AutopilotCard";
 import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import ProjectMemoryCard from "@/components/ProjectMemoryCard";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
@@ -111,6 +112,8 @@ export default async function WorkspacePage() {
       <PendingPlanImport />
 
       <BriefingCard />
+
+      <AutopilotCard />
 
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <AssistantPanel quickActions={doAssistantActions} />

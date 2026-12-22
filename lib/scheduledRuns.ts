@@ -218,6 +218,13 @@ export async function runInstruction(instruction: Instruction, now = new Date(),
       body = review.body;
       data = review.data as unknown as Prisma.InputJsonValue;
       status = review.status;
+    } else if (instruction.kind === "autopilot") {
+      const { runAutopilot } = await import("@/lib/autopilot");
+      const result = await runAutopilot(instruction.userId, instruction.timeZone, now);
+      title = result.title;
+      body = result.body;
+      data = result.data as unknown as Prisma.InputJsonValue;
+      status = result.status;
     } else {
       const { runAssistant } = await import("@/lib/assistant/run");
       if (!projectId) projectId = (await getActiveWorkspaceProject(instruction.userId)).id;
@@ -285,6 +292,8 @@ export async function processDueInstructions(now = new Date(), budgetMs = 45_000
 
   for (const instruction of due) {
     if (Date.now() - started > budgetMs) break;
+    // Autopilot can make a couple of AI calls; start it only with time to finish, else the next tick takes it.
+    if (instruction.kind === "autopilot" && budgetMs - (Date.now() - started) < 30_000) continue;
     const scheduledFor = instruction.nextRunAt!;
     // Claim it by moving nextRunAt forward; another worker that read the same row loses.
     const claim = await prisma.scheduledInstruction.updateMany({

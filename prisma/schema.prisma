@@ -61,6 +61,44 @@ model User {
   scheduledRuns ScheduledRun[]
   agentJobs     AgentJob[]
   betaTester    BetaTester[]
+  /// Autopilot (lib/autopilot.ts): which fixes it may make on its own. { auto: { reschedule?: boolean, book_time?: boolean, new_date?: boolean }, demoted?: string[] }
+  autopilotSettings Json     @default("{}")
+  autopilotSteps AutopilotStep[]
+}
+
+/// A fix Autopilot found for a goal (lib/autopilot.ts): proposed for the user to approve, or
+/// made on its own when the user allowed that kind. Its outcome is checked later so Autopilot
+/// learns which fixes work.
+model AutopilotStep {
+  id         String    @id @default(cuid())
+  userId     String
+  projectId  String?
+  /// The goal (a top-level PlanTask) this is for.
+  goalId     String
+  /// reschedule | book_time | new_date | next_steps | nudge | reply_task
+  kind       String
+  /// What the bottleneck is, in a few words ("Nothing on the calendar").
+  problem    String
+  /// The fix, as shown on its button ("Book Tue 9:00 to 10:00").
+  title      String
+  /// Why, and anything Autopilot learned that shaped it.
+  detail     String?
+  /// What applying it needs: event ids, slot times, a date, step titles, a follow-up id.
+  payload    Json      @default("{}")
+  /// PROPOSED, APPLIED, SKIPPED, UNDONE, EXPIRED
+  status     String    @default("PROPOSED")
+  /// Applied by Autopilot itself (the user allowed this kind), not by the user.
+  auto       Boolean   @default(false)
+  /// How to take it back.
+  undo       Json?
+  /// Checked after the fact: worked (the booked time was done) | missed | null (not known yet).
+  outcome    String?
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, createdAt])
+  @@index([goalId])
 }
 
 /// Someone who asked to join, or was added to, the beta program (lib/beta.ts).
