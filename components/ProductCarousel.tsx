@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export type CarouselSlide = {
   id: string;
+  /** Optional heading the tabs are grouped under (the workflow's Do, Plan and Capture). */
+  group?: string;
   /** Short label for the tab above the carousel. */
   tab: string;
   title: string;
@@ -15,7 +17,7 @@ export type CarouselSlide = {
 };
 
 /**
- * The homepage's product tour: one slide per feature, with tabs, arrows, dots, swipe and
+ * A product tour (the homepage workflow, the About page features): one slide each, with tabs, arrows, dots, swipe and
  * arrow keys. Every slide stays in the HTML (a scroll-snap track, not conditional rendering),
  * so each slide's H2 and text are there for search engines and screen readers.
  */
@@ -61,10 +63,16 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
 
   return (
     <section aria-roledescription="carousel" aria-label={label} onKeyDown={onKeyDown} className="mx-auto w-full max-w-6xl">
-      <div className="mb-4 flex flex-wrap justify-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
         {slides.map((slide, index) => (
+          <Fragment key={slide.id}>
+          {slide.group && slide.group !== slides[index - 1]?.group ? (
+            <span aria-hidden="true" className="flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">
+              {index > 0 ? <span className="text-teal-400">&rarr;</span> : null}
+              {slide.group}
+            </span>
+          ) : null}
           <button
-            key={slide.id}
             type="button"
             onClick={() => goTo(index)}
             aria-controls={`slide-${slide.id}`}
@@ -73,6 +81,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
           >
             {slide.tab}
           </button>
+          </Fragment>
         ))}
       </div>
 

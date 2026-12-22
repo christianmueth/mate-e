@@ -341,15 +341,50 @@ export function ResearchPreview() {
 }
 
 /** The walkthrough's research job, for the Wrenfield proposal. */
-export function PortalResearchPreview() {
+/** The background agent for the Wrenfield proposal: plan goals from the project, plus a written brief. */
+export function AgentPlanPreview() {
+  const goals = [
+    { title: "Compare portal options", when: "Done", done: true },
+    { title: "Draft the scope and timeline", when: "Wed", done: false },
+    { title: "Price the portal build", when: "Thu morning", done: false },
+    { title: "Send the proposal to Dana", when: "Thu", done: false },
+  ];
   return (
-    <ResearchJob
-      label="Preview of Mate-E research: a finished background job comparing client portals for an interior design studio, with findings numbered to their web sources and a suggested next goal"
-      request="Compare client portals for an interior design studio"
-      title="Client portals for small design studios"
-      findings={["A shared dashboard shows clients progress without another email.", "Sign-in by email link is common; fewer portals skip passwords completely.", "Most charge by user, so a small team can start with one plan."]}
-      nextGoal="Ask Dana who needs access"
-    />
+    <BrowserFrame url="mate-e.com/do" label="Preview of a Mate-E background agent: working from the Wrenfield project, it lays out the proposal plan as four goals with days, and writes a brief on client portal options with its sources">
+      <div className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <p className={eyebrow}>Background agent</p>
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-800">Ready</span>
+        </div>
+        <p className="mt-1 text-[11px] font-medium leading-4 text-slate-900">Plan the Wrenfield proposal and write up the portal options</p>
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {["Project notes", "Goals", "This week", "Web sources"].map((source) => (
+            <span key={source} className="rounded-full border border-teal-200 bg-teal-50/60 px-2 py-0.5 text-[9px] text-teal-900">{source}</span>
+          ))}
+        </div>
+      </div>
+      <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[1.2fr_1fr]">
+        <div className={card}>
+          <p className={eyebrow}>Plan: Send the Wrenfield proposal</p>
+          <ul className="mt-2 space-y-1.5">
+            {goals.map((goal) => (
+              <li key={goal.title} className="flex items-center gap-2 text-[10px] leading-4">
+                <span aria-hidden="true" className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full ${goal.done ? "bg-emerald-500 text-[8px] text-white" : "border border-slate-300"}`}>{goal.done ? "\u2713" : ""}</span>
+                <span className={goal.done ? "text-slate-500 line-through" : "text-slate-900"}>{goal.title}</span>
+                <span className="ml-auto shrink-0 text-[9px] text-slate-500">{goal.when}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[9px] text-slate-500">You approve each goal before it&rsquo;s added.</p>
+        </div>
+        <div className={card}>
+          <p className={eyebrow}>Documentation</p>
+          <p className="mt-1.5 text-[11px] font-semibold leading-4 text-slate-950">Client portals for small design studios</p>
+          <p className="mt-1 text-[10px] leading-4 text-slate-700">Three options compared, with costs and what clients see.</p>
+          <p className="mt-1.5 text-[9px] text-slate-500">Brief · 3 sources · saved to Capture</p>
+        </div>
+      </div>
+    </BrowserFrame>
   );
 }
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { BrowserFrame, DocumentPreview, GoalChatPreview, PortalResearchPreview, PresentationPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
+import type { CarouselSlide } from "@/components/ProductCarousel";
+import { AgentPlanPreview, BrowserFrame, DocumentPreview, GoalChatPreview, PresentationPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
 import Reveal from "@/components/Reveal";
 
 type Step = { id: string; name: string; title: string; text: string; preview: ReactNode };
@@ -15,7 +16,7 @@ const PHASES: Phase[] = [
     icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z",
     steps: [
       { id: "goal", name: "Set the goal", title: "Tell it what came up", text: "A client wants a proposal by Thursday. Tell your AI assistant in plain words and it adds the goal, with the due date.", preview: <GoalChatPreview /> },
-      { id: "research", name: "Hand off research", title: "Hand off the research", text: "Ask for the background work and carry on with your day. You get a written report, with a link to the source of each fact.", preview: <PortalResearchPreview /> },
+      { id: "agent", name: "Start a background agent", title: "Let a background agent run it", text: "A background agent works from your project's context. It builds and manages the plan as goals with days, and writes the documentation, such as a brief with its sources, while you get on with your day.", preview: <AgentPlanPreview /> },
     ],
   },
   {
@@ -24,7 +25,7 @@ const PHASES: Phase[] = [
     purpose: "Make time for it",
     icon: "M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
     steps: [
-      { id: "steps", name: "Break it into steps", title: "Break it into steps", text: "Mate-E turns the goal into a step-by-step plan and finds a free time for each step. Change anything before you add it.", preview: <StepPlanPreview /> },
+      { id: "steps", name: "Break it into steps", title: "Break it into steps", text: "Each goal gets a step-by-step plan, with a free time found for every step. Change anything before you add it.", preview: <StepPlanPreview /> },
       { id: "week", name: "See your week", title: "See it in your week", text: "The steps land on your calendar, in the gaps between your meetings. Check them off as you go and the goal moves forward.", preview: <WeekPreview /> },
     ],
   },
@@ -46,6 +47,22 @@ const NUMBERED = PHASES.flatMap((phase) => phase.steps).map((step, index) => ({ 
 const numberOf = (id: string) => NUMBERED.find((step) => step.id === id)?.number ?? 0;
 
 export const WALKTHROUGH_STEPS = NUMBERED.length;
+
+/** Short tab names for the homepage carousel, so all seven fit on one line. */
+const TABS: Record<string, string> = { goal: "Goal", agent: "Background agent", steps: "Steps", week: "Week", notes: "Notes", draft: "Draft", slides: "Slides" };
+
+/** The same steps as a carousel, for the homepage: grouped by page, in order. */
+export const WORKFLOW_SLIDES: CarouselSlide[] = PHASES.flatMap((phase) =>
+  phase.steps.map((step) => ({
+    id: `workflow-${step.id}`,
+    group: phase.name,
+    tab: TABS[step.id] ?? step.name,
+    title: `${phase.name}: ${phase.purpose.charAt(0).toLowerCase()}${phase.purpose.slice(1)}`,
+    benefit: step.title,
+    detail: step.text,
+    preview: step.preview,
+  })),
+);
 
 export default function Walkthrough() {
   return (

@@ -7,7 +7,10 @@ import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import AnimatedLogo from "@/components/AnimatedLogo";
-import { CalendarScene, ConsultantScene, FreelancerScene, InboxScene, SmallBusinessScene } from "@/components/Illustrations";
+import { CalendarScene, InboxScene } from "@/components/Illustrations";
+import { ConsultantHolo, FreelancerHolo, SmallBusinessHolo } from "@/components/HoloScenes";
+import ProductCarousel from "@/components/ProductCarousel";
+import { PRODUCT_SLIDES } from "@/components/productSlides";
 import RobotText from "@/components/RobotText";
 import Reveal from "@/components/Reveal";
 import Walkthrough from "@/components/Walkthrough";
@@ -21,9 +24,9 @@ export const metadata: Metadata = {
 };
 
 const AUDIENCES = [
-  { title: "Consultants", benefit: "Win the room.", detail: "Turn a client call into a proposal, a project plan and a pitch deck.", scene: <ConsultantScene /> },
-  { title: "Freelancers", benefit: "Finish early.", detail: "Hand off the emails, research and admin that eat into your paid hours.", scene: <FreelancerScene /> },
-  { title: "Small businesses", benefit: "Look bigger than you are.", detail: "Send polished documents and timely follow-ups without hiring extra help.", scene: <SmallBusinessScene /> },
+  { title: "Consultants", benefit: "One client call becomes the plan and the pitch.", scene: <ConsultantHolo /> },
+  { title: "Freelancers", benefit: "The admin is handled. Your hours stay billable.", scene: <FreelancerHolo /> },
+  { title: "Small businesses", benefit: "Look like a bigger team, without the hire.", scene: <SmallBusinessHolo /> },
 ];
 
 const INTEGRATIONS = [
@@ -105,6 +108,10 @@ export default function AboutPage() {
             ))}
           </div>
         </section>
+
+        <Reveal className="w-full">
+          <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does for you" />
+        </Reveal>
 
         <Walkthrough />
 
@@ -217,14 +224,14 @@ export default function AboutPage() {
 }
 
 /** The picture leads; the words are a name, what you gain and one sentence on how. */
-function PictureCard({ id, title, benefit, detail, scene }: { id?: string; title: string; benefit: string; detail: string; scene: ReactNode }) {
+function PictureCard({ id, title, benefit, detail, scene }: { id?: string; title: string; benefit: string; detail?: string; scene: ReactNode }) {
   return (
     <div className="ai-card glow-card h-full overflow-hidden rounded-[1.75rem] border border-teal-100 bg-white text-center shadow-sm">
       {scene}
       <div className="px-5 pb-6 pt-4">
         <h3 id={id} className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{title}</h3>
         <p className="mt-1 text-xl font-semibold leading-snug tracking-tight text-teal-950">{benefit}</p>
-        <p className="mt-2 text-balance text-sm leading-6 text-slate-700">{detail}</p>
+        {detail ? <p className="mt-2 text-balance text-sm leading-6 text-slate-700">{detail}</p> : null}
       </div>
     </div>
   );

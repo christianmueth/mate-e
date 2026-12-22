@@ -198,3 +198,13 @@ body {
   .art-float { animation: art-float 7s ease-in-out infinite; }
   .art-float-late { animation-delay: -3.5s; }
 }
+
+/* Hologram pictures (components/HoloScenes.tsx): a faint flicker, a scan line, floating screens. */
+@keyframes holo-flicker { 0%, 100% { opacity: 1; } 46% { opacity: 1; } 48% { opacity: 0.78; } 50% { opacity: 0.95; } 52% { opacity: 0.82; } 54% { opacity: 1; } }
+@keyframes holo-scan { from { transform: translateY(0); } to { transform: translateY(132px); } }
+@keyframes holo-float { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .holo-flicker { animation: holo-flicker 5s linear infinite; }
+  .holo-scan { animation: holo-scan 3.2s linear infinite; }
+  .holo-float { animation: holo-float 5s ease-in-out infinite; }
+}

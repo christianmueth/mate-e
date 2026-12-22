@@ -6,9 +6,9 @@ import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import ProductCarousel from "@/components/ProductCarousel";
-import { PRODUCT_SLIDES } from "@/components/productSlides";
-import TimeSavedCalculator from "@/components/TimeSavedCalculator";
-import { WALKTHROUGH_STEPS } from "@/components/Walkthrough";
+import TimeSaved from "@/components/TimeSaved";
+import ToggleSection from "@/components/ToggleSection";
+import { WALKTHROUGH_STEPS, WORKFLOW_SLIDES } from "@/components/Walkthrough";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import { HandOffScene } from "@/components/Illustrations";
@@ -105,6 +105,10 @@ export default async function Home({
   return (
     <AiSurface>
     <main className="flex min-h-[calc(100vh-64px)] flex-col items-center justify-center gap-8 px-6 py-10">
+      <ToggleSection id="free-task-list-generator" title="Free AI Task List Generator" hint="Type a goal, get the steps. No signup needed.">
+        <FreeTaskListGenerator workspaceHref={hasClerk ? "/sign-up" : "/do"} />
+      </ToggleSection>
+
       <section className="mx-auto flex w-full max-w-5xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white px-4 py-8 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
         <HandOffScene />
         <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
@@ -132,9 +136,15 @@ export default async function Home({
         {hasClerk ? <AuthResync nextTarget={bouncedFrom} /> : null}
       </section>
 
-      <Reveal className="w-full">
-        <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does for you" />
-      </Reveal>
+      <section aria-labelledby="how-it-works" className="w-full">
+        <Reveal>
+          <h2 id="how-it-works" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How Mate-E works: Do, Plan, Capture</h2>
+          <p className="mx-auto mb-5 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">One client proposal, from the first message to the finished slides.</p>
+        </Reveal>
+        <Reveal className="w-full">
+          <ProductCarousel slides={WORKFLOW_SLIDES} label="How Mate-E works, step by step" />
+        </Reveal>
+      </section>
 
       <Link href="/about#walkthrough" className="ai-card glow-card flex items-center gap-3 rounded-full border border-teal-200 bg-white py-2.5 pl-2.5 pr-6 text-base font-semibold text-teal-950 shadow-sm">
         <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-600 text-white">
@@ -144,8 +154,8 @@ export default async function Home({
       </Link>
 
       <section aria-labelledby="time-saved" className="ai-card mx-auto w-full max-w-5xl rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-10">
-        <h2 id="time-saved" className="mb-7 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How much time could you save?</h2>
-        <TimeSavedCalculator />
+        <h2 id="time-saved" className="mb-7 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">A full workday back, every week</h2>
+        <TimeSaved />
         <ul className="mt-9 grid grid-cols-2 gap-x-4 gap-y-6 border-t border-teal-100 pt-7 text-center lg:grid-cols-4">
           {NUMBERS.map((item) => (
             <li key={item.value}>
@@ -154,13 +164,6 @@ export default async function Home({
             </li>
           ))}
         </ul>
-      </section>
-
-      <section aria-labelledby="free-task-list-generator" className="ai-card mx-auto flex w-full max-w-3xl flex-col gap-5 rounded-[2rem] border border-teal-100 bg-white p-6 text-center shadow-sm sm:p-10">
-        <h2 id="free-task-list-generator" className="scroll-mt-24 text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">
-          Free AI Task List Generator
-        </h2>
-        <FreeTaskListGenerator workspaceHref={hasClerk ? "/sign-up" : "/do"} />
       </section>
 
       <Reveal effect="pop" className="w-full">

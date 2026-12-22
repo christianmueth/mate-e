@@ -2,7 +2,7 @@ import type { CarouselSlide } from "@/components/ProductCarousel";
 import { CalendarPreview, DocumentPreview, EmailPreview, PlannerPreview, PresentationPreview, ResearchPreview } from "@/components/ProductPreviews";
 
 /**
- * The product tour shown in the carousel on the homepage and the About page. The preview does the
+ * The product tour shown in the carousel on the About page. The preview does the
  * explaining: beside it are the feature's name (an H2 people search for), what you gain and one sentence on how.
  */
 export const PRODUCT_SLIDES: CarouselSlide[] = [
