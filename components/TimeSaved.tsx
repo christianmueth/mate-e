@@ -47,7 +47,7 @@ export default function TimeSaved() {
     <div>
       <div className="mx-auto max-w-3xl text-center">
         <p className="ai-title mx-auto w-fit pb-1 text-6xl font-semibold tracking-tight sm:text-7xl">8 hours</p>
-        <p className="mt-1 text-lg font-semibold text-teal-950 sm:text-xl">back every week. That&rsquo;s 52 workdays a year.</p>
+        <p className="mt-1 text-lg font-semibold text-teal-950 sm:text-xl">could be handed off each week. That&rsquo;s 52 eight-hour workdays a year.</p>
         <div aria-hidden="true" className="mt-6 flex h-4 gap-1 overflow-hidden rounded-full">
           {WEEK.map((part) => <span key={part.label} className={`rounded-full ${part.className}`} style={{ flexGrow: part.hours }} />)}
         </div>
@@ -59,7 +59,7 @@ export default function TimeSaved() {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-slate-500">A 40-hour week with 16 hours of emails, documents, research and slides, half handed off. Allow some time to review.</p>
+        <p className="mt-2 text-xs text-slate-500">Illustrative example, not a measured average: a 40-hour week with 16 hours of emails, documents, research and slides, half handed off. Allow time to review drafts.</p>
       </div>
 
       <h3 className="mt-12 text-center text-xl font-semibold tracking-tight text-teal-950 sm:text-2xl">And you feel the difference all day</h3>
