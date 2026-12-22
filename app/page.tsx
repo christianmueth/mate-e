@@ -7,7 +7,7 @@ import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import GeneratorDropdown from "@/components/GeneratorDropdown";
 import TimeSaved from "@/components/TimeSaved";
-import { WALKTHROUGH_STEPS, WORKFLOW } from "@/components/Walkthrough";
+import { WORKFLOW } from "@/components/Walkthrough";
 import WorkflowCarousel from "@/components/WorkflowCarousel";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
@@ -130,18 +130,18 @@ export default async function Home({
       <section aria-labelledby="how-it-works" className="w-full">
         <Reveal>
           <h2 id="how-it-works" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How Mate-E works</h2>
-          <p className="mx-auto mb-6 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">Do, Plan, Capture: follow one client proposal from the first message to the finished slides.</p>
+          <p className="mx-auto mb-6 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">Do, Plan, Capture: follow one client proposal from the first email to sending it back.</p>
         </Reveal>
         <Reveal className="w-full">
           <WorkflowCarousel phases={WORKFLOW} />
         </Reveal>
       </section>
 
-      <Link href="/about#walkthrough" className="ai-card glow-card flex items-center gap-3 rounded-full border border-teal-200 bg-white py-2.5 pl-2.5 pr-6 text-base font-semibold text-teal-950 shadow-sm">
-        <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-600 text-white">
-          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor"><path d="M6 4.200v11.600a.8.8 0 0 0 1.200.7l9.300-5.800a.8.8 0 0 0 0-1.400L7.200 3.500a.8.8 0 0 0-1.200.7Z" /></svg>
+      <Link href="/about" className="ai-card glow-card group flex items-center gap-3 rounded-full border border-teal-200 bg-white py-2.5 pl-6 pr-2.5 text-base text-teal-950 shadow-sm">
+        <span><span className="text-slate-600">Want to know more?</span> <span className="font-semibold">Full deep dive</span></span>
+        <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-600 text-white transition-transform group-hover:translate-x-0.5">
+          <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
         </span>
-        Take the {WALKTHROUGH_STEPS}-step walkthrough
       </Link>
 
       <section aria-labelledby="time-saved" className="ai-card mx-auto w-full max-w-5xl rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-10">

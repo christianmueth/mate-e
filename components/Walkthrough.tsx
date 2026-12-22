@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { WorkflowPhase } from "@/components/WorkflowCarousel";
-import { AgentPlanPreview, BrowserFrame, DocumentPreview, GoalChatPreview, PresentationPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
+import { AgentPlanPreview, BrowserFrame, DocumentPreview, GoalChatPreview, PresentationPreview, SendEmailPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
 import Reveal from "@/components/Reveal";
 
 type Step = { id: string; name: string; title: string; text: string; preview: ReactNode };
@@ -15,7 +15,7 @@ const PHASES: Phase[] = [
     purpose: "Say what you need",
     icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z",
     steps: [
-      { id: "goal", name: "Set the goal", title: "Tell it what came up", text: "A client wants a proposal by Thursday. Tell your AI assistant in plain words and it adds the goal, with the due date.", preview: <GoalChatPreview /> },
+      { id: "goal", name: "Set the goal", title: "Turn an email into a goal", text: "Dana at Wrenfield writes back asking for a proposal by Thursday. Mate-E spots her reply in Gmail. Tell your AI assistant to make it a goal and it adds it, with the due date.", preview: <GoalChatPreview /> },
       { id: "agent", name: "Start a background agent", title: "Let a background agent run it", text: "A background agent works from your project's context. It builds and manages the plan as goals with days, and writes the documentation, such as a brief with its sources, while you get on with your day.", preview: <AgentPlanPreview /> },
     ],
   },
@@ -38,6 +38,7 @@ const PHASES: Phase[] = [
       { id: "notes", name: "Drop in notes", title: "Drop in what you have", text: "When it is time to write, add your meeting notes, PDFs, slides or photos. Messy is fine: Mate-E pulls out the decisions, dates and next steps.", preview: <CapturePreview /> },
       { id: "draft", name: "Get the draft", title: "Open a finished draft", text: "The proposal is written from your notes. Change it yourself or ask for an edit, then download it as Word or PDF.", preview: <DocumentPreview /> },
       { id: "slides", name: "Make the slides", title: "Turn it into slides", text: "The same work becomes a presentation with speaker notes. Pick a color theme and download it as PowerPoint.", preview: <PresentationPreview /> },
+      { id: "send", name: "Send it by email", title: "Send it by email", text: "Mate-E writes the email to Dana from your notes. Read it, then send it now or later through Gmail. If she goes quiet, Mate-E brings it back with a nudge drafted.", preview: <SendEmailPreview /> },
     ],
   },
 ];
@@ -50,13 +51,14 @@ export const WALKTHROUGH_STEPS = NUMBERED.length;
 
 /** The homepage carousel's wording: a plain title saying what happens, and one or two short sentences. */
 const CAROUSEL: Record<string, { title: string; text: string }> = {
-  goal: { title: "Tell Mate-E the goal", text: "Say what came up, in plain words. Mate-E adds it as a goal with its due date." },
+  goal: { title: "Turn an email into a goal", text: "Dana emails asking for a proposal by Thursday. Mate-E spots her reply, and one sentence makes it a goal with its due date." },
   agent: { title: "A background agent takes it from there", text: "Working from your project's context, it builds and manages the plan's goals and writes the documentation, with sources, while you get on with your day." },
   steps: { title: "Get a step-by-step plan", text: "Each goal becomes clear steps, each with a free time slot. Change anything before you add it." },
   week: { title: "See it fit into your week", text: "The steps land between your meetings. Check them off and the goal moves forward." },
   notes: { title: "Drop in your notes", text: "Meeting notes, PDFs, slides or photos. Mate-E pulls out the decisions, dates and next steps." },
   draft: { title: "Get the finished draft", text: "The proposal is written from your notes. Edit it, then download it as Word or PDF." },
   slides: { title: "Turn it into slides", text: "The same work becomes a deck with speaker notes, ready to download as PowerPoint." },
+  send: { title: "Send it back by email", text: "Mate-E writes the email to Dana from your notes. Send it now or later through Gmail, and if she goes quiet, a nudge is drafted for you." },
 };
 
 /** The same steps, for the homepage carousel. */
@@ -160,7 +162,7 @@ function WorkflowDiagram() {
           <path d="M100 0v10q0 8-3 8H3q-3 0-3-8V1" vectorEffect="non-scaling-stroke" />
         </svg>
       </div>
-      <p className="mt-4 text-balance text-center text-sm font-medium text-indigo-900 lg:mt-1.5">Then back to Do, to send it and start the next job</p>
+      <p className="mt-4 text-balance text-center text-sm font-medium text-indigo-900 lg:mt-1.5">Then back to Do for the next job</p>
     </nav>
   );
 }

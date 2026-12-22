@@ -95,7 +95,7 @@ export function PlannerPreview() {
   );
 }
 
-/** The Do page as a job arrives: one sentence to the assistant becomes a goal. */
+/** The Do page as a job arrives by email: Dana's reply shows up, and one sentence to the assistant makes it a goal. */
 export function GoalChatPreview() {
   const goals = [
     { title: "Send the Wrenfield proposal", meta: "Due Thu · new", share: 0, isNew: true },
@@ -103,12 +103,18 @@ export function GoalChatPreview() {
     { title: "Q1 client newsletter", meta: "No date · 0 of 2 steps", share: 0, isNew: false },
   ];
   return (
-    <BrowserFrame url="mate-e.com/do" label="Preview of the Mate-E Do page: told that Dana at Wrenfield wants a proposal by Thursday, the AI assistant adds it as a goal, which appears at the top of the goals list">
+    <BrowserFrame url="mate-e.com/do" label="Preview of the Mate-E Do page: an email reply from Dana at Wrenfield asks for a client portal proposal by Thursday, and the AI assistant adds it as a goal, which appears at the top of the goals list">
       <div className="grid gap-3 sm:grid-cols-[1.25fr_1fr]">
         <div className={card}>
-          <p className={eyebrow}>Assistant</p>
+          <div className="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-2">
+            <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-sky-800">
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M3 5h14v10H3Z" /><path d="m3 5 7 6 7-6" /></svg>
+              Dana replied · Wrenfield
+            </p>
+            <p className="mt-1 text-[11px] leading-4 text-slate-800">&ldquo;Could you send a proposal for the client portal by Thursday?&rdquo;</p>
+          </div>
           <div className="mt-2 space-y-2 text-[11px] leading-4">
-            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-teal-600 px-3 py-1.5 text-white">Dana at Wrenfield wants a client portal proposal by Thursday.</p>
+            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-teal-600 px-3 py-1.5 text-white">Make Dana&rsquo;s proposal a goal for Thursday.</p>
             <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-slate-50 px-3 py-2 text-slate-700">
               It&rsquo;s on your list, due Thursday. Want me to compare portal options first, so the proposal has facts behind it?
               <span className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] text-emerald-900">
@@ -498,6 +504,36 @@ export function EmailPreview() {
           <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Send later</span>
           <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Edit</span>
         </div>
+      </div>
+    </BrowserFrame>
+  );
+}
+
+/** The Capture page sending the finished work: an email to Dana written from the notes, sent through Gmail, with Mate-E waiting on her reply. */
+export function SendEmailPreview() {
+  return (
+    <BrowserFrame url="mate-e.com/capture" label="Preview of the Mate-E Capture page: an email to Dana at Wrenfield, written from the proposal notes, ready to send now or later through Gmail, with Mate-E set to check back in 3 days if she hasn't replied">
+      <div className={card}>
+        <div className="flex items-center justify-between gap-2">
+          <p className={eyebrow}>Send as email · written by Mate-E</p>
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-medium text-emerald-800">Gmail connected</span>
+        </div>
+        <dl className="mt-2 space-y-1 border-b border-slate-100 pb-2 text-[11px]">
+          <div className="flex gap-2"><dt className="w-12 shrink-0 text-slate-500">To</dt><dd className="text-slate-900">Dana · Wrenfield Interiors</dd></div>
+          <div className="flex gap-2"><dt className="w-12 shrink-0 text-slate-500">Subject</dt><dd className="font-medium text-slate-900">Client portal proposal</dd></div>
+        </dl>
+        <p className="mt-2 text-[11px] leading-4 text-slate-700">
+          Hi Dana, following our call, here&rsquo;s the plan for the client portal: three options, what each costs, and a timeline to go live by January 15. Could we walk through it on Thursday?
+        </p>
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2.5 py-0.5 text-[9px] font-medium text-white">Send</span>
+          <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Send later</span>
+          <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[9px] font-medium text-slate-700">Edit</span>
+        </div>
+      </div>
+      <div className={`${card} mt-2.5 flex items-center gap-2`}>
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[9px] font-semibold text-teal-800">D</span>
+        <span className="min-w-0 flex-1 text-[11px] leading-4 text-slate-700"><span className="font-medium text-slate-900">Waiting on Dana</span> · no reply by Monday brings it back with a nudge drafted</span>
       </div>
     </BrowserFrame>
   );
