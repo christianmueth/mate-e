@@ -1,10 +1,13 @@
 import { Fragment, type ReactNode } from "react";
+import ChartFigure from "@/components/ChartFigure";
+import { parseChartJson } from "@/lib/charts";
 
 /**
  * Renders the small markdown subset AI replies use: paragraphs, headings, bullet and
  * numbered lists, **bold**, *italic*, `code`, [links](https://...) and images on their own
- * line (![alt](https://...), https only). It builds React
- * elements directly (no innerHTML), so model output cannot inject markup.
+ * line (![alt](https://...), https only), and ```chart blocks drawn as charts. It builds React
+ * elements directly (no innerHTML), so model output cannot inject markup; charts are SVG
+ * that lib/charts draws with every piece of text escaped.
  */
 export default function MarkdownText({ text, className }: { text: string; className?: string }) {
   const blocks = parseBlocks(text || "");
@@ -19,7 +22,7 @@ type Block =
   | { kind: "paragraph"; text: string }
   | { kind: "heading"; level: number; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
-  | { kind: "code"; text: string }
+  | { kind: "code"; text: string; lang: string }
   | { kind: "image"; alt: string; src: string };
 
 function parseBlocks(source: string): Block[] {
@@ -30,7 +33,8 @@ function parseBlocks(source: string): Block[] {
     paragraph: string[];
     list: { ordered: boolean; items: string[] } | null;
     code: string[] | null;
-  } = { paragraph: [], list: null, code: null };
+    lang: string;
+  } = { paragraph: [], list: null, code: null, lang: "" };
 
   const flushParagraph = () => {
     if (state.paragraph.length) blocks.push({ kind: "paragraph", text: state.paragraph.join(" ") });
@@ -46,7 +50,7 @@ function parseBlocks(source: string): Block[] {
 
     if (state.code) {
       if (/^\s*```/.test(line)) {
-        blocks.push({ kind: "code", text: state.code.join("\n") });
+        blocks.push({ kind: "code", text: state.code.join("\n"), lang: state.lang });
         state.code = null;
       } else {
         state.code.push(rawLine);
@@ -54,10 +58,12 @@ function parseBlocks(source: string): Block[] {
       continue;
     }
 
-    if (/^\s*```/.test(line)) {
+    const fence = /^\s*```\s*([\w-]*)/.exec(line);
+    if (fence) {
       flushParagraph();
       flushList();
       state.code = [];
+      state.lang = fence[1].toLowerCase();
       continue;
     }
 
@@ -105,7 +111,7 @@ function parseBlocks(source: string): Block[] {
     state.paragraph.push(line.trim());
   }
 
-  if (state.code) blocks.push({ kind: "code", text: state.code.join("\n") });
+  if (state.code) blocks.push({ kind: "code", text: state.code.join("\n"), lang: state.lang });
   flushParagraph();
   flushList();
   return blocks;
@@ -134,12 +140,15 @@ function renderBlock(block: Block, key: number) {
         // eslint-disable-next-line @next/next/no-img-element -- user images from Blob storage, any size
         <img key={key} src={block.src} alt={block.alt} loading="lazy" className="max-h-[32rem] max-w-full rounded-xl border border-slate-200" />
       );
-    case "code":
+    case "code": {
+      const chart = block.lang === "chart" ? parseChartJson(block.text) : null;
+      if (chart) return <ChartFigure key={key} spec={chart} />;
       return (
         <pre key={key} className="overflow-x-auto rounded-lg bg-slate-100 px-3 py-2 text-xs leading-6 text-slate-800">
           <code>{block.text}</code>
         </pre>
       );
+    }
     default:
       return <p key={key}>{renderInline(block.text)}</p>;
   }

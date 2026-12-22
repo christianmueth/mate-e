@@ -49,6 +49,13 @@ body {
 .capture-doc img { max-width: 100%; height: auto; border-radius: 12px; border: 1px solid #e2e8f0; }
 .capture-doc img.ProseMirror-selectednode { outline: 3px solid #22d3ee; }
 .capture-doc mark { border-radius: 2px; padding: 0 0.1em; }
+.capture-doc figure.mate-chart { border: 1px solid #e2e8f0; border-radius: 16px; padding: 1rem; background: #ffffff; }
+.capture-doc figure.mate-chart svg { width: 100%; height: auto; }
+.capture-doc figure.mate-chart details { margin-top: 0.75rem; font-size: 0.875rem; }
+.capture-doc figure.mate-chart summary { cursor: pointer; color: #64748b; font-size: 0.75rem; font-weight: 500; }
+.capture-doc figure.mate-chart table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+.capture-doc figure.mate-chart th, .capture-doc figure.mate-chart td { border-bottom: 1px solid #f1f5f9; padding: 0.35rem 1rem 0.35rem 0; text-align: left; }
+.capture-doc figure.mate-chart th { color: #64748b; font-size: 0.75rem; font-weight: 500; }
 .capture-doc p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #94a3b8; float: left; height: 0; pointer-events: none; }
 
 /* Scroll-in animation (components/Reveal.tsx). */

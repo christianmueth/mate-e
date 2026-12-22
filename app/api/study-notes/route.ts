@@ -6,7 +6,8 @@ import { callLLMResult } from "@/lib/aiClient";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
-import { cleanText, extractTextFromSource, truncate } from "@/lib/captureSource";
+import { cleanText, cleanTypedText, extractTextFromSource, truncate } from "@/lib/captureSource";
+import { CHART_FORMAT } from "@/lib/charts";
 import { isOwnBlobImageUrl } from "@/lib/presentationContent";
 
 export const runtime = "nodejs";
@@ -15,7 +16,9 @@ export const maxDuration = 60;
 
 const MODEL = "gpt-4o-mini";
 
-async function generateStudyNotesWithOpenAI(source: string, images: string[] = []): Promise<string | null> {
+const FENCE = "```";
+
+async function generateStudyNotesWithOpenAI(source: string, images: string[] = [], instructions = ""): Promise<string | null> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     console.error("[StudyNotes] OPENAI_API_KEY missing");
@@ -49,11 +52,19 @@ Instructions:
 - Prefer actionability over academic explanation.
 - Use bullet points where useful.
 - Do not frame the output as study notes, tutoring, or exam prep.
-- If a section has limited evidence, say that clearly instead of inventing content.`;
+- If a section has limited evidence, say that clearly instead of inventing content.
+- If the user says what they want (a focus, an audience, a chart), follow it within these sections.
 
-  const userPrompt = images.length
+Charts:
+- When the material has data worth seeing (a table, a spreadsheet, or several comparable figures such as amounts by category, values over time or shares of a whole) and a picture makes it clearer, or the user asks for a chart or graph, add a "## Key Numbers" section right after the Executive Summary with 1 to 3 charts.
+- Write each chart as a fenced block: a line with ${FENCE}chart, the chart JSON, then a line with ${FENCE}. Follow it with one sentence on what it shows.
+- Chart JSON: ${CHART_FORMAT}
+- Use the exact numbers in the material (for a data file, its rows or the totals worked out for you). Leave charts out when there are no real numbers to show.`;
+
+  const asked = instructions ? `What the user asked for: ${instructions}\n\n` : "";
+  const userPrompt = asked + (images.length
     ? `Create a Workspace Briefing from the attached image${images.length === 1 ? "" : "s"}${source ? " and the notes below" : ""}. Read any text in the images and describe what they show where it matters (diagrams, whiteboards, screenshots, documents).${source ? `\n\nNotes:\n${truncate(source)}` : ""}`
-    : `Create a Workspace Briefing for the following material:\n\n${truncate(source)}`;
+    : `Create a Workspace Briefing for the following material:\n\n${truncate(source)}`);
 
   try {
     console.log("[StudyNotes] Calling OpenAI API...");
@@ -136,7 +147,7 @@ export async function POST(req: Request) {
     // Extract content
     const { text, title, source } = images.length
       ? {
-          text: truncate(cleanText(String(fd.get("source") || ""))),
+          text: truncate(cleanTypedText(String(fd.get("source") || ""))),
           title: String(fd.get("title") || "") || (imageNames[0] ? `Capture: ${imageNames[0]}` : "Image capture"),
           source: "image",
         }
@@ -146,7 +157,8 @@ export async function POST(req: Request) {
     // Generate study notes
     let notes: string | null = null;
     try {
-      notes = await generateStudyNotesWithOpenAI(text, images);
+      const instructions = cleanText(String(fd.get("instructions") || "")).slice(0, 3_000);
+      notes = await generateStudyNotesWithOpenAI(text, images, instructions);
       if (notes && images.length) notes = `${images.map((url, index) => `![${imageAlt(imageNames[index], index)}](${url})`).join("\n\n")}\n\n${notes}`;
     } catch (e: any) {
       if (e?.code === "AI_IN_QUEUE") {

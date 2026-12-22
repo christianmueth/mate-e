@@ -1,9 +1,15 @@
-/** Reads the text out of what someone gives the Capture tab: notes, a document, slides, captions or a link. */
+/** Reads the text out of what someone gives the Capture tab: notes, a document, slides, a data file, captions or a link. */
+
+import { dataFileText, isDataFileName } from "@/lib/dataFile";
 
 const MAX_SOURCE_CHARS = 30_000;
 
 export function cleanText(s: string) { return s.replace(/\s+/g, " ").trim(); }
 export function truncate(s: string, max = MAX_SOURCE_CHARS) { return s.length > max ? s.slice(0, max) : s; }
+/** Typed or pasted text, keeping line breaks and tabs so pasted tables keep their rows and columns. */
+export function cleanTypedText(s: string) {
+  return s.replace(/\r\n?/g, "\n").replace(/[^\S\n\t]+/g, " ").replace(/ *\t */g, "\t").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 
 /** The spoken words of an .srt or .vtt file, without cue numbers and timings. */
 function captionText(raw: string) {
@@ -83,7 +89,7 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
   const docName = (fd.get("docName") as string) || "";
 
   if (textContent) {
-    text = truncate(cleanText(textContent));
+    text = truncate(cleanTypedText(textContent));
     source = "text";
   } else if (file) {
     const fileName = file.name.toLowerCase();
@@ -95,13 +101,16 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
     } else if (fileName.endsWith(".pptx")) {
       text = await extractPptxTextFromBuffer(buffer);
       source = "pptx";
+    } else if (isDataFileName(fileName)) {
+      text = await dataFileText(buffer, file.name);
+      source = "data";
     }
     text = truncate(text);
   } else if (subtitle && typeof subtitle !== "string") {
     text = truncate(captionText(await subtitle.text()));
     source = "subtitle";
   } else if (docUrl) {
-    // Fetch PDF/PPTX from remote URL (e.g. Vercel Blob) to avoid request-size limits.
+    // Fetch PDF/PPTX/data file from remote URL (e.g. Vercel Blob) to avoid request-size limits.
     try {
       const head = await fetch(docUrl, { method: "HEAD" }).catch(() => null);
       const ct = head?.ok ? head.headers.get("content-type") || "" : "";
@@ -113,7 +122,10 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
       const isPdf = lowerName.endsWith(".pdf") || ct.includes("application/pdf");
       const isPptx = lowerName.endsWith(".pptx") || ct.includes("presentation");
 
-      if (isPdf) {
+      if (isDataFileName(lowerName)) {
+        text = await dataFileText(buffer, docName);
+        source = "data";
+      } else if (isPdf) {
         text = await extractPdfTextFromBuffer(buffer);
         source = "pdf";
       } else if (isPptx) {

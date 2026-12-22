@@ -13,6 +13,7 @@ import { marked } from "marked";
 import MarkdownText from "@/components/MarkdownText";
 import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
+import { renderChartBlocks } from "@/lib/charts";
 import { EXPORT_FORMATS, type ExportFormat } from "@/lib/captureExport";
 import { captureHref } from "@/lib/routes";
 import { OpenInGmail } from "@/components/EmailDraftActions";
@@ -341,7 +342,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
                 </>
               ) : (
                 isHtmlNotes(showing?.notes ?? "") ? (
-                  <div className="capture-doc text-[15px] leading-7 text-slate-800" dangerouslySetInnerHTML={{ __html: mounted ? sanitizeCaptureHtml(htmlBody(showing?.notes ?? "")) : "" }} />
+                  <div className="capture-doc text-[15px] leading-7 text-slate-800" dangerouslySetInnerHTML={{ __html: mounted ? renderChartBlocks(sanitizeCaptureHtml(htmlBody(showing?.notes ?? "")), "page") : "" }} />
                 ) : (
                   <MarkdownText text={showing?.notes ?? ""} className="space-y-3 text-[15px] leading-7 text-slate-800" />
                 )

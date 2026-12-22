@@ -1,6 +1,7 @@
 import { marked } from "marked";
 import { HTML_MARKER, htmlBody, isHtmlNotes, notesToPlainText } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
+import { renderChartBlocks, type ChartHtmlMode } from "@/lib/charts";
 
 /**
  * Downloads of a capture (browser only): PDF, Word, Markdown, plain text and HTML. Every
@@ -28,11 +29,15 @@ p, ul, ol, blockquote, pre, img { margin: 0 0 0.75em; }
 h1, h2, h3 { margin: 1em 0 0.5em; font-weight: 700; line-height: 1.3; }
 ul { list-style: disc; padding-left: 1.5em; } ol { list-style: decimal; padding-left: 1.5em; }
 li { margin: 0.2em 0; } li > p { margin: 0; }
+figure.mate-chart { margin: 0 0 1em; } figure.mate-chart svg, figure.mate-chart img { max-width: 100%; height: auto; border: 0; }
+table { border-collapse: collapse; margin: 0 0 0.75em; } th, td { border: 1px solid #e2e8f0; padding: 4px 10px; text-align: left; }
+details summary { color: #64748b; font-size: 13px; cursor: pointer; }
 `;
 
-function captureHtml(notes: string) {
+/** Charts are drawn into the HTML: inline in a web page, as a picture in a PDF, as a table in Word and text. */
+function captureHtml(notes: string, charts: ChartHtmlMode) {
   const html = isHtmlNotes(notes) ? htmlBody(notes) : (marked.parse(notes, { async: false }) as string);
-  return sanitizeCaptureHtml(html);
+  return renderChartBlocks(sanitizeCaptureHtml(html), charts);
 }
 
 function escapeHtml(text: string) {
@@ -61,7 +66,7 @@ function standaloneHtml(title: string, body: string, extraHead = "") {
 
 export async function exportCapture(input: { title: string; notes: string }, format: ExportFormat) {
   const { title } = input;
-  const body = captureHtml(input.notes);
+  const body = captureHtml(input.notes, format === "html" ? "page" : format === "pdf" ? "image" : "table");
   const fileName = exportFileName(title, format);
 
   if (format === "html") {

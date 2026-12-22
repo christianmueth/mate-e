@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { chartNumber, MAX_CHART_LABELS, MAX_CHART_SERIES, type ChartSpec, type ChartType } from "@/lib/charts";
 import { changeLayout, SLIDE_LAYOUTS, type Slide, type SlideLayout } from "@/lib/presentationContent";
 
 const field = "w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-slate-900";
@@ -33,6 +35,67 @@ function Pairs({ name, keys, value, max, onChange }: { name: string; keys: [stri
   );
 }
 
+/** A chart's numbers as rows: "label, value, value". */
+function chartRows(chart: ChartSpec | null) {
+  if (!chart) return "";
+  return chart.labels.map((label, at) => [label, ...chart.series.map((entry) => (entry.values[at] ?? "").toString())].join(", ")).join("\n");
+}
+
+/** Chart fields. The rows are kept as typed and read on every change; the deck tidies them on save. */
+function ChartFields({ chart, title, onChange }: { chart: ChartSpec | null; title: string; onChange: (next: ChartSpec) => void }) {
+  const current: ChartSpec = chart ?? { type: "bar", title: "", unit: "", labels: [], series: [{ name: "", values: [] }], source: "" };
+  const [names, setNames] = useState(current.series.map((entry) => entry.name).join(", "));
+  const [rows, setRows] = useState(chartRows(chart));
+  const read = (namesText: string, rowsText: string): Pick<ChartSpec, "labels" | "series"> => {
+    const seriesNames = namesText.split(",").map((item) => item.trim()).slice(0, MAX_CHART_SERIES);
+    const count = Math.max(1, seriesNames.filter(Boolean).length);
+    const parsed = rowsText.split("\n").map((row) => row.split(",").map((cell) => cell.trim())).filter((cells) => cells.some(Boolean)).slice(0, MAX_CHART_LABELS)
+      // The last cells are the values; anything before them is the label, commas and all.
+      .map((cells) => ({ label: cells.slice(0, Math.max(1, cells.length - count)).join(", "), values: cells.slice(Math.max(1, cells.length - count)).map(chartNumber) }));
+    return {
+      labels: parsed.map((row) => row.label),
+      series: Array.from({ length: count }, (_, at) => ({ name: seriesNames[at] || (at ? `Series ${at + 1}` : title), values: parsed.map((row) => row.values[at] ?? null) })),
+    };
+  };
+  const set = (patch: Partial<ChartSpec>) => onChange({ ...current, ...patch });
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+        <label className={label}>
+          Chart type
+          <select value={current.type} onChange={(event) => set({ type: event.target.value as ChartType })} className={field}>
+            <option value="bar">Bars: compare amounts</option>
+            <option value="line">Line: change over time</option>
+            <option value="pie">Pie: parts of a whole</option>
+          </select>
+        </label>
+        <label className={label}>
+          Chart title (optional)
+          <input value={current.title} onChange={(event) => set({ title: event.target.value })} maxLength={140} className={field} />
+        </label>
+      </div>
+      <label className={label}>
+        What is measured (one name per series, separated by commas)
+        <input value={names} onChange={(event) => { setNames(event.target.value); set(read(event.target.value, rows)); }} placeholder="Revenue, Costs" className={field} />
+      </label>
+      <label className={label}>
+        Numbers, one row per item: label, then a value for each series
+        <textarea value={rows} onChange={(event) => { setRows(event.target.value); set(read(names, event.target.value)); }} rows={Math.min(10, Math.max(4, rows.split("\n").length + 1))} placeholder={"Q1, 120, 80\nQ2, 150, 95"} className={`${field} font-mono`} />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+        <label className={label}>
+          Unit (optional)
+          <input value={current.unit} onChange={(event) => set({ unit: event.target.value })} maxLength={20} placeholder="$, %, hours" className={field} />
+        </label>
+        <label className={label}>
+          Source (optional)
+          <input value={current.source} onChange={(event) => set({ source: event.target.value })} maxLength={200} className={field} />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 /** The fields of one slide, for the layout it uses. */
 export default function SlideEditor({ slide, onChange }: { slide: Slide; onChange: (next: Slide) => void }) {
   const set = (patch: Partial<Slide>) => onChange({ ...slide, ...patch });
@@ -57,7 +120,8 @@ export default function SlideEditor({ slide, onChange }: { slide: Slide; onChang
           <input value={slide.subtitle} onChange={(event) => set({ subtitle: event.target.value })} maxLength={300} className={field} />
         </label>
       )}
-      {has("bullets", "image", "closing") ? <Lines name="Bullets, one per line" value={slide.bullets} onChange={(bullets) => set({ bullets })} /> : null}
+      {has("chart") ? <ChartFields chart={slide.chart} title={slide.title} onChange={(chart) => set({ chart })} /> : null}
+      {has("bullets", "image", "closing", "chart") ? <Lines name={has("chart") ? "Takeaways beside the chart (optional), one per line" : "Bullets, one per line"} value={slide.bullets} onChange={(bullets) => set({ bullets })} /> : null}
       {has("two_column") ? (
         <div className="grid gap-3 sm:grid-cols-2">
           {[0, 1].map((at) => {

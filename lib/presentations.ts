@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { callLLMResult, type MessageContent } from "@/lib/aiClient";
+import { CHART_FORMAT } from "@/lib/charts";
 import type { AssistantTurn, CaptureRevision } from "@/lib/captureAssistant";
 import { assignCaptureSlug, MAX_CAPTURE_TITLE, type CaptureSummary } from "@/lib/captures";
 import { normalizePresentation, parsePresentation, presentationText, slideLines, THEMES, type Presentation, type SlideImage } from "@/lib/presentationContent";
@@ -27,10 +28,12 @@ export const SLIDE_FORMAT = `Each slide is {"layout", "title", "notes", ...the f
 - "bullets": title, bullets (2 to 5, at most 14 words each).
 - "two_column": title, columns: exactly two of {"heading", "bullets"} (2 to 4 bullets each). For comparisons, before/after, pros/cons.
 - "stats": title, stats: 2 to 4 of {"value", "label"}; value is a short figure such as "$40k" or "3x". Only for figures given in the material.
+- "chart": title, chart (below), optional subtitle, bullets: 0 to 3 short takeaways. For 3 or more comparable numbers, a trend over time, or shares of a whole, when they are in the material. Use at most 3 chart slides; a few headline figures suit "stats" better.
 - "steps": title, steps: 3 to 5 of {"label", "detail"}. For processes, timelines and plans.
 - "quote": title, quote, attribution. Only for words really quoted in the material.
 - "closing": title, bullets (next steps or the ask). The last slide.
-"title" is the slide's point as a short sentence (at most 9 words), not a topic label. "notes" is 1 to 3 sentences the presenter says. Vary the layouts to suit the content.`;
+"title" is the slide's point as a short sentence (at most 9 words), not a topic label. "notes" is 1 to 3 sentences the presenter says. Vary the layouts to suit the content.
+A chart is ${CHART_FORMAT}`;
 
 const BUILDER_RULES = `You are Mate-E, building a presentation the user can present as it is. You get their material: notes, a document, pictures or instructions. If part of it says what the presentation should be (audience, length, angle), follow that and don't put the instruction on a slide.
 
@@ -42,6 +45,7 @@ Rules:
 - Tell one story: open with why it matters, then the substance, then what happens next.
 - Use the length asked for. Otherwise 6 to 12 slides, fewer when the material is short; never pad. At most 25.
 - Use only facts from the material. Never invent names, figures, quotes, dates or prices; write a [placeholder] where one is needed.
+- When the material has data (a table, a spreadsheet, a series of figures) and a visual would help the story or the user asks for one, show it with "chart" slides built from those exact numbers. When it has no such numbers, use no charts.
 - Plain text only: no Markdown, HTML or emoji. Write in the material's language.`;
 
 function parseObject(text: string): Record<string, unknown> | null {
@@ -196,6 +200,7 @@ Themes: ocean (teal), indigo, midnight (dark), sand (warm).
 Rules:
 - Return ALL slides, not only the ones you changed. Change only what the instruction asks for and keep everything else word for word, including notes.
 - Never invent facts, figures, quotes or dates; write a [placeholder] instead and say so in "summary".
+- Asked for a chart or graph, use the numbers already in the deck. If there are none to chart, say so in "reply" instead of making them up.
 - Plain text only. Write in the presentation's language.`;
 
 /** Proposes an edit to a presentation. Nothing is saved; the page applies it with PATCH. */

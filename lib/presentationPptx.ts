@@ -1,10 +1,70 @@
 import PptxGenJS from "pptxgenjs";
+import { chartColors, chartSummary, type ChartSpec } from "@/lib/charts";
 import { slideElements, SLIDE_H, SLIDE_W, type Presentation } from "@/lib/presentationContent";
 
 /** The PowerPoint file of a presentation: real text boxes and shapes, so it can be edited there. */
 
 const FONT = "Arial";
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+
+/** A real PowerPoint chart, so the numbers can be edited there. */
+function addChart(pptx: PptxGenJS, page: PptxGenJS.Slide, chart: ChartSpec, box: { x: number; y: number; w: number; h: number }, look: { dark: boolean; ink: string; muted: string }) {
+  const colors = chartColors(look.dark).map((color) => color.slice(1).toUpperCase());
+  const data = chart.series.map((entry) => ({ name: entry.name || chart.title || "Value", labels: chart.labels, values: entry.values.map((value) => value ?? 0) }));
+  // Whole numbers get no decimals; "#,##0.##" would leave a stray dot ("60,000.").
+  const whole = chart.series.every((entry) => entry.values.every((value) => value === null || Number.isInteger(value)));
+  const number = whole ? "#,##0" : "#,##0.0#";
+  const format = chart.unit === "%" ? `${number}"%"` : /^[$€£¥]$/.test(chart.unit) ? `"${chart.unit}"${number}` : number;
+  const common = {
+    ...box,
+    altText: chartSummary(chart),
+    showTitle: Boolean(chart.title),
+    title: chart.title,
+    titleFontFace: FONT,
+    titleFontSize: 18,
+    titleColor: look.ink,
+    showLegend: chart.series.length > 1 || chart.type === "pie",
+    legendPos: chart.type === "pie" ? ("r" as const) : ("t" as const),
+    legendFontFace: FONT,
+    legendFontSize: 16,
+    legendColor: look.ink,
+    chartColors: colors.slice(0, chart.type === "pie" ? chart.labels.length : chart.series.length),
+  };
+  if (chart.type === "pie") {
+    page.addChart(pptx.ChartType.doughnut, data.slice(0, 1), { ...common, holeSize: 58, showPercent: true, showValue: false, dataLabelColor: "FFFFFF", dataLabelFontSize: 15, dataBorder: { pt: 1.5, color: look.dark ? "1E293B" : "FFFFFF" } });
+    return;
+  }
+  const axes = {
+    catAxisLabelColor: look.muted,
+    catAxisLabelFontFace: FONT,
+    catAxisLabelFontSize: 15,
+    valAxisLabelColor: look.muted,
+    valAxisLabelFontFace: FONT,
+    valAxisLabelFontSize: 15,
+    valAxisLabelFormatCode: format,
+    valGridLine: { color: look.dark ? "3B4A61" : "E2E8F0", size: 0.75 },
+    catGridLine: { style: "none" as const },
+  };
+  if (chart.type === "line") {
+    page.addChart(pptx.ChartType.line, data, { ...common, ...axes, lineSize: 2, lineDataSymbol: "circle", lineDataSymbolSize: 6 });
+    return;
+  }
+  const across = chart.labels.length > 10 || chart.labels.some((label) => label.length > 14);
+  page.addChart(pptx.ChartType.bar, data, {
+    ...common,
+    ...axes,
+    barDir: across ? "bar" : "col",
+    barGrouping: "clustered",
+    barGapWidthPct: 60,
+    // First item at the top. pptxgenjs writes this value as given; its types only list "minMax".
+    ...(across ? { catAxisOrientation: "maxMin" as "minMax" } : {}),
+    showValue: chart.series.length === 1,
+    dataLabelPosition: "outEnd",
+    dataLabelColor: look.ink,
+    dataLabelFontSize: 15,
+    dataLabelFormatCode: format,
+  });
+}
 
 /** Pictures are put in the file itself, so it works offline. URLs were checked when the deck was saved. */
 async function imageData(url: string) {
@@ -40,6 +100,8 @@ export async function presentationToPptx(title: string, presentation: Presentati
       if (element.kind === "shape") {
         const type = element.shape === "circle" ? pptx.ShapeType.ellipse : element.shape === "round" ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
         page.addShape(type, { x, y, w, h, fill: { color: element.fill }, line: { color: element.fill, width: 0 }, ...(element.shape === "round" ? { rectRadius: 0.16 } : {}) });
+      } else if (element.kind === "chart") {
+        addChart(pptx, page, element.chart, { x, y, w, h }, { dark: element.dark, ink: element.ink, muted: element.muted });
       } else if (element.kind === "image") {
         const data = images.get(element.src);
         if (data) page.addImage({ data, x, y, w, h, altText: element.alt || "Picture" });
