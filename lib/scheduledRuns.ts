@@ -182,6 +182,17 @@ export function runForClient(run: { id: string; kind: string; title: string; bod
 // ---------------------------------------------------------------------------
 // Running
 
+/** How a scheduled reply is laid out: it shows as a card on the Do page and as an email. */
+const RUN_FORMAT = [
+  "Format it as a short, friendly summary:",
+  "start with one plain sentence;",
+  "when you list things, put a short bold label on its own line (for example **Done today** or **Up next**) with one bullet per item, the item's name in bold followed by a few plain words;",
+  "give lengths of time in hours and minutes (\"about 4 hours\"), never as a count of minutes;",
+  "name the tasks and goals instead of using words like \"events\" or \"estimated duration\";",
+  "if nothing was done, say so kindly in one short line;",
+  "end when the information ends, with no closing reminder or advice line.",
+].join(" ");
+
 type Instruction = Prisma.ScheduledInstructionGetPayload<{ include: { user: { select: { clerkUserId: true } } } }>;
 
 export type RunOutcome = { runId: string | null; status: "READY" | "SKIPPED" | "FAILED"; emailed: boolean };
@@ -214,7 +225,7 @@ export async function runInstruction(instruction: Instruction, now = new Date(),
         userId: instruction.userId,
         projectId,
         timeZone: instruction.timeZone,
-        message: `${instruction.instruction}\n\n(This is your scheduled instruction "${title}". Do it now and report the result to the user in under 150 words.)`,
+        message: `${instruction.instruction}\n\n(This is your scheduled instruction "${title}". Do it now and report the result to the user in under 150 words. ${RUN_FORMAT})`,
         trigger: "schedule",
         feature: `scheduled_${instruction.kind}`,
       });
@@ -356,11 +367,45 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character] || character);
 }
 
+/** **bold** in already escaped text. */
+function emailInline(text: string) {
+  return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
+}
+
+/** The reply's light formatting (bold, bullet and numbered lists, headings) as email HTML; everything else is escaped text. */
+function emailBodyHtml(body: string) {
+  const out: string[] = [];
+  // Held in an object so TypeScript does not narrow it away inside flush.
+  const state: { list: { tag: "ul" | "ol"; items: string[] } | null } = { list: null };
+  const flush = () => {
+    const list = state.list;
+    if (list) out.push(`<${list.tag} style="margin:0 0 10px;padding-left:20px;line-height:1.55">${list.items.map((item) => `<li style="margin:0 0 4px">${item}</li>`).join("")}</${list.tag}>`);
+    state.list = null;
+  };
+  for (const raw of body.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) { flush(); continue; }
+    const bullet = /^[-*\u2022]\s+(.*)$/.exec(line);
+    const numbered = /^\d+[.)]\s+(.*)$/.exec(line);
+    if (bullet || numbered) {
+      const tag = bullet ? "ul" : "ol";
+      if (state.list?.tag !== tag) { flush(); state.list = { tag, items: [] }; }
+      state.list!.items.push(emailInline((bullet ?? numbered)![1]));
+      continue;
+    }
+    flush();
+    const heading = /^#{1,6}\s+(.*)$/.exec(line);
+    out.push(heading ? `<p style="margin:12px 0 6px;font-weight:600;color:#0f172a">${emailInline(heading[1])}</p>` : `<p style="margin:0 0 10px;line-height:1.55">${emailInline(line)}</p>`);
+  }
+  flush();
+  return out.join("");
+}
+
 export function renderRunEmail(run: { id: string; kind: string; title: string; body: string; data: Prisma.JsonValue | null }, instructionId: string) {
   const base = getAppUrl().replace(/\/$/, "");
   const button = (label: string, path: string) =>
     `<a href="${escapeHtml(trackedUrl(run.id, path))}" style="display:inline-block;margin:2px 6px 2px 0;padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;color:#0f172a;text-decoration:none;font-size:13px">${escapeHtml(label)}</a>`;
-  const paragraphs = run.body.split(/\n+/).map((line) => `<p style="margin:0 0 10px;line-height:1.55">${escapeHtml(line)}</p>`).join("");
+  const paragraphs = emailBodyHtml(run.body);
 
   let itemsHtml = "";
   if (run.kind === "briefing" && run.data && typeof run.data === "object") {

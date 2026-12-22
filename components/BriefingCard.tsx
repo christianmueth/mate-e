@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import CardCarousel, { ExpandableText, type CardPage } from "@/components/CardCarousel";
+import MarkdownText from "@/components/MarkdownText";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { groupSlipped, splitReviewGoals } from "@/lib/reviewGoals";
 
@@ -317,28 +318,53 @@ export default function BriefingCard() {
       {otherRuns.map((run) => run.kind === "weekly_review" && run.status === "READY" ? (
         <WeeklyReviewRun key={run.id} run={run} onDismiss={() => void dismiss(run.id)} />
       ) : (
-        <section key={run.id} className="rounded-[1.5rem] border border-slate-200 bg-white p-5 shadow-sm">
+        <section
+          key={run.id}
+          aria-labelledby={`run-${run.id}`}
+          className={run.status === "FAILED" ? "rounded-[1.5rem] border border-amber-200 bg-amber-50/60 p-5 shadow-sm" : "ai-glow rounded-[1.75rem] border border-cyan-200 bg-gradient-to-br from-cyan-50 to-white p-6 shadow-sm"}
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <p className={`text-xs font-semibold uppercase tracking-[0.16em] ${run.status === "FAILED" ? "text-amber-800" : "text-cyan-800"}`}>
                 Scheduled · {new Date(run.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}
               </p>
-              <h3 className="mt-1 text-sm font-semibold text-slate-950">{run.title}</h3>
+              <h3 id={`run-${run.id}`} className="mt-1 text-lg font-semibold text-slate-950">{run.title}</h3>
             </div>
             <button type="button" onClick={() => void dismiss(run.id)} className="text-xs font-medium text-slate-600 hover:underline">Dismiss</button>
           </div>
-          <div className="mt-2">
-            <ExpandableText text={run.body} longerThan={500} lines={6} className={run.status === "FAILED" ? "text-amber-800" : "text-slate-800"} />
+          <div className="mt-3">
+            {run.status === "FAILED" ? <p className="text-sm leading-6 text-amber-800">{run.body}</p> : <RunText text={run.body} />}
           </div>
           {run.data?.actions?.length ? (
-            <ul className="mt-2 space-y-1">
-              {run.data.actions.map((action) => (
-                <li key={action.id} className="text-xs text-slate-600">• {action.summary}{action.status === "PROPOSED" ? " (waiting for your approval in the assistant)" : ""}</li>
-              ))}
-            </ul>
+            <div className="mt-3 rounded-2xl border border-cyan-100 bg-white/80 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What Mate-E did</p>
+              <ul className="mt-1.5 space-y-1">
+                {run.data.actions.map((action) => (
+                  <li key={action.id} className="flex gap-2 text-sm text-slate-700"><span aria-hidden="true" className="text-cyan-600">✓</span><span>{action.summary}{action.status === "PROPOSED" ? " (waiting for your approval in the assistant)" : ""}</span></li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </section>
       ))}
+    </div>
+  );
+}
+
+/** A scheduled run's reply, with its formatting (bold, lists), shortened when it is long. */
+function RunText({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 600;
+  return (
+    <div>
+      <div className={long && !open ? "max-h-56 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" : ""}>
+        <MarkdownText text={text} className="space-y-2.5 text-sm leading-6 text-slate-800" />
+      </div>
+      {long ? (
+        <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="mt-1 text-xs font-medium text-cyan-800 hover:underline">
+          {open ? "Show less" : "Read more"}
+        </button>
+      ) : null}
     </div>
   );
 }
