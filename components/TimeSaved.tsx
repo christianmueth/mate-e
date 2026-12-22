@@ -1,46 +1,37 @@
 /**
- * What you get back: the time (one worked example, stated on the page, because Mate-E has no
- * measured average to quote), then what that time feels like. Each benefit pairs a number with a
- * feeling and the moment in the day you notice it, so the figures read as your day, not a spec sheet.
+ * What you get back: the time (one worked example, because Mate-E has no measured average to
+ * quote), then what that time feels like. Each benefit says plainly what Mate-E does, the feeling
+ * it gives and the moment in the day you notice it, so it reads as your day, not a spec sheet.
  */
-
-const WEEK = [
-  { label: "handed to Mate-E", hours: 8, className: "bg-gradient-to-r from-teal-400 to-indigo-400" },
-  { label: "busywork you keep", hours: 8, className: "bg-teal-800" },
-  { label: "your real work", hours: 24, className: "bg-teal-50 ring-1 ring-inset ring-teal-100" },
-];
 
 const BENEFITS = [
   {
     feeling: "Efficient",
-    metric: "4 jobs",
-    metricLabel: "drafted for you",
-    text: "Emails, documents, research and slides start as finished drafts. You edit and decide instead of facing a blank page.",
+    headline: "Start from a finished draft",
+    text: "Ask for an email, a proposal, a research report or a slide deck, and Mate-E writes the first version. You edit and decide instead of facing a blank page.",
     moment: "11:00",
     momentText: "The proposal is already written.",
     icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z",
   },
   {
     feeling: "Energized",
-    metric: "24/7",
-    metricLabel: "background agents",
-    text: "Research and planning keep moving while you\u2019re in meetings or offline. You come back to progress, not a backlog.",
+    headline: "Work keeps moving without you",
+    text: "Background agents research and plan while you\u2019re in meetings or offline. You come back to progress, not a backlog.",
     moment: "14:00",
     momentText: "The research finished over lunch.",
-    icon: "M12 21c4.400 0 7-2.900 7-6.700 0-3.300-2.300-5.600-4-7.300-.4 2-1.500 3.200-2.800 3.800C12.500 7.500 11 5 8.500 3 8.700 6.500 5 9 5 14.300 5 18.100 7.600 21 12 21Z",
+    icon: "M12 21c4.4 0 7-2.9 7-6.7 0-3.3-2.3-5.6-4-7.3-.4 2-1.5 3.2-2.8 3.8C12.5 7.5 11 5 8.5 3 8.7 6.5 5 9 5 14.3 5 18.1 7.6 21 12 21Z",
   },
   {
     feeling: "Clear-headed",
-    metric: "1 workspace",
-    metricLabel: "for every project",
-    text: "Mate-E knows what\u2019s next and books time for it. The list lives in Mate-E, not in your head.",
+    headline: "Always know what\u2019s next",
+    text: "Goals, calendar and notes sit in one place. Mate-E knows what comes next and books time for it, so the list lives in Mate-E, not in your head.",
     moment: "17:30",
     momentText: "Tomorrow is already planned.",
-    icon: "M12 3v2m0 14v2M5.600 5.600l1.400 1.400m10 10 1.400 1.400M3 12h2m14 0h2M5.600 18.400 7 17M17 7l1.400-1.400M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+    icon: "M12 3v2m0 14v2M5.6 5.6 7 7m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   },
 ];
 
-const TRUST = ["0 emails sent without your OK", "Undo on anything the assistant changes", "1 search finds anything you\u2019ve saved"];
+const TRUST = ["No email goes out without your OK", "Undo on anything the assistant changes", "Search finds anything you\u2019ve saved"];
 
 export default function TimeSaved() {
   return (
@@ -48,18 +39,9 @@ export default function TimeSaved() {
       <div className="mx-auto max-w-3xl text-center">
         <p className="ai-title mx-auto w-fit pb-1 text-6xl font-semibold tracking-tight sm:text-7xl">8 hours</p>
         <p className="mt-1 text-lg font-semibold text-teal-950 sm:text-xl">back every week. That&rsquo;s 52 workdays a year.</p>
-        <div aria-hidden="true" className="mt-6 flex h-4 gap-1 overflow-hidden rounded-full">
-          {WEEK.map((part) => <span key={part.label} className={`rounded-full ${part.className}`} style={{ flexGrow: part.hours }} />)}
-        </div>
-        <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-slate-600">
-          {WEEK.map((part) => (
-            <li key={part.label}>
-              <span aria-hidden="true" className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-sm align-[-1px] ${part.className}`} />
-              <strong className="font-semibold text-slate-800">{part.hours}h</strong> {part.label}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-xs text-slate-500">A 40-hour week with 16 hours of emails, documents, research and slides, half handed off. Allow some time to review.</p>
+        <p className="mx-auto mt-3 max-w-xl text-balance text-sm leading-6 text-slate-600">
+          When you hand off half the emails, documents, research and slides in a typical week. Allow some time to review.
+        </p>
       </div>
 
       <h3 className="mt-12 text-center text-xl font-semibold tracking-tight text-teal-950 sm:text-2xl">And you feel the difference all day</h3>
@@ -68,17 +50,14 @@ export default function TimeSaved() {
           <li key={benefit.feeling} className="glow-card flex flex-col rounded-3xl border border-teal-100 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
               <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-500 text-white shadow-[0_0_22px_rgba(45,212,191,0.4)]">
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round"><path d={benefit.icon} /></svg>
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={benefit.icon} /></svg>
               </span>
-              <p className="text-xl font-semibold tracking-tight text-teal-950">{benefit.feeling}</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-teal-700">{benefit.feeling}</p>
             </div>
-            <p className="mt-4">
-              <span className="text-3xl font-semibold tracking-tight text-teal-700">{benefit.metric}</span>{" "}
-              <span className="text-sm font-medium text-slate-600">{benefit.metricLabel}</span>
-            </p>
+            <p className="mt-4 text-xl font-semibold leading-snug tracking-tight text-teal-950">{benefit.headline}</p>
             <p className="mt-2 flex-1 text-sm leading-6 text-slate-700">{benefit.text}</p>
             <p className="mt-4 flex items-center gap-2 rounded-2xl bg-teal-50/70 px-3 py-2 text-sm text-teal-950">
-              <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-teal-600" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round"><circle cx="10" cy="10" r="7.500" /><path d="M10 6v4l2.500 1.500" /></svg>
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-teal-600" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="10" cy="10" r="7.5" /><path d="M10 6v4l2.5 1.5" /></svg>
               <span><span className="font-semibold tabular-nums">{benefit.moment}</span> {benefit.momentText}</span>
             </p>
           </li>
@@ -88,7 +67,7 @@ export default function TimeSaved() {
       <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-teal-100 pt-6 text-sm text-slate-700">
         {TRUST.map((item) => (
           <li key={item} className="flex items-center gap-2">
-            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round"><path d="m5 10.500 3 3 7-7.500" /></svg>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 10.5 3 3 7-7.5" /></svg>
             {item}
           </li>
         ))}

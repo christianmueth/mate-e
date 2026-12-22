@@ -13,7 +13,8 @@ import ProductCarousel from "@/components/ProductCarousel";
 import { PRODUCT_SLIDES } from "@/components/productSlides";
 import RobotText from "@/components/RobotText";
 import Reveal from "@/components/Reveal";
-import Walkthrough from "@/components/Walkthrough";
+import { WORKFLOW } from "@/components/Walkthrough";
+import WorkflowCarousel from "@/components/WorkflowCarousel";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -98,7 +99,7 @@ export default function AboutPage() {
 
         <section aria-labelledby="who-we-serve">
           <Reveal>
-            <h2 id="who-we-serve" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">AI productivity software for people who do it all</h2>
+            <h2 id="who-we-serve" className="text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">AI productivity software for consultants, freelancers and small businesses</h2>
           </Reveal>
           <div className="mt-6 grid gap-5 md:grid-cols-3">
             {AUDIENCES.map((audience, index) => (
@@ -113,7 +114,15 @@ export default function AboutPage() {
           <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does for you" />
         </Reveal>
 
-        <Walkthrough />
+        <section id="walkthrough" aria-labelledby="walkthrough-heading" className="w-full scroll-mt-24">
+          <Reveal>
+            <h2 id="walkthrough-heading" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">One proposal, from Do to Plan to Capture</h2>
+            <p className="mx-auto mb-6 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">Watch the AI project planner, AI email assistant and AI document writer work together on one client job, from the first email to sending it back.</p>
+          </Reveal>
+          <Reveal className="w-full">
+            <WorkflowCarousel phases={WORKFLOW} />
+          </Reveal>
+        </section>
 
         <section aria-labelledby="integrations">
           <Reveal>

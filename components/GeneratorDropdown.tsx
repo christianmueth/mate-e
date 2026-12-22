@@ -22,7 +22,10 @@ export default function GeneratorDropdown({ children }: { children: ReactNode })
           <path d="m5 7.500 5 5 5-5" />
         </svg>
       </summary>
-      <div className="pop-open mt-4 rounded-[1.75rem] border border-teal-100 bg-white p-4 shadow-sm sm:p-6">{children}</div>
+      <div className="pop-open mt-4 rounded-[1.75rem] border border-teal-100 bg-white p-4 shadow-sm sm:p-6">
+        <p className="mb-4 text-balance text-center text-sm leading-6 text-slate-600">A free AI action plan generator: type a goal and get an ordered task list to work through.</p>
+        {children}
+      </div>
     </details>
   );
 }

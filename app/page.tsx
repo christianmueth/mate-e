@@ -103,7 +103,7 @@ export default async function Home({
         <div className="space-y-3">
           <h1 className="ai-title mx-auto w-fit pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">AI that does your work.</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-xl">Hand it off. Get it back finished.</p>
-          <p className="mx-auto max-w-2xl text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is an AI personal assistant that writes your emails and documents, researches topics, builds presentations and plans your projects, all in one workspace.</p>
+          <p className="mx-auto max-w-2xl text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is an AI personal assistant that drafts your emails, writes documents, researches with sources, builds presentations and plans your tasks. Your AI assistant for work, all in one workspace.</p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
