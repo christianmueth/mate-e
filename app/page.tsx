@@ -61,8 +61,8 @@ const HOME_FAQ: FaqItem[] = [
     answer: "A chatbot gives you an answer and leaves the rest to you. Mate-E saves the finished document, adds the tasks to your project, puts the work on your calendar and remembers what you decided, so the next job starts with that context. You can undo changes the assistant makes.",
   },
   {
-    question: "Can Mate-E plan my projects and goals?",
-    answer: "Yes. Name a goal and the AI project planner turns it into clear next steps, in order. You can set due dates, book time for each step, follow your progress and ask what to do next. To see how it works, try the free AI task list generator on this page. No signup is needed.",
+    question: "How does Mate-E’s free AI task list generator work?",
+    answer: "Enter a goal and the free AI task list generator creates an ordered list of tasks with practical details, without signup. Copy the action plan or download it as a PDF. With a Mate-E account, save the tasks to your workspace, set due dates, track progress and schedule work.",
   },
   {
     question: "Does Mate-E work with Google Calendar and Gmail?",
@@ -101,9 +101,9 @@ export default async function Home({
         <HandOffScene />
         <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
         <div className="space-y-3">
-          <h1 className="ai-title mx-auto w-fit pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">AI that does your work.</h1>
+          <h1 className="ai-title mx-auto w-fit pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">AI assistant that does your work.</h1>
           <p className="mx-auto max-w-2xl text-base leading-7 text-slate-700 sm:text-xl">Hand it off. Get it back finished.</p>
-          <p className="mx-auto max-w-2xl text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is an AI personal assistant that writes your emails and documents, researches topics, builds presentations and plans your projects, all in one workspace.</p>
+          <p className="mx-auto max-w-2xl text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is an AI personal assistant for work that writes emails and documents, researches with sources, creates presentations and plans your projects. Background agents keep work moving while you focus on your clients.</p>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -115,9 +115,12 @@ export default async function Home({
             </Link>
           )}
         </div>
-        <GeneratorDropdown>
-          <FreeTaskListGenerator workspaceHref={hasClerk ? "/sign-up" : "/do"} />
-        </GeneratorDropdown>
+        <div className="w-full max-w-2xl space-y-2">
+          <GeneratorDropdown>
+            <FreeTaskListGenerator workspaceHref={hasClerk ? "/sign-up" : "/do"} />
+          </GeneratorDropdown>
+          <p className="text-sm leading-6 text-slate-600">Turn a goal into a step-by-step action plan. Copy your tasks, download a PDF or save them to your Mate-E workspace.</p>
+        </div>
         {betaOpen() ? (
           <Link href="/billing#beta" className="rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-900 hover:bg-teal-100">
             Become a beta tester: 30 days free →
@@ -129,8 +132,8 @@ export default async function Home({
 
       <section aria-labelledby="how-it-works" className="w-full">
         <Reveal>
-          <h2 id="how-it-works" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How Mate-E works</h2>
-          <p className="mx-auto mb-6 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">Do, Plan, Capture: follow one client proposal from the first email to sending it back.</p>
+          <h2 id="how-it-works" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How your AI assistant works</h2>
+          <p className="mx-auto mb-6 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">Follow one client proposal from email to finished work: AI project planning, background research, document writing and presentations.</p>
         </Reveal>
         <Reveal className="w-full">
           <WorkflowCarousel phases={WORKFLOW} />
@@ -138,14 +141,14 @@ export default async function Home({
       </section>
 
       <Link href="/about" className="ai-card glow-card group flex items-center gap-3 rounded-full border border-teal-200 bg-white py-2.5 pl-6 pr-2.5 text-base text-teal-950 shadow-sm">
-        <span><span className="text-slate-600">Want to know more?</span> <span className="font-semibold">Full deep dive</span></span>
+        <span><span className="text-slate-600">Want to know more?</span> <span className="font-semibold">Explore Mate-E’s AI tools</span></span>
         <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-600 text-white transition-transform group-hover:translate-x-0.5">
           <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h12m-5-5 5 5-5 5" /></svg>
         </span>
       </Link>
 
       <section aria-labelledby="time-saved" className="ai-card mx-auto w-full max-w-5xl rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-10">
-        <h2 id="time-saved" className="mb-6 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you get back</h2>
+        <h2 id="time-saved" className="mb-6 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you could get back</h2>
         <TimeSaved />
       </section>
 

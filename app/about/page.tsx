@@ -24,9 +24,9 @@ export const metadata: Metadata = {
 };
 
 const AUDIENCES = [
-  { title: "Consultants", benefit: "One client call becomes the plan and the pitch.", scene: <ConsultantHolo /> },
-  { title: "Freelancers", benefit: "The admin is handled. Your hours stay billable.", scene: <FreelancerHolo /> },
-  { title: "Small businesses", benefit: "Look like a bigger team, without the hire.", scene: <SmallBusinessHolo /> },
+  { title: "Consultants", benefit: "One client call becomes the plan and the pitch.", detail: "Turn meeting notes into a client proposal, research brief and project plan. Track follow-ups without losing project context.", scene: <ConsultantHolo /> },
+  { title: "Freelancers", benefit: "The admin is handled. Your hours stay billable.", detail: "Draft client emails, prepare deliverables and break each project into tasks you can schedule around deadlines.", scene: <FreelancerHolo /> },
+  { title: "Small businesses", benefit: "Look like a bigger team, without the hire.", detail: "Research decisions, create business documents and presentations, and keep track of tasks and client replies in the same workspace.", scene: <SmallBusinessHolo /> },
 ];
 
 const INTEGRATIONS = [
@@ -82,9 +82,9 @@ export default function AboutPage() {
         <section className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white p-7 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
           <AnimatedLogo className="w-52 sm:w-72" />
           <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
-          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">From idea to finished work, with AI.</h1>
+          <h1 className="ai-title pb-1 text-3xl font-semibold tracking-tight sm:text-5xl">AI productivity software for client work.</h1>
           <p className="text-balance text-base leading-7 text-slate-700 sm:text-xl">Less busywork. More of what you&rsquo;re good at.</p>
-          <p className="text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E is AI productivity software for consultants, freelancers and small businesses. It writes, researches and plans alongside you, so a rough idea becomes a proposal, a presentation or a finished project.</p>
+          <p className="text-balance text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Mate-E helps consultants, freelancers and small businesses manage client projects and daily admin. Hand off emails, proposals, research and presentations to your AI assistant, then review the finished drafts in one workspace.</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {hasClerk ? (
               <HomeClerkAuthControls nextTarget="/do" startLabel="Get started" />
@@ -112,6 +112,8 @@ export default function AboutPage() {
         <Reveal className="w-full">
           <ProductCarousel slides={PRODUCT_SLIDES} label="What Mate-E does for you" />
         </Reveal>
+
+        <p className="text-center text-sm leading-6 text-slate-600">Not sure where to start? Try the <Link href="/#free-task-list-generator" className="font-medium text-teal-700 underline underline-offset-4">free AI task list generator</Link> to turn a goal into an action plan without creating an account.</p>
 
         <Walkthrough />
 

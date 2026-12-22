@@ -6,8 +6,8 @@ import { SITE_URL } from "@/lib/site";
  * Update a page's date here only when its content changes meaningfully.
  */
 const PAGES: Array<{ path: string; lastModified: string }> = [
-  { path: "/", lastModified: "2026-12-21" },
-  { path: "/about", lastModified: "2026-12-21" },
+  { path: "/", lastModified: "2026-12-22" },
+  { path: "/about", lastModified: "2026-12-22" },
   { path: "/billing", lastModified: "2026-12-20" },
   { path: "/privacy", lastModified: "2026-12-19" },
   { path: "/terms", lastModified: "2026-12-13" },
