@@ -37,7 +37,7 @@ export default function TimeSaved() {
   return (
     <div>
       <div className="mx-auto max-w-3xl text-center">
-        <p className="ai-title mx-auto w-fit text-balance pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">You get hours back each week.</p>
+        <h2 id="time-saved" className="ai-title mx-auto w-fit text-balance pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">You get hours back each week.</h2>
         <p className="mt-2 text-balance text-lg font-semibold text-teal-950 sm:text-xl">That can add up to several weeks of workdays a year.</p>
         <p className="mx-auto mt-3 max-w-xl text-balance text-sm leading-6 text-slate-600">
           When you hand off half the emails, documents, research and slides in a typical week. Allow some time to review.

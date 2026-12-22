@@ -145,7 +145,6 @@ export default async function Home({
       </Link>
 
       <section aria-labelledby="time-saved" className="ai-card mx-auto w-full max-w-5xl rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-10">
-        <h2 id="time-saved" className="mb-6 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you get back</h2>
         <TimeSaved />
       </section>
 
