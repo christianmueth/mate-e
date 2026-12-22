@@ -1,6 +1,6 @@
 /**
- * What you get back: the time (one worked example, because Mate-E has no measured average to
- * quote), then what that time feels like. Each benefit says plainly what Mate-E does, the feeling
+ * What you get back: the time, said without a figure because Mate-E has no measured average to
+ * quote, then what that time feels like. Each benefit says plainly what Mate-E does, the feeling
  * it gives and the moment in the day you notice it, so it reads as your day, not a spec sheet.
  */
 
@@ -37,8 +37,8 @@ export default function TimeSaved() {
   return (
     <div>
       <div className="mx-auto max-w-3xl text-center">
-        <p className="ai-title mx-auto w-fit pb-1 text-6xl font-semibold tracking-tight sm:text-7xl">8 hours</p>
-        <p className="mt-1 text-lg font-semibold text-teal-950 sm:text-xl">back every week. That&rsquo;s 52 workdays a year.</p>
+        <p className="ai-title mx-auto w-fit text-balance pb-1 text-4xl font-semibold tracking-tight sm:text-6xl">You get hours back each week.</p>
+        <p className="mt-2 text-balance text-lg font-semibold text-teal-950 sm:text-xl">That can add up to several weeks of workdays a year.</p>
         <p className="mx-auto mt-3 max-w-xl text-balance text-sm leading-6 text-slate-600">
           When you hand off half the emails, documents, research and slides in a typical week. Allow some time to review.
         </p>
