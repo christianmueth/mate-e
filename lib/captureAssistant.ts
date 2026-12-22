@@ -2,6 +2,7 @@ import { marked } from "marked";
 import { callLLMResult } from "@/lib/aiClient";
 import { HTML_MARKER, htmlBody, isHtmlNotes } from "@/lib/captureContent";
 import { MAX_CAPTURE_TITLE } from "@/lib/captures";
+import { CHART_FORMAT } from "@/lib/charts";
 
 /**
  * Capture editing assistant: revises one capture's title and text from a plain-language
@@ -31,7 +32,8 @@ Rules for edits:
 - Change only what the instruction asks for. Keep everything else word for word, including structure, headings, links and formatting.
 - Keep the person's facts. Never invent figures, quotes, dates or sources. If something is missing, say so in "summary" instead of making it up.
 - Keep every <img data-ref="..."> tag exactly as given, in a sensible place, unless the person asks to remove an image.
-- Use simple HTML only: p, h1, h2, h3, ul, ol, li, strong, em, u, s, a, blockquote, code, pre, br, hr, img. No scripts, no styles, no classes.
+- Use simple HTML only: p, h1, h2, h3, ul, ol, li, strong, em, u, s, a, blockquote, code, pre, br, hr, img. No scripts, no styles, no classes except on charts.
+- A chart is <pre><code class="language-chart">{JSON}</code></pre> and the page draws it. Keep charts as they are unless asked. When the person asks for a chart, graph or visual of numbers in the capture, add one in this form, JSON: ${CHART_FORMAT}
 - Keep the title unless the instruction asks for a new one or the edit changes what the capture is about. Titles are under 120 characters.
 - Write in the same language and voice as the capture.`;
 

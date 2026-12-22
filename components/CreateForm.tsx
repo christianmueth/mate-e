@@ -44,8 +44,8 @@ export default function CreateForm({
     const file = files[0];
     const input = uploadRef.current;
     if (!file || !input) return;
-    if (!/\.(pptx|pdf|srt|vtt|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|png|jpe?g|webp|gif)$/i.test(file.name)) {
-      toast.error("That file type isn't supported. Try a PDF, slides, image, audio, video or subtitles.");
+    if (!/\.(pptx|pdf|csv|tsv|tab|xlsx|json|srt|vtt|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|png|jpe?g|webp|gif)$/i.test(file.name)) {
+      toast.error("That file type isn't supported. Try a PDF, slides, a spreadsheet (CSV or Excel), image, audio, video or subtitles.");
       return;
     }
     if (slides && classifyUploadKind(file) === "video") {
@@ -77,7 +77,10 @@ export default function CreateForm({
   async function uploadViaBlob(file: File, kind: "doc" | "video" | "audio") {
     const safeName = (file.name || `${kind}.bin`).replace(/[^a-zA-Z0-9._-]+/g, "_");
     const pathname = `uploads/${kind}/${Date.now()}-${safeName}`;
+    // Data files get a type the upload step allows, whatever the browser guessed (Windows calls CSV "Excel").
+    const dataType = { csv: "text/csv", tsv: "text/tab-separated-values", tab: "text/tab-separated-values", json: "application/json", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }[safeName.split(".").pop()?.toLowerCase() ?? ""];
     return upload(pathname, file, {
+      ...(dataType ? { contentType: dataType } : {}),
       access: "public",
       handleUploadUrl: "/api/blob-upload",
       multipart: file.size > 10 * 1024 * 1024,
@@ -115,6 +118,9 @@ export default function CreateForm({
       if (pdfOrPptx && pdfOrPptx.size > MAX_FILE_SIZE) {
         throw new Error(`That file is too large (${(pdfOrPptx.size / 1024 / 1024).toFixed(1)}MB). Keep it under 200MB so your project can be prepared reliably.`);
       }
+      if (pdfOrPptx && /\.(csv|tsv|tab|xlsx|json)$/i.test(pdfOrPptx.name) && pdfOrPptx.size > 15 * 1024 * 1024) {
+        throw new Error("That data file is too large. Keep spreadsheets under 15MB, or send the sheet that matters.");
+      }
 
       // Clear stale hidden fields from older attempts
       ["videoUrl", "videoName", "videoSize", "docUrl", "docName", "audioUrl"].forEach((n) => removeHidden(form, n));
@@ -138,8 +144,8 @@ export default function CreateForm({
         // Typed notes go with an image; a document, video or captions file replaces them.
         if (normalizedCapture && (!usingUpload || uploadKind === "image")) {
           fd.append("source", normalizedCapture);
-        } else if (slides && normalizedCapture) {
-          // Beside an attached document, what was typed says how to present it.
+        } else if (normalizedCapture) {
+          // Beside an attached document, what was typed says what to make of it (focus, charts, audience).
           fd.append("instructions", normalizedCapture);
         }
       }
@@ -431,7 +437,7 @@ export default function CreateForm({
             <p role="status" className={`mt-0.5 text-sm ${pending ? "ai-shimmer w-fit" : "text-slate-600"}`}>
               {pending
                 ? slides ? "Mate-E is building your slides…" : "Mate-E is turning this into a briefing…"
-                : slides ? "Paste notes, write, or upload a document or picture. Mate-E builds slides you can edit and download as PowerPoint." : "Paste notes, write, or upload a file. Mate-E turns it into a capture briefing you can come back to."}
+                : slides ? "Paste notes, write, or upload a document, spreadsheet or picture. Mate-E builds slides you can edit and download as PowerPoint, with charts where your numbers call for them." : "Paste notes, write, or upload a file, including spreadsheets. Mate-E turns it into a capture briefing you can come back to, with charts where your numbers call for them."}
             </p>
           </div>
         </div>
@@ -472,7 +478,7 @@ export default function CreateForm({
               id="upload-input"
               type="file"
               name="upload"
-              accept={slides ? ".pptx,.pdf,.srt,.vtt,image/png,image/jpeg,image/webp,image/gif" : ".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"}
+              accept={slides ? ".pptx,.pdf,.csv,.tsv,.xlsx,.json,.srt,.vtt,image/png,image/jpeg,image/webp,image/gif" : ".pptx,.pdf,.csv,.tsv,.xlsx,.json,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"}
               className="hidden"
               onChange={(e) => {
                 const f = e.currentTarget.files?.[0];
@@ -603,7 +609,7 @@ export default function CreateForm({
             id="upload-input"
             type="file"
             name="upload"
-            accept=".pptx,.pdf,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"
+            accept=".pptx,.pdf,.csv,.tsv,.xlsx,.json,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"
             className="hidden"
             onChange={(e) => {
               const f = e.currentTarget.files?.[0];

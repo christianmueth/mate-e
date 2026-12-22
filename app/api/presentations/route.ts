@@ -3,7 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { safeUpsertUser } from "@/lib/db";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { runAfterResponse, track } from "@/lib/analytics";
-import { cleanText, extractTextFromSource, truncate } from "@/lib/captureSource";
+import { cleanText, cleanTypedText, extractTextFromSource, truncate } from "@/lib/captureSource";
 import { isOwnBlobImageUrl, type SlideImage } from "@/lib/presentationContent";
 import { buildPresentation, listPresentations, PresentationError, savePresentation } from "@/lib/presentations";
 import { presentationHref } from "@/lib/routes";
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       .filter((image) => isOwnBlobImageUrl(image.url))
       .slice(0, MAX_SOURCE_IMAGES);
 
-    let material = truncate(cleanText(String(fd.get("source") || "")));
+    let material = truncate(cleanTypedText(String(fd.get("source") || "")));
     let source = "image";
     if (!images.length) {
       const extracted = await extractTextFromSource(fd).catch(() => null);

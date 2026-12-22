@@ -1,3 +1,4 @@
+import { chartSvg } from "@/lib/charts";
 import { slideElements, SLIDE_H, SLIDE_W, type Slide, type ThemeId } from "@/lib/presentationContent";
 
 const pct = (value: number, of: number) => `${(value / of) * 100}%`;
@@ -17,6 +18,11 @@ export default function SlideView({ slide, theme, index, thumbnail = false }: { 
         const box = { left: pct(element.x, SLIDE_W), top: pct(element.y, SLIDE_H), width: pct(element.w, SLIDE_W), height: pct(element.h, SLIDE_H) };
         if (element.kind === "shape") {
           return <div key={at} className="absolute" style={{ ...box, background: `#${element.fill}`, borderRadius: element.shape === "circle" ? "50%" : element.shape === "round" ? pt(0.16 * 72) : 0 }} />;
+        }
+        if (element.kind === "chart") {
+          // Drawn in points, so its text keeps the same size relative to the slide as in PowerPoint.
+          const svg = chartSvg(element.chart, { width: element.w * 72, height: element.h * 72, font: 20, dark: element.dark, surface: `#${element.surface}`, ink: `#${element.ink}`, muted: `#${element.muted}` });
+          return <div key={at} className="absolute [&_svg]:h-full [&_svg]:w-full" style={box} {...(thumbnail ? { "aria-hidden": true } : {})} dangerouslySetInnerHTML={{ __html: svg }} />;
         }
         if (element.kind === "image") {
           // eslint-disable-next-line @next/next/no-img-element -- a user upload on another host, scaled with the slide

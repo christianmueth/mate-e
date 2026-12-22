@@ -38,6 +38,13 @@ export async function POST(request: Request) {
           allowedContentTypes: [
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            // Data files Mate-E can chart from.
+            "text/csv",
+            "text/tab-separated-values",
+            "text/plain",
+            "application/json",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "video/mp4",
             "video/webm",
             "video/quicktime",

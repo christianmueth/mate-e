@@ -4,12 +4,15 @@
  * PowerPoint file (lib/presentationPptx) both draw `slideElements`, so they always match.
  */
 
+import { chartNumber, formatChartValue, normalizeChart, type ChartSpec } from "@/lib/charts";
+
 export const SLIDE_LAYOUTS = [
   { id: "title", label: "Title" },
   { id: "section", label: "Section" },
   { id: "bullets", label: "Bullets" },
   { id: "two_column", label: "Two columns" },
   { id: "stats", label: "Key numbers" },
+  { id: "chart", label: "Chart" },
   { id: "steps", label: "Steps" },
   { id: "quote", label: "Quote" },
   { id: "image", label: "Picture" },
@@ -29,6 +32,7 @@ export type Slide = {
   quote: string;
   attribution: string;
   image: SlideImage | null;
+  chart: ChartSpec | null;
   notes: string;
 };
 
@@ -86,7 +90,7 @@ function readImage(value: unknown, images: SlideImage[]): SlideImage | null {
 }
 
 export function emptySlide(layout: SlideLayout = "bullets"): Slide {
-  return { layout, title: "", subtitle: "", bullets: [], columns: [], stats: [], steps: [], quote: "", attribution: "", image: null, notes: "" };
+  return { layout, title: "", subtitle: "", bullets: [], columns: [], stats: [], steps: [], quote: "", attribution: "", image: null, chart: null, notes: "" };
 }
 
 function normalizeSlide(value: unknown, images: SlideImage[]): Slide | null {
@@ -102,12 +106,13 @@ function normalizeSlide(value: unknown, images: SlideImage[]): Slide | null {
     quote: line(raw.quote, 400),
     attribution: line(raw.attribution, 120),
     image: readImage(raw.image, images),
+    chart: normalizeChart(raw.chart),
     notes: paragraphs(raw.notes, 3000),
   };
   // A layout with nothing to fill it would be a blank slide: show what there is as bullets.
-  const empty = { two_column: !slide.columns.length, stats: !slide.stats.length, steps: !slide.steps.length, quote: !slide.quote, image: !slide.image } as Partial<Record<SlideLayout, boolean>>;
+  const empty = { two_column: !slide.columns.length, stats: !slide.stats.length, steps: !slide.steps.length, quote: !slide.quote, image: !slide.image, chart: !slide.chart } as Partial<Record<SlideLayout, boolean>>;
   if (empty[slide.layout]) slide.layout = "bullets";
-  const hasContent = slide.title || slide.subtitle || slide.bullets.length || slide.columns.length || slide.stats.length || slide.steps.length || slide.quote || slide.image;
+  const hasContent = slide.title || slide.subtitle || slide.bullets.length || slide.columns.length || slide.stats.length || slide.steps.length || slide.quote || slide.image || slide.chart;
   return hasContent ? slide : null;
 }
 
@@ -135,8 +140,23 @@ export function slideLines(slide: Slide): string[] {
     case "stats": return slide.stats.map((item) => [item.value, item.label].filter(Boolean).join(": "));
     case "steps": return slide.steps.map((item) => [item.label, item.detail].filter(Boolean).join(": "));
     case "quote": return [slide.quote, slide.attribution].filter(Boolean);
+    case "chart": return slide.chart ? [slide.subtitle, ...chartLines(slide.chart), ...slide.bullets].filter(Boolean) : [slide.subtitle, ...slide.bullets].filter(Boolean);
     default: return [slide.subtitle, ...slide.bullets].filter(Boolean);
   }
+}
+
+/** A chart as "Label: value" lines. */
+function chartLines(chart: ChartSpec) {
+  return chart.labels.map((label, at) => `${label}: ${chart.series.map((entry) => (typeof entry.values[at] === "number" ? `${chart.series.length > 1 ? `${entry.name} ` : ""}${formatChartValue(entry.values[at] as number, chart.unit, true)}` : "")).filter(Boolean).join(", ")}`);
+}
+
+/** A chart from "label: number" lines (key numbers or bullets), when there are at least two. */
+function chartFromLines(lines: Array<{ label: string; value: string }>, title: string): ChartSpec | null {
+  const points = lines.map((item) => ({ label: item.label, value: chartNumber(item.value) })).filter((item) => item.label && item.value !== null);
+  if (points.length < 2) return null;
+  const sample = lines.map((item) => item.value).join(" ");
+  const unit = /\$/.test(sample) ? "$" : /%/.test(sample) ? "%" : "";
+  return normalizeChart({ type: "bar", title, unit, labels: points.map((item) => item.label), series: [{ name: title || "Value", values: points.map((item) => item.value) }] });
 }
 
 /** Plain text of the whole deck, for copy, search and previews. */
@@ -161,6 +181,9 @@ export function changeLayout(slide: Slide, layout: SlideLayout): Slide {
     next.stats = (lines.length ? lines : [""]).slice(0, 4).map((text) => { const [value, label] = split(text); return label ? { value, label } : { value: "", label: value }; });
   } else if (layout === "steps" && !slide.steps.length) {
     next.steps = (lines.length ? lines : [""]).slice(0, 5).map((text) => { const [label, detail] = split(text); return { label, detail }; });
+  } else if (layout === "chart" && !slide.chart) {
+    const fromStats = chartFromLines(slide.stats.map((item) => ({ label: item.label, value: item.value })), slide.title);
+    next.chart = fromStats ?? chartFromLines(lines.map((item) => { const [label, value] = split(item); return { label, value }; }), slide.title);
   } else if (layout === "quote" && !slide.quote) {
     next.quote = lines[0] ?? "";
   } else if (["bullets", "image", "closing"].includes(layout) && !slide.bullets.length) {
@@ -180,7 +203,8 @@ export type Para = { text: string; size: number; color: string; bold?: boolean; 
 export type SlideElement =
   | (Box & { kind: "shape"; fill: string; shape: "rect" | "round" | "circle" })
   | (Box & { kind: "text"; paras: Para[]; align: "left" | "center"; valign: "top" | "middle"; gap: number })
-  | (Box & { kind: "image"; src: string; alt: string });
+  | (Box & { kind: "image"; src: string; alt: string })
+  | (Box & { kind: "chart"; chart: ChartSpec; dark: boolean; surface: string; ink: string; muted: string });
 
 const M = 0.8;
 const CONTENT_W = SLIDE_W - M * 2;
@@ -300,6 +324,17 @@ export function slideElements(slide: Slide, themeId: ThemeId, index: number): { 
     shape({ x: M + 0.6, y: 2.6, w: 0.09, h: 3.2 }, t.accent);
     one({ x: M + 1.05, y: 2.6, w: CONTENT_W - 1.8, h: 2.4 }, slide.quote, t.ink, 30, 14, { italic: true, valign: "middle" });
     one({ x: M + 1.05, y: 5.2, w: CONTENT_W - 1.8, h: 0.6 }, slide.attribution, t.muted, 18, 11, { valign: "middle" });
+  } else if (slide.layout === "chart") {
+    // The chart sits on a card; a few takeaways, when there are any, go beside it.
+    const side = slide.bullets.length ? 4.1 : 0;
+    const cardX = M + (side ? side + 0.4 : 0);
+    const cardW = CONTENT_W - (side ? side + 0.4 : 0);
+    shape({ x: cardX, y, w: cardW, h }, t.surface, "round");
+    // Read again: while it is being edited the chart may be half typed.
+    const chart = slide.chart ? normalizeChart(slide.chart) : null;
+    if (chart) elements.push({ kind: "chart", chart, dark: themeId === "midnight", surface: t.surface, ink: t.ink, muted: t.muted, x: cardX + 0.3, y: y + 0.25, w: cardW - 0.6, h: h - 0.5 });
+    else one({ x: cardX + 0.4, y: y + 0.4, w: cardW - 0.8, h: h - 0.8 }, "Add the chart's numbers in the editor.", t.muted, 18, 11, { align: "center", valign: "middle" });
+    if (side) bullets({ x: M, y: y + 0.15, w: side, h: h - 0.15 }, slide.bullets, t.ink, 24, 12);
   } else if (slide.layout === "image" && slide.image) {
     const boxW = slide.bullets.length ? 6.4 : CONTENT_W;
     const scale = Math.min(boxW / slide.image.width, (h - 0.1) / slide.image.height);

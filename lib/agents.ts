@@ -6,6 +6,7 @@ import { track } from "@/lib/analytics";
 import { buildAssistantContext } from "@/lib/assistant/context";
 import { getTool, TOOL_DEFINITIONS, ToolInputError, type ToolContext } from "@/lib/assistant/tools";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
+import { CHART_FORMAT } from "@/lib/charts";
 import { limitOf, usageWindowStart } from "@/lib/entitlements";
 import { normalizePresentation } from "@/lib/presentationContent";
 import { buildPresentation, PRESENTATION_CARD_QUESTION, savePresentation, SLIDE_FORMAT } from "@/lib/presentations";
@@ -57,7 +58,9 @@ const AGENT_RULES = `You are Mate-E working in the background on a job for the u
 - You have a budget of about ${AGENT_TOOL_BUDGET} tool calls. Stop researching once you have enough.
 - Finish by calling finish exactly once with:
   - document_markdown: the deliverable. "#" title, "##" sections, short paragraphs and "- " lists. Cite researched facts inline as markdown links to their sources. End with "## Sources".
-  - slides: only when the user asks for a presentation, slides, a pitch deck or a PowerPoint. It is then the deliverable, so leave document_markdown empty. 6 to 14 slides telling one story, plain text, ending with a "bullets" slide titled "Sources".
+    When the research turns up comparable figures (prices, market sizes, growth over time, shares, survey results), add 1 to 3 charts where they make the point clearer: a fenced block of three backticks followed by "chart", the chart JSON on the next lines, then three backticks. Chart JSON: ${CHART_FORMAT}
+    Put the chart's source in its "source" and keep the citation in the text. No charts when the job has no real numbers.
+  - slides: only when the user asks for a presentation, slides, a pitch deck or a PowerPoint. It is then the deliverable, so leave document_markdown empty. 6 to 14 slides telling one story, plain text, ending with a "bullets" slide titled "Sources". Use "chart" slides for researched figures as described below.
   - summary: two sentences for the notification.
   - proposed_goals: 0 to 6 concrete next goals for the project (verb-first titles, notes, optional due date YYYY-MM-DD). They are only suggestions; the user decides.
 - Never invent facts, prices or names. If something could not be found, say so in the document or slides.
@@ -80,13 +83,25 @@ const FINISH_TOOL: ToolDefinition = {
           items: {
             type: "object",
             properties: {
-              layout: { type: "string", enum: ["title", "section", "bullets", "two_column", "stats", "steps", "quote", "closing"] },
+              layout: { type: "string", enum: ["title", "section", "bullets", "two_column", "stats", "chart", "steps", "quote", "closing"] },
               title: { type: "string" },
               subtitle: { type: "string" },
               bullets: { type: "array", items: { type: "string" } },
               columns: { type: "array", items: { type: "object", properties: { heading: { type: "string" }, bullets: { type: "array", items: { type: "string" } } } } },
               stats: { type: "array", items: { type: "object", properties: { value: { type: "string" }, label: { type: "string" } } } },
               steps: { type: "array", items: { type: "object", properties: { label: { type: "string" }, detail: { type: "string" } } } },
+              chart: {
+                type: "object",
+                description: "Only on \"chart\" slides, from figures found in the research.",
+                properties: {
+                  type: { type: "string", enum: ["bar", "line", "pie"] },
+                  title: { type: "string" },
+                  unit: { type: "string" },
+                  labels: { type: "array", items: { type: "string" } },
+                  series: { type: "array", items: { type: "object", properties: { name: { type: "string" }, values: { type: "array", items: { type: ["number", "null"] } } } } },
+                  source: { type: "string" },
+                },
+              },
               quote: { type: "string" },
               attribution: { type: "string" },
               notes: { type: "string" },
@@ -387,7 +402,9 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
     return fail(job.id, "The result couldn't be read. Try again.");
   }
   const text = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
-  const markdown = text(args.document_markdown, 60_000).replace(/^```(?:markdown)?\s*/i, "").replace(/```\s*$/, "").trim();
+  // Unwrap a document sent inside a markdown fence, but leave a chart block at its end alone.
+  const rawMarkdown = text(args.document_markdown, 60_000);
+  const markdown = (/^```(?:markdown|md)?\s*\n/i.test(rawMarkdown) ? rawMarkdown.replace(/^```(?:markdown|md)?\s*\n/i, "").replace(/```\s*$/, "") : rawMarkdown).trim();
   let presentation = normalizePresentation({ slides: args.slides });
   if (!presentation && !markdown) return fail(job.id, "The job finished without a result. Try again.");
   const left = deadline - Date.now();
