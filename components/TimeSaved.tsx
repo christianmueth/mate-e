@@ -1,67 +1,98 @@
 /**
- * Time saved, said plainly: one worked example (16 hours a week of drafting, follow-ups,
- * research and slides, half handed off = a workday back), shown as a week, then what that
- * feels like through the day. Mate-E has no measured average to quote, so the example's
- * numbers are stated on the page.
+ * What you get back: the time (one worked example, stated on the page, because Mate-E has no
+ * measured average to quote), then what that time feels like. Each benefit pairs a number with a
+ * feeling and the moment in the day you notice it, so the figures read as your day, not a spec sheet.
  */
 
-const WEEK_HOURS = 40;
-const BUSY_HOURS = 16;
-const HANDED_OFF = 8;
-
-const DAY = [
-  { time: "8:30", feeling: "Clear-headed", text: "Your daily briefing says what matters today. You start with a plan, not a pile.", icon: "M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" },
-  { time: "11:00", feeling: "Efficient", text: "The proposal opens as a draft. You edit and decide instead of staring at a blank page.", icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z" },
-  { time: "14:00", feeling: "Energized", text: "A background agent did the research over lunch. Your energy goes into the work only you can do.", icon: "M12 21c4.400 0 7-2.900 7-6.700 0-3.300-2.300-5.600-4-7.300-.4 2-1.500 3.200-2.800 3.800C12.500 7.500 11 5 8.500 3 8.700 6.500 5 9 5 14.300 5 18.100 7.600 21 12 21Z" },
-  { time: "17:30", feeling: "Done for the day", text: "Tomorrow is already on your calendar. You log off without carrying the list in your head.", icon: "M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500Z" },
+const WEEK = [
+  { label: "handed to Mate-E", hours: 8, className: "bg-gradient-to-r from-teal-400 to-indigo-400" },
+  { label: "busywork you keep", hours: 8, className: "bg-teal-800" },
+  { label: "your real work", hours: 24, className: "bg-teal-50 ring-1 ring-inset ring-teal-100" },
 ];
+
+const BENEFITS = [
+  {
+    feeling: "Efficient",
+    metric: "4 jobs",
+    metricLabel: "drafted for you",
+    text: "Emails, documents, research and slides start as finished drafts. You edit and decide instead of facing a blank page.",
+    moment: "11:00",
+    momentText: "The proposal is already written.",
+    icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z",
+  },
+  {
+    feeling: "Energized",
+    metric: "24/7",
+    metricLabel: "background agents",
+    text: "Research and planning keep moving while you\u2019re in meetings or offline. You come back to progress, not a backlog.",
+    moment: "14:00",
+    momentText: "The research finished over lunch.",
+    icon: "M12 21c4.400 0 7-2.900 7-6.700 0-3.300-2.300-5.600-4-7.300-.4 2-1.500 3.200-2.800 3.800C12.500 7.500 11 5 8.500 3 8.700 6.500 5 9 5 14.300 5 18.100 7.600 21 12 21Z",
+  },
+  {
+    feeling: "Clear-headed",
+    metric: "1 workspace",
+    metricLabel: "for every project",
+    text: "Mate-E knows what\u2019s next and books time for it. The list lives in Mate-E, not in your head.",
+    moment: "17:30",
+    momentText: "Tomorrow is already planned.",
+    icon: "M12 3v2m0 14v2M5.600 5.600l1.400 1.400m10 10 1.400 1.400M3 12h2m14 0h2M5.600 18.400 7 17M17 7l1.400-1.400M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  },
+];
+
+const TRUST = ["0 emails sent without your OK", "Undo on anything the assistant changes", "1 search finds anything you\u2019ve saved"];
 
 export default function TimeSaved() {
   return (
     <div>
-      <div className="grid items-center gap-8 md:grid-cols-[1.1fr_1fr]">
-        <div className="text-center md:text-left">
-          <p className="ai-title w-fit pb-1 text-5xl font-semibold tracking-tight max-md:mx-auto sm:text-6xl">8 hours</p>
-          <p className="mt-1 text-xl font-semibold text-teal-950 sm:text-2xl">back every week. That&rsquo;s 52 workdays a year.</p>
-          <p className="mt-3 text-base leading-7 text-slate-700">
-            Emails, documents, research and slides take two days of a busy week. Hand Mate-E the first draft of half of it and a full
-            workday comes back to you.
-          </p>
+      <div className="mx-auto max-w-3xl text-center">
+        <p className="ai-title mx-auto w-fit pb-1 text-6xl font-semibold tracking-tight sm:text-7xl">8 hours</p>
+        <p className="mt-1 text-lg font-semibold text-teal-950 sm:text-xl">back every week. That&rsquo;s 52 workdays a year.</p>
+        <div aria-hidden="true" className="mt-6 flex h-4 gap-1 overflow-hidden rounded-full">
+          {WEEK.map((part) => <span key={part.label} className={`rounded-full ${part.className}`} style={{ flexGrow: part.hours }} />)}
         </div>
-        <div className="text-center">
-          <div aria-hidden="true" className="mx-auto grid w-fit grid-flow-col grid-rows-8 gap-1.5">
-            {Array.from({ length: WEEK_HOURS }, (_, hour) => (
-              <span
-                key={hour}
-                className={`h-3.5 w-9 rounded sm:w-12 ${hour < HANDED_OFF ? "bg-gradient-to-r from-teal-400 to-indigo-400" : hour < BUSY_HOURS ? "bg-teal-800" : "bg-slate-100"}`}
-              />
-            ))}
-          </div>
-          <p className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-600">
-            <span><span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-gradient-to-r from-teal-400 to-indigo-400" />Handed to Mate-E</span>
-            <span><span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-teal-800" />Busywork you keep</span>
-            <span><span aria-hidden="true" className="mr-1.5 inline-block h-2.5 w-2.5 rounded-sm bg-slate-100 ring-1 ring-slate-200" />Your real work</span>
-          </p>
-          <p className="mt-2 text-xs text-slate-500">Worked example: 16 hours of busywork in a 40-hour week, half handed off. Allow some time to review.</p>
-        </div>
-      </div>
-
-      <div className="mt-10 border-t border-teal-100 pt-8">
-        <h3 className="text-center text-xl font-semibold tracking-tight text-teal-950 sm:text-2xl">And you feel it all day</h3>
-        <ol className="relative mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <span aria-hidden="true" className="absolute left-[12%] right-[12%] top-6 hidden h-0.5 bg-gradient-to-r from-teal-300 via-indigo-300 to-teal-300 lg:block" />
-          {DAY.map((moment) => (
-            <li key={moment.time} className="relative flex flex-col items-center rounded-3xl border border-teal-100 bg-white/90 px-4 pb-5 pt-3 text-center shadow-sm">
-              <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-indigo-500 text-white shadow-[0_0_24px_rgba(45,212,191,0.45)]">
-                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round"><path d={moment.icon} /></svg>
-              </span>
-              <p className="mt-2 text-xs font-medium tabular-nums text-slate-500">{moment.time}</p>
-              <p className="text-lg font-semibold text-teal-950">{moment.feeling}</p>
-              <p className="mt-1 text-balance text-sm leading-6 text-slate-700">{moment.text}</p>
+        <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs text-slate-600">
+          {WEEK.map((part) => (
+            <li key={part.label}>
+              <span aria-hidden="true" className={`mr-1.5 inline-block h-2.5 w-2.5 rounded-sm align-[-1px] ${part.className}`} />
+              <strong className="font-semibold text-slate-800">{part.hours}h</strong> {part.label}
             </li>
           ))}
-        </ol>
+        </ul>
+        <p className="mt-2 text-xs text-slate-500">A 40-hour week with 16 hours of emails, documents, research and slides, half handed off. Allow some time to review.</p>
       </div>
+
+      <h3 className="mt-12 text-center text-xl font-semibold tracking-tight text-teal-950 sm:text-2xl">And you feel the difference all day</h3>
+      <ul className="mt-6 grid gap-4 md:grid-cols-3">
+        {BENEFITS.map((benefit) => (
+          <li key={benefit.feeling} className="glow-card flex flex-col rounded-3xl border border-teal-100 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-500 to-indigo-500 text-white shadow-[0_0_22px_rgba(45,212,191,0.4)]">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round"><path d={benefit.icon} /></svg>
+              </span>
+              <p className="text-xl font-semibold tracking-tight text-teal-950">{benefit.feeling}</p>
+            </div>
+            <p className="mt-4">
+              <span className="text-3xl font-semibold tracking-tight text-teal-700">{benefit.metric}</span>{" "}
+              <span className="text-sm font-medium text-slate-600">{benefit.metricLabel}</span>
+            </p>
+            <p className="mt-2 flex-1 text-sm leading-6 text-slate-700">{benefit.text}</p>
+            <p className="mt-4 flex items-center gap-2 rounded-2xl bg-teal-50/70 px-3 py-2 text-sm text-teal-950">
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-teal-600" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round"><circle cx="10" cy="10" r="7.500" /><path d="M10 6v4l2.500 1.500" /></svg>
+              <span><span className="font-semibold tabular-nums">{benefit.moment}</span> {benefit.momentText}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-teal-100 pt-6 text-sm text-slate-700">
+        {TRUST.map((item) => (
+          <li key={item} className="flex items-center gap-2">
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round"><path d="m5 10.500 3 3 7-7.500" /></svg>
+            {item}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

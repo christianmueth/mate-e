@@ -15,7 +15,7 @@ export type CarouselSlide = {
 };
 
 /**
- * The homepage's product tour: one slide per feature, with tabs, arrows, dots, swipe and
+ * The About page's product tour: one slide per feature, with tabs, arrows, dots, swipe and
  * arrow keys. Every slide stays in the HTML (a scroll-snap track, not conditional rendering),
  * so each slide's H2 and text are there for search engines and screen readers.
  */

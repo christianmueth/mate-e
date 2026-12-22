@@ -5,10 +5,10 @@ import AuthResync from "@/components/AuthResync";
 import FaqSection, { type FaqItem } from "@/components/FaqSection";
 import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
-import ProductCarousel from "@/components/ProductCarousel";
+import GeneratorDropdown from "@/components/GeneratorDropdown";
 import TimeSaved from "@/components/TimeSaved";
-import ToggleSection from "@/components/ToggleSection";
-import { WALKTHROUGH_STEPS, WORKFLOW_SLIDES } from "@/components/Walkthrough";
+import { WALKTHROUGH_STEPS, WORKFLOW } from "@/components/Walkthrough";
+import WorkflowCarousel from "@/components/WorkflowCarousel";
 import { LegalLinks } from "@/components/LegalPage";
 import AiSurface from "@/components/AiSurface";
 import { HandOffScene } from "@/components/Illustrations";
@@ -23,14 +23,6 @@ export const metadata: Metadata = {
   ...shareMetadata(SHARE_TITLE, SHARE_DESCRIPTION, "/"),
 };
 
-
-/** Facts about how Mate-E works, not measured averages. */
-const NUMBERS = [
-  { value: "1 search", text: "finds any document you\u2019ve saved" },
-  { value: "24/7", text: "research keeps going while you\u2019re away" },
-  { value: "0 emails", text: "sent without your OK" },
-  { value: "6 jobs", text: "in one place, from first note to follow-up" },
-];
 
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
@@ -105,10 +97,6 @@ export default async function Home({
   return (
     <AiSurface>
     <main className="flex min-h-[calc(100vh-64px)] flex-col items-center justify-center gap-8 px-6 py-10">
-      <ToggleSection id="free-task-list-generator" title="Free AI Task List Generator" hint="Type a goal, get the steps. No signup needed.">
-        <FreeTaskListGenerator workspaceHref={hasClerk ? "/sign-up" : "/do"} />
-      </ToggleSection>
-
       <section className="mx-auto flex w-full max-w-5xl flex-col items-center gap-5 ai-card ai-ring rounded-[2.5rem] border border-teal-100 bg-white px-4 py-8 text-center shadow-[0_24px_80px_rgba(15,118,110,0.10)] sm:p-12">
         <HandOffScene />
         <p className="text-lg sm:text-2xl"><RobotText typed delay={1200} text="Ahoy, I'm Mate-E" /></p>
@@ -127,6 +115,9 @@ export default async function Home({
             </Link>
           )}
         </div>
+        <GeneratorDropdown>
+          <FreeTaskListGenerator workspaceHref={hasClerk ? "/sign-up" : "/do"} />
+        </GeneratorDropdown>
         {betaOpen() ? (
           <Link href="/billing#beta" className="rounded-full border border-teal-200 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-900 hover:bg-teal-100">
             Become a beta tester: 30 days free →
@@ -138,11 +129,11 @@ export default async function Home({
 
       <section aria-labelledby="how-it-works" className="w-full">
         <Reveal>
-          <h2 id="how-it-works" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How Mate-E works: Do, Plan, Capture</h2>
-          <p className="mx-auto mb-5 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">One client proposal, from the first message to the finished slides.</p>
+          <h2 id="how-it-works" className="mb-2 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">How Mate-E works</h2>
+          <p className="mx-auto mb-6 max-w-2xl text-balance text-center text-sm leading-6 text-slate-600 sm:text-base">Do, Plan, Capture: follow one client proposal from the first message to the finished slides.</p>
         </Reveal>
         <Reveal className="w-full">
-          <ProductCarousel slides={WORKFLOW_SLIDES} label="How Mate-E works, step by step" />
+          <WorkflowCarousel phases={WORKFLOW} />
         </Reveal>
       </section>
 
@@ -154,16 +145,8 @@ export default async function Home({
       </Link>
 
       <section aria-labelledby="time-saved" className="ai-card mx-auto w-full max-w-5xl rounded-[2rem] border border-teal-100 bg-white p-6 shadow-sm sm:p-10">
-        <h2 id="time-saved" className="mb-7 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">A full workday back, every week</h2>
+        <h2 id="time-saved" className="mb-6 text-center text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl">What you get back</h2>
         <TimeSaved />
-        <ul className="mt-9 grid grid-cols-2 gap-x-4 gap-y-6 border-t border-teal-100 pt-7 text-center lg:grid-cols-4">
-          {NUMBERS.map((item) => (
-            <li key={item.value}>
-              <p className="text-2xl font-semibold tracking-tight text-teal-700 sm:text-3xl">{item.value}</p>
-              <p className="mx-auto mt-1 max-w-48 text-balance text-sm leading-5 text-slate-700">{item.text}</p>
-            </li>
-          ))}
-        </ul>
       </section>
 
       <Reveal effect="pop" className="w-full">

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { CarouselSlide } from "@/components/ProductCarousel";
+import type { WorkflowPhase } from "@/components/WorkflowCarousel";
 import { AgentPlanPreview, BrowserFrame, DocumentPreview, GoalChatPreview, PresentationPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
 import Reveal from "@/components/Reveal";
 
@@ -48,21 +48,25 @@ const numberOf = (id: string) => NUMBERED.find((step) => step.id === id)?.number
 
 export const WALKTHROUGH_STEPS = NUMBERED.length;
 
-/** Short tab names for the homepage carousel, so all seven fit on one line. */
-const TABS: Record<string, string> = { goal: "Goal", agent: "Background agent", steps: "Steps", week: "Week", notes: "Notes", draft: "Draft", slides: "Slides" };
+/** The homepage carousel's wording: a plain title saying what happens, and one or two short sentences. */
+const CAROUSEL: Record<string, { title: string; text: string }> = {
+  goal: { title: "Tell Mate-E the goal", text: "Say what came up, in plain words. Mate-E adds it as a goal with its due date." },
+  agent: { title: "A background agent takes it from there", text: "Working from your project's context, it builds and manages the plan's goals and writes the documentation, with sources, while you get on with your day." },
+  steps: { title: "Get a step-by-step plan", text: "Each goal becomes clear steps, each with a free time slot. Change anything before you add it." },
+  week: { title: "See it fit into your week", text: "The steps land between your meetings. Check them off and the goal moves forward." },
+  notes: { title: "Drop in your notes", text: "Meeting notes, PDFs, slides or photos. Mate-E pulls out the decisions, dates and next steps." },
+  draft: { title: "Get the finished draft", text: "The proposal is written from your notes. Edit it, then download it as Word or PDF." },
+  slides: { title: "Turn it into slides", text: "The same work becomes a deck with speaker notes, ready to download as PowerPoint." },
+};
 
-/** The same steps as a carousel, for the homepage: grouped by page, in order. */
-export const WORKFLOW_SLIDES: CarouselSlide[] = PHASES.flatMap((phase) =>
-  phase.steps.map((step) => ({
-    id: `workflow-${step.id}`,
-    group: phase.name,
-    tab: TABS[step.id] ?? step.name,
-    title: `${phase.name}: ${phase.purpose.charAt(0).toLowerCase()}${phase.purpose.slice(1)}`,
-    benefit: step.title,
-    detail: step.text,
-    preview: step.preview,
-  })),
-);
+/** The same steps, for the homepage carousel. */
+export const WORKFLOW: WorkflowPhase[] = PHASES.map((phase) => ({
+  id: phase.id,
+  name: phase.name,
+  purpose: phase.purpose,
+  icon: phase.icon,
+  steps: phase.steps.map((step) => ({ id: step.id, title: CAROUSEL[step.id]?.title ?? step.title, text: CAROUSEL[step.id]?.text ?? step.text, preview: step.preview })),
+}));
 
 export default function Walkthrough() {
   return (
