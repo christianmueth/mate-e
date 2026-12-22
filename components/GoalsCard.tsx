@@ -215,13 +215,13 @@ export default function GoalsCard() {
           <p className="text-xs font-semibold text-amber-950">Did you do this?</p>
           <ul className="mt-2 space-y-2">
             {payload.checkIns.map((item) => (
-              <li key={`${item.eventId}:${item.date}`} className="flex flex-wrap items-center gap-2 text-xs text-amber-950">
+              <li key={`${item.eventId}:${item.date}`} className="flex items-center gap-2 text-xs text-amber-950">
                 <span className="min-w-0 flex-1">
                   <span className="font-medium">{item.title}</span>
                   <span className="text-amber-900/80"> · {shortDate(item.start)} {shortTime(item.start)}{item.title !== item.goalTitle ? ` · ${item.goalTitle}` : ""}</span>
                 </span>
-                <button type="button" onClick={() => void checkOff(item, "done")} className="rounded-full bg-emerald-700 px-2.5 py-1 font-medium text-white">Done</button>
-                <button type="button" onClick={() => void checkOff(item, "missed")} className="rounded-full border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900">Missed</button>
+                <button type="button" onClick={() => void checkOff(item, "done")} className="shrink-0 whitespace-nowrap rounded-full bg-emerald-700 px-2.5 py-1 font-medium text-white">Done</button>
+                <button type="button" onClick={() => void checkOff(item, "missed")} className="shrink-0 whitespace-nowrap rounded-full border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900">Missed</button>
               </li>
             ))}
           </ul>
@@ -232,10 +232,10 @@ export default function GoalsCard() {
         askAfter.tracking ? (
           <WaitOnForm taskId={askAfter.id} taskTitle={askAfter.title} onDone={() => { setAskAfter(null); void load(); }} onCancel={() => setAskAfter(null)} />
         ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950">
+          <div className="mt-3 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-xs text-amber-950">
             <span className="min-w-0 flex-1">Achieved &ldquo;{askAfter.title}&rdquo;. Waiting on someone&apos;s reply?</span>
-            <button type="button" onClick={() => setAskAfter({ ...askAfter, tracking: true })} className="rounded-full bg-amber-900 px-2.5 py-1 font-medium text-white">Track the reply</button>
-            <button type="button" onClick={() => setAskAfter(null)} className="font-medium text-amber-900 hover:underline">No</button>
+            <button type="button" onClick={() => setAskAfter({ ...askAfter, tracking: true })} className="shrink-0 whitespace-nowrap rounded-full bg-amber-900 px-2.5 py-1 font-medium text-white">Track the reply</button>
+            <button type="button" onClick={() => setAskAfter(null)} className="shrink-0 font-medium text-amber-900 hover:underline">No</button>
           </div>
         )
       ) : null}
@@ -408,7 +408,7 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
         <p className="mt-1.5 text-xs text-slate-600">
           {progress.next ? <>Next event: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming event."}
         </p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0">
           <button type="button" onClick={onEvent} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
             + Event
           </button>
@@ -417,10 +417,10 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
             title="Have Mate-E plan a series of events for this goal"
             className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
           >
-            Plan events
+            Plan
           </Link>
-          <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, plan, email, checklist or presentation for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
-            Draft…
+          <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, email, brief or presentation for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
+            Draft
           </button>
           <button
             type="button"
@@ -428,7 +428,7 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
             title={waiting.length ? "Add someone else you're waiting on for this goal" : "Track that you're waiting on someone for this goal"}
             className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900"
           >
-            {waiting.length ? "+ Someone else" : "Waiting on someone"}
+            {waiting.length ? "+ Waiting on" : "Waiting on"}
           </button>
           <button type="button" onClick={onEdit} className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
             Edit
@@ -603,9 +603,7 @@ function EventForm({ goal, onSaved, onCancel }: { goal: Goal; onSaved: () => voi
 
 const DRAFT_KINDS = [
   { id: "proposal", label: "Proposal" },
-  { id: "plan", label: "Plan" },
   { id: "email", label: "Email" },
-  { id: "checklist", label: "Checklist" },
   { id: "brief", label: "Brief" },
   { id: "presentation", label: "Presentation" },
 ] as const;
@@ -650,7 +648,7 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
   return (
     <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3">
       <p className="text-xs font-medium text-indigo-950">Draft something for &ldquo;{goal.title}&rdquo;</p>
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What to draft">
+      <div className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0" role="radiogroup" aria-label="What to draft">
         {DRAFT_KINDS.map((item) => (
           <button
             key={item.id}
@@ -658,7 +656,7 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
             role="radio"
             aria-checked={kind === item.id}
             onClick={() => setKind(item.id)}
-            className={`rounded-full px-3 py-1 text-xs font-medium ${kind === item.id ? "bg-indigo-800 text-white" : "border border-indigo-200 bg-white text-indigo-900"}`}
+            className={`rounded-full px-2.5 py-1 text-xs font-medium ${kind === item.id ? "bg-indigo-800 text-white" : "border border-indigo-200 bg-white text-indigo-900"}`}
           >
             {item.label}
           </button>

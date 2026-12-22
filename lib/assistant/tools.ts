@@ -886,12 +886,12 @@ const tools: Record<string, ToolSpec> = {
     kind: "write",
     definition: {
       name: "draft_document",
-      description: "Write a document for a goal (proposal, plan, email, checklist, brief or a slide presentation that downloads as PowerPoint) from the project's context and save it to the user's captures, linked to the goal. Set research true when it needs current facts from the web (cited). Reply with the link it returns.",
+      description: "Write a document for a goal (proposal, email, brief or a slide presentation that downloads as PowerPoint) from the project's context and save it to the user's captures, linked to the goal. Set research true when it needs current facts from the web (cited). Reply with the link it returns.",
       parameters: {
         type: "object",
         properties: {
           goal_id: { type: "string" },
-          template: { type: "string", enum: ["proposal", "plan", "email", "checklist", "brief", "presentation"] },
+          template: { type: "string", enum: ["proposal", "email", "brief", "presentation"] },
           notes: { type: "string", description: "What it should cover or who it is for." },
           research: { type: "boolean", description: "Search the web first and cite sources." },
         },
@@ -902,7 +902,7 @@ const tools: Record<string, ToolSpec> = {
     async run(ctx, args) {
       const goal = await ownedTask(ctx, requiredId(args, "goal_id"));
       const { DraftError, draftDocument } = await import("@/lib/drafts");
-      const template = ["proposal", "plan", "email", "checklist", "brief", "presentation"].includes(String(args.template)) ? (String(args.template) as "proposal") : "brief";
+      const template = ["proposal", "email", "brief", "presentation"].includes(String(args.template)) ? (String(args.template) as "proposal") : "brief";
       try {
         const draft = await draftDocument(ctx.userId, { goalId: goal.id, template, notes: str(args.notes, 1500), research: args.research === true, timeZone: ctx.timeZone, countRequest: false });
         const href = draft.href;
