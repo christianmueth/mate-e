@@ -52,7 +52,7 @@ const PERMISSIONS: Array<{ kind: AutoKind; label: string }> = [
 
 const SWITCH_LABELS: Array<{ name: Switch; label: string }> = [
   { name: "recovery", label: "Rescue goals stuck on someone's reply: write the follow-up, find work that can go ahead, and warn me about the deadline" },
-  { name: "react", label: "Check right away when a reply comes, a session is missed or a goal changes, not just once a day" },
+  { name: "react", label: "Check within minutes when a reply comes, a session is missed or a goal changes, not just once a day" },
   { name: "alerts", label: "Email me when a goal is at risk, so I don't have to open Mate-E to find out" },
 ];
 

@@ -15,6 +15,7 @@ import RobotText from "@/components/RobotText";
 import Reveal from "@/components/Reveal";
 import { WORKFLOW } from "@/components/Walkthrough";
 import WorkflowCarousel from "@/components/WorkflowCarousel";
+import AutopilotShowcase from "@/components/AutopilotShowcase";
 import { ABOUT_DESCRIPTION, ABOUT_TITLE, PREMIUM_PRICE_USD, shareMetadata } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -123,6 +124,8 @@ export default function AboutPage() {
             <WorkflowCarousel phases={WORKFLOW} />
           </Reveal>
         </section>
+
+        <AutopilotShowcase variant="full" />
 
         <section aria-labelledby="integrations">
           <Reveal>

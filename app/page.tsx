@@ -7,6 +7,7 @@ import FreeTaskListGenerator from "@/components/FreeTaskListGenerator";
 import HomeClerkAuthControls from "@/components/HomeClerkAuthControls";
 import GeneratorDropdown from "@/components/GeneratorDropdown";
 import TimeSaved from "@/components/TimeSaved";
+import AutopilotShowcase from "@/components/AutopilotShowcase";
 import { WORKFLOW } from "@/components/Walkthrough";
 import WorkflowCarousel from "@/components/WorkflowCarousel";
 import { LegalLinks } from "@/components/LegalPage";
@@ -63,6 +64,10 @@ const HOME_FAQ: FaqItem[] = [
   {
     question: "Can Mate-E plan my projects and goals?",
     answer: "Yes. Name a goal and the AI project planner turns it into clear next steps, in order. You can set due dates, book time for each step, follow your progress and ask what to do next. To see how it works, try the free AI task list generator on this page. No signup is needed.",
+  },
+  {
+    question: "Can Mate-E keep work moving without me?",
+    answer: "Yes. Autopilot checks every goal, finds what is holding it back and fixes it or asks you first. When a client hasn't replied, it writes the follow-up, finds work that can go ahead, moves sessions that need the reply and warns you about the deadline. You choose what it may do on its own; everything else waits in your inbox.",
   },
   {
     question: "Does Mate-E work with Google Calendar and Gmail?",
@@ -136,6 +141,8 @@ export default async function Home({
           <WorkflowCarousel phases={WORKFLOW} />
         </Reveal>
       </section>
+
+      <AutopilotShowcase variant="compact" />
 
       <Link href="/about" className="ai-card glow-card group flex items-center gap-3 rounded-full border border-teal-200 bg-white py-2.5 pl-6 pr-2.5 text-base text-teal-950 shadow-sm">
         <span><span className="text-slate-600">Want to know more?</span> <span className="font-semibold">Full deep dive</span></span>
