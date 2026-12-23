@@ -131,6 +131,17 @@ body {
 .ai-card, .ai-glow { transition: box-shadow 0.3s ease, border-color 0.3s ease; }
 .ai-card:hover, .ai-card:focus-within, .ai-glow:hover { box-shadow: 0 18px 50px rgba(13, 148, 136, 0.15), 0 2px 8px rgba(15, 23, 42, 0.05); }
 .ai-glow:hover { border-color: #2dd4bf; }
+/* Highlighted cards (briefing, scheduled results, Autopilot) are lit where the pointer is too, over their own tint. */
+section.ai-glow { position: relative; isolation: isolate; }
+section.ai-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(380px circle at var(--mx, -999px) var(--my, -999px), rgba(45, 212, 191, 0.16), transparent 70%);
+}
 
 /* Dots behind the capture board. */
 .ai-board-grid { background-color: #fbfffe; background-image: radial-gradient(circle, #b9dcdc 1.1px, transparent 1.6px); }

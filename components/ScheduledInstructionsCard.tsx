@@ -117,7 +117,7 @@ export default function ScheduledInstructionsCard() {
       <h2 id="schedules-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="schedule" />Scheduled</h2>
       <p className="mt-1 text-sm text-slate-600">Things Mate-E does on its own, on a schedule. Results show at the top of this page{emailWorks && briefing.emailEnabled ? " and by email" : ""}.</p>
 
-      <div className="mt-4 rounded-2xl bg-slate-50 p-4">
+      <div className="mt-4 rounded-2xl bg-slate-50/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold text-slate-950">Morning briefing</p>

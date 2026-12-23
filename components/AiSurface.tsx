@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 /**
  * The look of every page: a slow ambient background, buttons
- * that light up, and cards (`ai-card`) lit where the pointer is. The styles are in globals.css
+ * that light up, and cards (`ai-card`, and highlighted `section.ai-glow` ones) lit where the pointer is. The styles are in globals.css
  * under .ai-ui; this only tells the card under the pointer where the light goes.
  */
 export default function AiSurface({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -23,7 +23,7 @@ export default function AiSurface({ children, className = "" }: { children: Reac
     };
     const onMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
-      const card = (event.target as Element).closest?.<HTMLElement>(".ai-card") ?? null;
+      const card = (event.target as Element).closest?.<HTMLElement>(".ai-card, section.ai-glow") ?? null;
       if (card !== lit) turnOff();
       if (!card) return;
       lit = card;
