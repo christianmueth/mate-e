@@ -146,6 +146,12 @@ section.ai-glow::before {
 /* Dots behind the capture board. */
 .ai-board-grid { background-color: #fbfffe; background-image: radial-gradient(circle, #b9dcdc 1.1px, transparent 1.6px); }
 
+/* A row of buttons that scrolls sideways on narrow screens. A scrolling box clips whatever spills out
+   of it, so the row gets room around its buttons for their hover light, and pulls that room back with
+   negative margins so the layout doesn't move. The top margin is set where the row is used. */
+.button-row { overflow-x: auto; scrollbar-width: none; padding: 14px 12px; margin-inline: -12px; margin-bottom: -14px; }
+.button-row::-webkit-scrollbar { display: none; }
+
 /* Buttons and pills light up. The drawing area of the whiteboard (.ai-quiet) is left out. */
 .ai-ui :is(button, a):is([class*="border"], [class*="bg-"]):not(.ai-quiet *) {
   transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, background-position 0.45s ease, border-color 0.18s ease, color 0.18s ease, width 0.25s ease;

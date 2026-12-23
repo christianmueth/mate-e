@@ -408,7 +408,7 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
         <p className="mt-1.5 text-xs text-slate-600">
           {progress.next ? <>Next event: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming event."}
         </p>
-        <div className="mt-2 flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0">
+        <div className="button-row -mt-1.5 flex flex-nowrap gap-1.5 whitespace-nowrap [&>*]:shrink-0">
           <button type="button" onClick={onEvent} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
             + Event
           </button>
@@ -648,7 +648,7 @@ function DraftForm({ goal, research, onSaved, onCancel }: { goal: Goal; research
   return (
     <form onSubmit={(event) => void save(event)} className="mt-3 grid gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3">
       <p className="text-xs font-medium text-indigo-950">Draft something for &ldquo;{goal.title}&rdquo;</p>
-      <div className="flex flex-nowrap gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&>*]:shrink-0" role="radiogroup" aria-label="What to draft">
+      <div className="button-row -mt-3.5 flex flex-nowrap gap-1.5 whitespace-nowrap [&>*]:shrink-0" role="radiogroup" aria-label="What to draft">
         {DRAFT_KINDS.map((item) => (
           <button
             key={item.id}

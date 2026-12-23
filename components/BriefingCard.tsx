@@ -306,7 +306,7 @@ export default function BriefingCard() {
   return (
     <div className="flex flex-col gap-3">
       {tabs.length > 1 ? (
-        <div role="tablist" aria-label="Scheduled briefings" className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+        <div role="tablist" aria-label="Scheduled briefings" className="button-row -mt-3.5 flex flex-nowrap gap-1.5">
           {tabs.map((tab) => (
             <button
               key={tab.id}

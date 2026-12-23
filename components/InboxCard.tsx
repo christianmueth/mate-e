@@ -83,7 +83,7 @@ function FollowUpDraft({ step, contactName, busy, run }: { step: Step; contactNa
 
   if (!step.draft) {
     return (
-      <div className="mt-2.5 flex flex-nowrap gap-2 overflow-x-auto [scrollbar-width:none]">
+      <div className="button-row -mt-1 flex flex-nowrap gap-2">
         <a href="#follow-ups-heading" className={primary}>Draft it in Follow-ups</a>
         <button type="button" disabled={working} onClick={() => run(`skip:${step.id}`, () => post(`/api/autopilot/steps/${step.id}`, { action: "skip", tz: browserTimeZone() }))} className={secondary}>Skip</button>
       </div>
@@ -114,7 +114,7 @@ function FollowUpDraft({ step, contactName, busy, run }: { step: Step; contactNa
         </>
       )}
       {step.sendError ? <p className="mt-2 text-xs text-amber-800">Autopilot couldn&rsquo;t send it on its own: {step.sendError}</p> : null}
-      <div className="mt-2.5 flex flex-nowrap gap-2 overflow-x-auto [scrollbar-width:none]">
+      <div className="button-row -mt-1 flex flex-nowrap gap-2">
         {step.canSend ? (
           <button
             type="button"

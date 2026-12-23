@@ -256,7 +256,7 @@ export default function AutopilotCard() {
         </a>
       ) : null}
 
-      <div role="tablist" aria-label="Autopilot" className="mt-4 flex w-full flex-nowrap overflow-x-auto rounded-full border border-emerald-200 bg-white/80 p-0.5 text-xs shadow-sm [scrollbar-width:none] sm:w-fit">
+      <div role="tablist" aria-label="Autopilot" className="mt-4 flex w-full flex-nowrap overflow-x-auto rounded-full sm:overflow-visible border border-emerald-200 bg-white/80 p-0.5 text-xs shadow-sm [scrollbar-width:none] sm:w-fit">
         {TABS.map((option) => (
           <button
             key={option.value}
