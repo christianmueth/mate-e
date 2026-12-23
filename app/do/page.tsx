@@ -10,8 +10,7 @@ import PendingPlanImport from "@/components/PendingPlanImport";
 import AgentJobsCard from "@/components/AgentJobsCard";
 import AutopilotCard from "@/components/AutopilotCard";
 import InboxCard from "@/components/InboxCard";
-import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
-import ProjectMemoryCard from "@/components/ProjectMemoryCard";
+import MemoryAndSchedules from "@/components/MemoryAndSchedules";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
@@ -127,16 +126,7 @@ export default async function WorkspacePage() {
 
       <AgentJobsCard />
 
-      <details className="group">
-        <summary className="ai-card w-fit cursor-pointer list-none rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600 shadow-sm hover:text-teal-900 [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="mr-1.5 inline-block transition-transform group-open:rotate-90">›</span>
-          Memory and schedules
-        </summary>
-        <div className="mt-4 grid gap-6 lg:grid-cols-2">
-          <ProjectMemoryCard />
-          <ScheduledInstructionsCard />
-        </div>
-      </details>
+      <MemoryAndSchedules />
 
     </AiSurface>
   );

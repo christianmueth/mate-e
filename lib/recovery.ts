@@ -267,12 +267,16 @@ async function zoneOf(userId: string) {
   return instruction?.timeZone || "UTC";
 }
 
-type QueueStep = { id: string; userId: string; goalId: string; kind: string; payload: Prisma.JsonValue };
+type QueueStep = { id: string; userId: string; goalId: string; kind: string; problem: string; payload: Prisma.JsonValue };
 
-/** Draft one queued step: the follow-up email, or steps that can go ahead without the reply. */
+/** Draft one queued step: the follow-up email, steps that can go ahead without the reply, or prepared work (a reply, an email to someone, a document). */
 async function prepareStep(step: QueueStep, now: Date) {
   const payload = { ...((step.payload ?? {}) as Record<string, unknown>) };
   const finish = (data: Prisma.AutopilotStepUpdateInput) => prisma.autopilotStep.update({ where: { id: step.id }, data: { claimedAt: null, ...data } });
+
+  const { preparePreparedStep } = await import("@/lib/autopilotWork");
+  const prepared = await preparePreparedStep({ ...step, payload }, now);
+  if (prepared) return finish(prepared);
 
   if (payload.prepare === "draft") {
     const followUpId = String(payload.followUpId);
@@ -325,12 +329,27 @@ export async function processRecoveryQueue(budgetMs = 50_000, userId?: string, n
   const mine = userId ? { userId } : {};
   // A worker that stopped mid-draft lets go after ten minutes.
   await prisma.autopilotStep.updateMany({ where: { ...mine, status: "DRAFTING", claimedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, data: { status: "PREPARING", claimedAt: null } });
-  const queued = await prisma.autopilotStep.findMany({ where: { ...mine, status: "PREPARING" }, orderBy: { createdAt: "asc" }, take: 20, select: { id: true, userId: true, goalId: true, kind: true, payload: true } });
+  const queued = await prisma.autopilotStep.findMany({ where: { ...mine, status: "PREPARING" }, orderBy: { createdAt: "asc" }, take: 20, select: { id: true, userId: true, goalId: true, kind: true, problem: true, payload: true } });
   const summary = { queued: queued.length, prepared: 0, failed: 0, alerts: 0 };
+  const { PREPARED_KINDS } = await import("@/lib/autopilot");
+  const { PREPARED_STEP_MS } = await import("@/lib/autopilotWork");
   for (const step of queued) {
-    if (Date.now() - started > budgetMs - 30_000) break;
+    const left = budgetMs - (Date.now() - started);
+    if (left < 30_000) break;
+    // A reply, an email to someone or a document takes two AI calls: start it only with time to finish (the next tick takes it).
+    if ((PREPARED_KINDS as readonly string[]).includes(step.kind) && left < PREPARED_STEP_MS) continue;
     const claimed = await prisma.autopilotStep.updateMany({ where: { id: step.id, status: "PREPARING" }, data: { status: "DRAFTING", claimedAt: new Date() } });
     if (!claimed.count) continue;
+    // A worker cut off mid-draft never records its failure, so prepared work counts its tries up front.
+    if ((PREPARED_KINDS as readonly string[]).includes(step.kind)) {
+      const tries = Number(((step.payload ?? {}) as Record<string, unknown>).tries ?? 0) + 1;
+      if (tries > 3) {
+        await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "EXPIRED", claimedAt: null, resolvedAt: new Date() } });
+        continue;
+      }
+      step.payload = { ...((step.payload ?? {}) as Record<string, unknown>), tries } as Prisma.JsonValue;
+      await prisma.autopilotStep.update({ where: { id: step.id }, data: { payload: step.payload as Prisma.InputJsonValue } });
+    }
     try {
       await prepareStep(step, new Date());
       summary.prepared++;
@@ -422,6 +441,9 @@ const NO_LEARNING: Learning = { buckets: { morning: { done: 0, total: 0 }, after
  */
 export async function resumeAfterReply(userId: string, followUpId: string, now = new Date()) {
   try {
+    // A reply for the user to send back, written in the background (when they allow it).
+    const { queueReplyDraft } = await import("@/lib/autopilotWork");
+    await queueReplyDraft(userId, followUpId, now);
     await prisma.autopilotStep.updateMany({ where: { userId, recoveryKey: followUpId, status: { in: OPEN } }, data: { status: "EXPIRED", resolvedAt: now } });
     const plan = await prisma.autopilotStep.findFirst({ where: { userId, recoveryKey: followUpId, createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } }, orderBy: { createdAt: "desc" }, select: { goalId: true } });
     const remembered = await prisma.projectMemory.updateMany({ where: { userId, sourceRef: memoryRef(followUpId), deletedAt: null }, data: { deletedAt: now } });

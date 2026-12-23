@@ -360,7 +360,8 @@ export function nudgeTone(requested: unknown, nudgeCount: number): NudgeTone {
  * A message to the person: a nudge by default, or, with `instruction` ("Thursday works, I'll
  * bring the contract"), a general reply in the thread that says what the user wants.
  */
-export async function draftFollowUp(userId: string, id: string, timeZone: string, requestedTone?: unknown, instruction?: unknown) {
+/** `options.research: false` skips the web search a reply may make (Autopilot's background replies, which must finish quickly). */
+export async function draftFollowUp(userId: string, id: string, timeZone: string, requestedTone?: unknown, instruction?: unknown, options: { research?: boolean } = {}) {
   const ask = cleanPrompt(instruction);
   const followUp = await prisma.followUp.findFirst({ where: { id, userId, deletedAt: null }, select: followUpSelect });
   if (!followUp) throw new FollowUpError("Follow-up not found.", 404);
@@ -372,7 +373,7 @@ export async function draftFollowUp(userId: string, id: string, timeZone: string
   const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone });
   // A reply may need facts from the web (recommendations, prices, dates…); a nudge never does.
   const [research, name] = ask
-    ? await Promise.all([researchForEmail(ask, { userId, projectId: followUp.task.projectId, thread: thread?.text ?? null, today }), senderName(userId)])
+    ? await Promise.all([options.research === false ? Promise.resolve({ facts: null, sources: [] }) : researchForEmail(ask, { userId, projectId: followUp.task.projectId, thread: thread?.text ?? null, today }), senderName(userId)])
     : [{ facts: null, sources: [] }, null];
 
   const result = await callLLMResult(

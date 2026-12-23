@@ -21,6 +21,7 @@ type Step = {
   auto: boolean;
   draft: { subject: string; message: string } | null;
   canSend: boolean;
+  contactName: string | null;
   contactEmail: string | null;
   followUpId: string | null;
   steps: string[];
@@ -66,12 +67,19 @@ async function post(url: string, body: unknown, method = "POST") {
 const primary = "shrink-0 whitespace-nowrap rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-3 py-1 text-xs font-medium text-white shadow-sm disabled:opacity-60";
 const secondary = "shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60";
 
-/** A follow-up Autopilot wrote: read it, change it, send it (or copy it, or say it went another way). */
+/** Kinds of email Autopilot writes for the user to send: a follow-up, a reply, a new email to someone who can help. */
+const EMAIL_KINDS = new Set(["nudge", "reply", "outreach"]);
+
+/** An email Autopilot wrote: read it, change it, send it (or copy it, or say it went another way). */
 function FollowUpDraft({ step, contactName, busy, run }: { step: Step; contactName: string; busy: string | null; run: (key: string, task: () => Promise<{ message?: string }>) => void }) {
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(step.draft?.subject ?? "");
   const [message, setMessage] = useState(step.draft?.message ?? "");
+  const [to, setTo] = useState(step.contactEmail ?? "");
   const working = busy !== null;
+  const outreach = step.kind === "outreach";
+  // A new email to someone whose address Mate-E doesn't know yet: the user adds it.
+  const needsAddress = outreach && step.canSend && !step.contactEmail;
 
   if (!step.draft) {
     return (
@@ -84,7 +92,14 @@ function FollowUpDraft({ step, contactName, busy, run }: { step: Step; contactNa
 
   return (
     <div className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3">
-      <p className="text-[11px] text-slate-500">To {contactName}{step.contactEmail ? ` <${step.contactEmail}>` : ""}</p>
+      {needsAddress ? (
+        <label className="flex items-center gap-2 text-[11px] text-slate-500">
+          To {contactName}
+          <input value={to} onChange={(event) => setTo(event.target.value)} type="email" placeholder="their email address" aria-label={`${contactName}'s email address`} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-800" />
+        </label>
+      ) : (
+        <p className="text-[11px] text-slate-500">To {contactName}{step.contactEmail ? ` <${step.contactEmail}>` : ""}</p>
+      )}
       {editing ? (
         <div className="mt-1.5 space-y-2">
           {step.canSend ? (
@@ -103,8 +118,8 @@ function FollowUpDraft({ step, contactName, busy, run }: { step: Step; contactNa
         {step.canSend ? (
           <button
             type="button"
-            disabled={working || !message.trim()}
-            onClick={() => run(`send:${step.id}`, () => post("/api/inbox", { op: "send", stepId: step.id, subject, body: message }))}
+            disabled={working || !message.trim() || (needsAddress && !to.trim())}
+            onClick={() => run(`send:${step.id}`, () => post("/api/inbox", { op: "send", stepId: step.id, subject, body: message, ...(outreach ? { to } : {}) }))}
             className={primary}
           >
             {busy === `send:${step.id}` ? "Sending…" : "Send"}
@@ -119,7 +134,9 @@ function FollowUpDraft({ step, contactName, busy, run }: { step: Step; contactNa
           </button>
         )}
         <button type="button" disabled={working} onClick={() => setEditing((value) => !value)} className={secondary}>{editing ? "Done editing" : "Edit"}</button>
-        <button type="button" disabled={working} onClick={() => run(`elsewhere:${step.id}`, () => post("/api/inbox", { op: "elsewhere", stepId: step.id }))} className={secondary}>I followed up myself</button>
+        {outreach ? null : (
+          <button type="button" disabled={working} onClick={() => run(`elsewhere:${step.id}`, () => post("/api/inbox", { op: "elsewhere", stepId: step.id }))} className={secondary}>{step.kind === "reply" ? "I replied myself" : "I followed up myself"}</button>
+        )}
         <button type="button" disabled={working} onClick={() => run(`skip:${step.id}`, () => post(`/api/autopilot/steps/${step.id}`, { action: "skip", tz: browserTimeZone() }))} className={secondary}>Skip</button>
       </div>
     </div>
@@ -140,8 +157,8 @@ function StepRow({ step, contactName, busy, run, showGoal }: { step: Step; conta
       ) : step.detail ? (
         <p className="mt-0.5 text-xs leading-5 text-slate-600">{step.detail}</p>
       ) : null}
-      {step.kind === "nudge" ? (
-        <FollowUpDraft step={step} contactName={contactName} busy={busy} run={run} />
+      {EMAIL_KINDS.has(step.kind) ? (
+        <FollowUpDraft step={step} contactName={step.contactName ?? contactName} busy={busy} run={run} />
       ) : (
         <div className="mt-2.5 flex flex-nowrap gap-2">
           <button type="button" disabled={busy !== null} onClick={() => act("apply")} className={primary}>{busy === `apply:${step.id}` ? "Working…" : step.kind === "next_steps" ? "Add them" : "Do it"}</button>

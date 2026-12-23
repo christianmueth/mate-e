@@ -40,7 +40,10 @@ const LEARNING_DAYS = 56;
 /** Fixes Autopilot may make on its own when the user allows it (all off until they do). New tasks always wait for the user. */
 export const AUTO_KINDS = ["reschedule", "book_time", "new_date", "send_nudge"] as const;
 export type AutoKind = (typeof AUTO_KINDS)[number];
-export type StepKind = "reschedule" | "book_time" | "new_date" | "next_steps" | "nudge" | "reply_task" | "postpone" | "repurpose" | "resumed";
+export type StepKind = "reschedule" | "book_time" | "new_date" | "next_steps" | "nudge" | "reply_task" | "postpone" | "repurpose" | "resumed" | "reply" | "outreach" | "document";
+
+/** Work Autopilot prepares for the user (lib/autopilotWork.ts): drafts that wait in the inbox, and documents. */
+export const PREPARED_KINDS = ["reply", "outreach", "document"] as const;
 
 /** The permission that lets Autopilot make a kind of fix on its own. */
 export const PERMISSION_OF: Partial<Record<string, AutoKind>> = {
@@ -53,8 +56,12 @@ export const PERMISSION_OF: Partial<Record<string, AutoKind>> = {
 };
 
 /** Switches that are on unless the user turns them off. */
-export const SWITCHES = ["recovery", "react", "alerts"] as const;
+export const SWITCHES = ["recovery", "react", "alerts", "replies", "outreach", "fromEmail"] as const;
 export type Switch = (typeof SWITCHES)[number];
+
+/** How often Autopilot builds a document for a goal that needs one: never, at most once a week, or with each daily check. */
+export const DOCUMENT_MODES = ["off", "weekly", "check"] as const;
+export type DocumentMode = (typeof DOCUMENT_MODES)[number];
 
 export type AutopilotSettings = {
   auto: Record<AutoKind, boolean>;
@@ -66,6 +73,16 @@ export type AutopilotSettings = {
   react: boolean;
   /** Email the user when a goal needs rescuing, so they don't have to open Mate-E to find out. */
   alerts: boolean;
+  /** Draft a reply when someone writes back (it waits in the inbox; never sent on its own). */
+  replies: boolean;
+  /** Draft an email to someone from project memory when a goal needs their help (waits in the inbox). */
+  outreach: boolean;
+  /** Start the document an email asks for (a proposal, a brief, slides). */
+  fromEmail: boolean;
+  /** Build briefs, researched documents and presentations for goals that need them. */
+  documents: DocumentMode;
+  /** When the user last looked at "While you were away". */
+  seenAt: string | null;
 };
 
 export function readSettings(value: unknown): AutopilotSettings {
@@ -75,9 +92,9 @@ export function readSettings(value: unknown): AutopilotSettings {
   return {
     auto: Object.fromEntries(AUTO_KINDS.map((kind) => [kind, auto[kind] === true])) as Record<AutoKind, boolean>,
     demoted: [...new Set(demoted)],
-    recovery: record.recovery !== false,
-    react: record.react !== false,
-    alerts: record.alerts !== false,
+    ...(Object.fromEntries(SWITCHES.map((name) => [name, record[name] !== false])) as Record<Switch, boolean>),
+    documents: DOCUMENT_MODES.includes(record.documents as DocumentMode) ? (record.documents as DocumentMode) : "weekly",
+    seenAt: typeof record.seenAt === "string" && !Number.isNaN(Date.parse(record.seenAt)) ? record.seenAt : null,
   };
 }
 
@@ -86,7 +103,7 @@ export async function getSettings(userId: string) {
   return readSettings(user?.autopilotSettings);
 }
 
-export type SettingsChange = { auto?: Partial<Record<AutoKind, boolean>> } & Partial<Record<Switch, boolean>>;
+export type SettingsChange = { auto?: Partial<Record<AutoKind, boolean>>; documents?: DocumentMode } & Partial<Record<Switch, boolean>>;
 
 export async function updateSettings(userId: string, changes: SettingsChange) {
   const settings = await getSettings(userId);
@@ -97,6 +114,7 @@ export async function updateSettings(userId: string, changes: SettingsChange) {
     settings.demoted = settings.demoted.filter((item) => item !== kind);
   }
   for (const name of SWITCHES) if (typeof changes[name] === "boolean") settings[name] = changes[name]!;
+  if (changes.documents && DOCUMENT_MODES.includes(changes.documents)) settings.documents = changes.documents;
   await prisma.user.update({ where: { id: userId }, data: { autopilotSettings: settings as unknown as Prisma.InputJsonValue } });
   return settings;
 }
@@ -359,7 +377,9 @@ export function assessGoal(goal: GoalRow, inputs: Inputs, now: Date, timeZone: s
   };
 }
 
-const STATUS_ORDER: Record<GoalStatus, number> = { blocked: 0, at_risk: 1, stalled: 2, on_track: 3 };
+export type AssessedGoal = { goal: GoalRow; health: ReturnType<typeof assessGoal> };
+
+export const STATUS_ORDER: Record<GoalStatus, number> = { blocked: 0, at_risk: 1, stalled: 2, on_track: 3 };
 
 export async function goalHealth(userId: string, timeZone: string, now = new Date()) {
   const inputs = await loadInputs(userId);
@@ -604,7 +624,13 @@ async function planFixes(userId: string, timeZone: string, now: Date, learning: 
   }
   // A recovery plan stays whole, so it may run past the usual cap.
   const capped = candidates.filter((candidate, index) => candidate.recoveryKey || index < MAX_STEPS_PER_RUN);
-  return { candidates: capped, health: health.map((entry) => entry.health), activeKeys };
+  // Drafts and documents Autopilot prepares in the background (an email to someone who can help, a brief or a deck).
+  const { planPreparedWork } = await import("@/lib/autopilotWork");
+  const prepared = await planPreparedWork(userId, health, settings, learning, now).catch((error) => {
+    console.warn("[autopilot] planning prepared work failed:", error instanceof Error ? error.message : error);
+    return [] as Candidate[];
+  });
+  return { candidates: [...capped, ...prepared], health: health.map((entry) => entry.health), activeKeys };
 }
 
 // ---------------------------------------------------------------------------
@@ -822,7 +848,9 @@ export async function runAutopilot(userId: string, timeZone: string, now = new D
   const { candidates, health, activeKeys } = await planFixes(userId, timeZone, now, learning, settings);
   // Yesterday's open suggestions are replaced by today's. A recovery plan stays until the person
   // replies or the user stops waiting (or turns recovery off).
-  await prisma.autopilotStep.updateMany({ where: { userId, status: "PROPOSED", recoveryKey: null }, data: { status: "EXPIRED", resolvedAt: now } });
+  // Drafts written for the user (a reply, an email to someone) wait a week for them.
+  await prisma.autopilotStep.updateMany({ where: { userId, status: "PROPOSED", recoveryKey: null, kind: { notIn: [...PREPARED_KINDS] } }, data: { status: "EXPIRED", resolvedAt: now } });
+  await prisma.autopilotStep.updateMany({ where: { userId, status: "PROPOSED", kind: { in: [...PREPARED_KINDS] }, createdAt: { lt: new Date(now.getTime() - 7 * DAY_MS) } }, data: { status: "EXPIRED", resolvedAt: now } });
   await prisma.autopilotStep.updateMany({
     where: { userId, status: { in: OPEN_STATUSES }, AND: [{ recoveryKey: { not: null } }, settings.recovery ? { recoveryKey: { notIn: [...activeKeys] } } : {}] },
     data: { status: "EXPIRED", resolvedAt: now },

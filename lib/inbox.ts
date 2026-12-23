@@ -37,6 +37,7 @@ export type InboxStep = {
   /** A follow-up written for the user to read, change and send. */
   draft: { subject: string; message: string } | null;
   canSend: boolean;
+  contactName: string | null;
   contactEmail: string | null;
   followUpId: string | null;
   steps: string[];
@@ -77,6 +78,7 @@ function stepForInbox(step: StepRow, goalTitle: string): InboxStep {
     auto: step.auto,
     draft: draft && typeof draft.message === "string" ? { subject: text(draft.subject) ?? "", message: draft.message } : null,
     canSend: payload.canSend === true,
+    contactName: text(payload.contactName),
     contactEmail: text(payload.contactEmail),
     followUpId: text(payload.followUpId),
     steps: Array.isArray(payload.steps) ? payload.steps.filter((item): item is string => typeof item === "string") : [],
@@ -150,7 +152,7 @@ export async function inboxView(userId: string, now = new Date()) {
 
   const queue = [
     ...openPlans.flatMap((plan) => plan.working.map((step) => ({ id: step.id, type: "draft" as const, title: step.kind === "nudge" ? `Writing a follow-up to ${plan.contactName}` : `Finding work on \u201c${plan.goalTitle}\u201d that doesn't need ${plan.contactName}`, detail: plan.goalTitle, at: step.createdAt }))),
-    ...working.map((step) => ({ id: step.id, type: "draft" as const, title: step.title, detail: step.goalTitle, at: step.createdAt })),
+    ...working.map((step) => ({ id: step.id, type: "draft" as const, title: step.title, detail: step.kind === "reply" ? step.detail : step.goalTitle, at: step.createdAt })),
     ...jobs.map((job) => {
       const progress = Array.isArray(job.steps) ? (job.steps as Array<{ label?: unknown }>) : [];
       const last = progress.length ? progress[progress.length - 1]?.label : null;
@@ -173,7 +175,7 @@ export async function inboxView(userId: string, now = new Date()) {
 export type InboxView = Awaited<ReturnType<typeof inboxView>>;
 
 async function claimNudge(userId: string, stepId: string) {
-  const step = await prisma.autopilotStep.findFirst({ where: { id: stepId, userId, kind: "nudge" } });
+  const step = await prisma.autopilotStep.findFirst({ where: { id: stepId, userId, kind: { in: ["nudge", "reply"] } } });
   if (!step) throw new InboxError("That follow-up is gone.", 404);
   const claimed = await prisma.autopilotStep.updateMany({ where: { id: step.id, status: "PROPOSED" }, data: { status: "APPLYING" } });
   if (!claimed.count) throw new InboxError("That follow-up was already handled.", 409);
@@ -186,9 +188,12 @@ async function claimNudge(userId: string, stepId: string) {
   return { step, payload, followUpId, name: text(payload.contactName) ?? "them" };
 }
 
-/** Send the written follow-up (as the user changed it) through Gmail. */
+/** Send what Autopilot wrote (as the user changed it) through Gmail: a follow-up, a reply, or an email to someone new. */
 export async function sendFollowUp(userId: string, stepId: string, input: { subject?: unknown; body?: unknown; to?: unknown }) {
+  const outreach = await prisma.autopilotStep.findFirst({ where: { id: stepId, userId, kind: "outreach" }, select: { id: true } });
+  if (outreach) return sendOutreach(userId, stepId, input);
   const { step, payload, followUpId, name } = await claimNudge(userId, stepId);
+  const reply = step.kind === "reply";
   try {
     const { composeEmail } = await import("@/lib/outbox");
     await composeEmail(userId, { action: "send", followUpId, to: input.to || payload.contactEmail, subject: input.subject, body: input.body, checkBackDays: 3 });
@@ -196,9 +201,39 @@ export async function sendFollowUp(userId: string, stepId: string, input: { subj
     await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "PROPOSED" } });
     throw error;
   }
-  await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "APPLIED", resolvedAt: new Date(), title: `Sent a follow-up to ${name}`.slice(0, 200) } });
-  runAfterResponse(() => track(userId, "inbox_decided", { properties: { kind: "nudge", decision: "sent" } }));
+  // They answered, so this is a new round of the conversation, not one more nudge.
+  if (reply) await prisma.followUp.updateMany({ where: { id: followUpId, userId }, data: { nudgeCount: 0 } });
+  await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "APPLIED", resolvedAt: new Date(), title: `${reply ? "Replied" : "Sent a follow-up"} to ${name}`.slice(0, 200) } });
+  runAfterResponse(() => track(userId, "inbox_decided", { properties: { kind: step.kind, decision: "sent" } }));
   return { message: `Sent. Mate-E is watching for ${name}'s reply.` };
+}
+
+/** An email to someone who could help a goal: sent as a new email, then Mate-E waits for their reply on that goal. */
+async function sendOutreach(userId: string, stepId: string, input: { subject?: unknown; body?: unknown; to?: unknown }) {
+  const claimed = await prisma.autopilotStep.updateMany({ where: { id: stepId, userId, kind: "outreach", status: "PROPOSED" }, data: { status: "APPLYING" } });
+  if (!claimed.count) throw new InboxError("That email was already handled.", 409);
+  const step = await prisma.autopilotStep.findUniqueOrThrow({ where: { id: stepId } });
+  const payload = payloadOf(step.payload);
+  const name = text(payload.contactName) ?? "them";
+  const to = (typeof input.to === "string" && input.to.trim()) || text(payload.contactEmail);
+  try {
+    const { composeEmail } = await import("@/lib/outbox");
+    await composeEmail(userId, { action: "send", standalone: true, to, contactName: name, subject: input.subject, body: input.body });
+  } catch (error) {
+    await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "PROPOSED" } });
+    throw error;
+  }
+  let watching = false;
+  try {
+    const { createFollowUp } = await import("@/lib/followUps");
+    await createFollowUp(userId, { taskId: step.goalId, contactName: name, contactEmail: to, channel: "email", waitDays: 3, via: "email_sent" });
+    watching = true;
+  } catch {
+    // Sent either way; a full follow-up list only skips the reminder.
+  }
+  await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "APPLIED", resolvedAt: new Date(), title: `Emailed ${name}`.slice(0, 200) } });
+  runAfterResponse(() => track(userId, "inbox_decided", { properties: { kind: "outreach", decision: "sent" } }));
+  return { message: watching ? `Sent. Mate-E will remind you if ${name} doesn't reply.` : "Sent." };
 }
 
 /** The user sent it themselves (a text, a call, their own email): wait for the reply again. */
@@ -211,7 +246,7 @@ export async function followedUpElsewhere(userId: string, stepId: string) {
     await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "PROPOSED" } });
     throw error;
   }
-  await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "APPLIED", resolvedAt: new Date(), title: `You followed up with ${name}`.slice(0, 200) } });
+  await prisma.autopilotStep.update({ where: { id: step.id }, data: { status: "APPLIED", resolvedAt: new Date(), title: `${step.kind === "reply" ? "You replied to" : "You followed up with"} ${name}`.slice(0, 200) } });
   runAfterResponse(() => track(userId, "inbox_decided", { properties: { kind: "nudge", decision: "elsewhere" } }));
   return { message: `Noted. Mate-E is watching for ${name}'s reply.` };
 }

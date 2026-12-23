@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
-import { AUTO_KINDS, autopilotView, ensureAutopilot, SWITCHES, updateSettings, type AutoKind, type SettingsChange } from "@/lib/autopilot";
+import { AUTO_KINDS, autopilotView, DOCUMENT_MODES, ensureAutopilot, SWITCHES, updateSettings, type AutoKind, type DocumentMode, type SettingsChange } from "@/lib/autopilot";
 import { runInstruction } from "@/lib/scheduledRuns";
 import { runAfterResponse, track } from "@/lib/analytics";
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   }
 }
 
-// PATCH /api/autopilot { auto?: { reschedule?, book_time?, new_date?, send_nudge?: boolean }, recovery?, react?, alerts?: boolean } —
+// PATCH /api/autopilot { auto?: { reschedule?, book_time?, new_date?, send_nudge?: boolean }, recovery?, react?, alerts?, replies?, outreach?, fromEmail?: boolean, documents?: "off" | "weekly" | "check" } —
 // which fixes Autopilot may make without asking, and its on-by-default switches.
 export async function PATCH(request: Request) {
   try {
@@ -74,6 +74,7 @@ export async function PATCH(request: Request) {
     for (const kind of AUTO_KINDS) if (typeof body.auto?.[kind] === "boolean") auto[kind] = body.auto[kind] as boolean;
     const changes: SettingsChange = Object.keys(auto).length ? { auto } : {};
     for (const name of SWITCHES) if (typeof body[name] === "boolean") changes[name] = body[name] as boolean;
+    if (DOCUMENT_MODES.includes(body.documents as DocumentMode)) changes.documents = body.documents as DocumentMode;
     if (!Object.keys(changes).length) return NextResponse.json({ ok: false, error: "Nothing to change." }, { status: 400 });
     return NextResponse.json({ ok: true, settings: await updateSettings(userId, changes) });
   } catch (error) {

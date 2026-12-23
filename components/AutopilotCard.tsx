@@ -6,10 +6,12 @@ import { browserTimeZone, SCHEDULES_CHANGED_EVENT } from "@/components/BriefingC
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { INBOX_CHANGED_EVENT } from "@/components/InboxCard";
+import { SHOW_AWAY_EVENT } from "@/components/AwayPanel";
 
 type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
 type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge";
-type Switch = "recovery" | "react" | "alerts";
+type Switch = "recovery" | "react" | "alerts" | "replies" | "outreach" | "fromEmail";
+type DocumentMode = "off" | "weekly" | "check";
 
 type Goal = {
   id: string;
@@ -32,7 +34,7 @@ type View = {
   proposed: Step[];
   applied: Step[];
   notes: string[];
-  settings: { auto: Record<AutoKind, boolean>; demoted: AutoKind[] } & Record<Switch, boolean>;
+  settings: { auto: Record<AutoKind, boolean>; demoted: AutoKind[]; documents: DocumentMode } & Record<Switch, boolean>;
   instruction: { id: string; enabled: boolean; lastRunAt: string | null; nextRunAt: string | null } | null;
 };
 
@@ -48,6 +50,18 @@ const PERMISSIONS: Array<{ kind: AutoKind; label: string }> = [
   { kind: "book_time", label: "Book time for a goal, or for work that doesn't need the reply" },
   { kind: "new_date", label: "Push back a target date that has passed or can't be met" },
   { kind: "send_nudge", label: "Send the follow-up when someone hasn't replied (never the third, firmer one)" },
+];
+
+const PREPARE_LABELS: Array<{ name: Switch; label: string }> = [
+  { name: "replies", label: "Write a reply when someone you're waiting on writes back" },
+  { name: "fromEmail", label: "If their email asks for something (a proposal, a brief, slides), start writing it" },
+  { name: "outreach", label: "Write an email to someone in your project memory when a goal needs their help" },
+];
+
+const DOCUMENT_OPTIONS: Array<{ value: DocumentMode; text: string }> = [
+  { value: "off", text: "Off" },
+  { value: "weekly", text: "Once a week" },
+  { value: "check", text: "With each daily check" },
 ];
 
 const SWITCH_LABELS: Array<{ name: Switch; label: string }> = [
@@ -77,8 +91,8 @@ function changed() {
 
 /**
  * Autopilot on the Do page: how each goal is really doing, what is holding it back, the fixes
- * waiting for the user's OK, what Autopilot already did (with Undo), what it has learned, and
- * which fixes it may make without asking.
+ * waiting for the user's OK (in the inbox), what it did (in "While you were away"), what it has
+ * learned, and its permissions: which fixes it may make without asking, and what it may write.
  */
 export default function AutopilotCard() {
   const [view, setView] = useState<View | null>(null);
@@ -98,27 +112,6 @@ export default function AutopilotCard() {
       for (const name of events) window.removeEventListener(name, load);
     };
   }, [load]);
-
-  async function act(step: Step, action: "apply" | "skip" | "undo") {
-    setBusy(`${action}:${step.id}`);
-    try {
-      const response = await fetch(`/api/autopilot/steps/${step.id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, tz: browserTimeZone() }),
-      });
-      const data = (await response.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string } | null;
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "That didn't work.");
-      toast.success(data.message || "Done.");
-      changed();
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "That didn't work.");
-      await load();
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function runNow() {
     setBusy("run");
@@ -149,6 +142,15 @@ export default function AutopilotCard() {
   async function setSwitch(name: Switch, value: boolean) {
     setView((current) => (current ? { ...current, settings: { ...current.settings, [name]: value } } : current));
     const response = await fetch("/api/autopilot", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [name]: value }) }).catch(() => null);
+    if (!response?.ok) {
+      toast.error("Couldn't save that.");
+      void load();
+    }
+  }
+
+  async function setDocuments(documents: DocumentMode) {
+    setView((current) => (current ? { ...current, settings: { ...current.settings, documents } } : current));
+    const response = await fetch("/api/autopilot", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ documents }) }).catch(() => null);
     if (!response?.ok) {
       toast.error("Couldn't save that.");
       void load();
@@ -213,23 +215,17 @@ export default function AutopilotCard() {
       ) : null}
 
       {view.applied.length ? (
-        <div className="mt-5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Done</h3>
-          <ul className="mt-2 divide-y divide-emerald-100 rounded-2xl border border-emerald-100 bg-white/80">
-            {view.applied.map((step) => (
-              <li key={step.id} className="flex items-start gap-2.5 px-4 py-2.5">
-                <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span>
-                <span className="min-w-0 flex-1 text-sm text-slate-800">
-                  {step.title}
-                  <span className="block text-xs text-slate-500">{step.auto ? "By Autopilot" : "By you"}{step.resolvedAt ? `, ${since(step.resolvedAt)}` : ""}</span>
-                </span>
-                {step.canUndo ? (
-                  <button type="button" onClick={() => void act(step, "undo")} disabled={busy !== null} className="shrink-0 text-xs font-medium text-teal-800 hover:underline disabled:opacity-60">Undo</button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(SHOW_AWAY_EVENT))}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-white/80 px-4 py-2.5 text-left text-sm text-slate-800 hover:border-emerald-300"
+        >
+          <span>
+            <span aria-hidden="true" className="mr-1.5 text-emerald-600">✓</span>
+            Autopilot did {view.applied.filter((step) => step.auto).length || view.applied.length} thing{(view.applied.filter((step) => step.auto).length || view.applied.length) === 1 ? "" : "s"} in the last 3 days
+          </span>
+          <span className="shrink-0 whitespace-nowrap text-xs font-medium text-emerald-800">See what, with Undo ↓</span>
+        </button>
       ) : null}
 
       <div className="mt-5">
@@ -280,7 +276,7 @@ export default function AutopilotCard() {
       <details className="group mt-4">
         <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-emerald-800 [&::-webkit-details-marker]:hidden">
           <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">›</span>
-          What Autopilot may do on its own
+          Permissions and activity
         </summary>
         <div className="mt-3 space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4">
           {PERMISSIONS.map(({ kind, label }) => (
@@ -316,9 +312,39 @@ export default function AutopilotCard() {
           {instruction ? (
             <label className="flex items-center gap-2 text-xs text-slate-700">
               <input type="checkbox" checked={instruction.enabled} onChange={(event) => void setDailyCheck(event.target.checked)} />
-              Check my goals every weekday morning
+              Autopilot is on: check my goals every weekday morning (off pauses everything it starts on its own)
             </label>
           ) : null}
+
+          <div className="space-y-2.5 border-t border-slate-100 pt-3">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What Autopilot may write for you</h3>
+            {PREPARE_LABELS.map(({ name, label }) => (
+              <label key={name} className="flex items-start gap-2 text-xs leading-5 text-slate-700">
+                <input type="checkbox" className="mt-1" checked={view.settings[name]} disabled={name === "fromEmail" && !view.settings.replies} onChange={(event) => void setSwitch(name, event.target.checked)} />
+                {label}
+              </label>
+            ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-slate-800">Build briefs, researched documents and presentations for goals that need them</span>
+              <div role="radiogroup" aria-label="How often Autopilot builds documents" className="flex rounded-full border border-slate-200 p-0.5 text-xs">
+                {DOCUMENT_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={view.settings.documents === option.value}
+                    onClick={() => void setDocuments(option.value)}
+                    className={`whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${view.settings.documents === option.value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                  >
+                    {option.text}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-xs leading-5 text-slate-600">
+              Replies and emails wait in your inbox: none goes out until you press Send. Documents are saved as drafts on the goal, and each one uses one of your plan&rsquo;s background jobs for the day.
+            </p>
+          </div>
         </div>
       </details>
     </section>
