@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import CardCarousel, { ExpandableText, type CardPage } from "@/components/CardCarousel";
 import MarkdownText from "@/components/MarkdownText";
-import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
+import { OPEN_SCHEDULES_EVENT, TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { groupSlipped, splitReviewGoals } from "@/lib/reviewGoals";
 
 export const SCHEDULES_CHANGED_EVENT = "mate-e:schedules-changed";
@@ -29,6 +29,7 @@ type BriefingItem = { taskId: string; title: string; projectTitle: string; reaso
 type RescheduleItem = { eventId: string; date: string; title: string; goalId: string; goalTitle: string; missed: boolean; slotStart: string; slotEnd: string };
 type RunView = {
   id: string;
+  instructionId?: string | null;
   kind: string;
   title: string;
   body: string;
@@ -89,6 +90,7 @@ export default function BriefingCard() {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [handled, setHandled] = useState<Record<string, ActKind>>({});
+  const [selected, setSelected] = useState<string | null>(null);
   const fromEmail = useRef(false);
 
   const load = useCallback(async () => {
@@ -184,7 +186,8 @@ export default function BriefingCard() {
 
   if (!loaded || !payload) return null;
   const briefingRun = payload.runs.find((run) => run.kind === "briefing");
-  const otherRuns = payload.runs.filter((run) => run.kind !== "briefing");
+  // Autopilot's own results (checks, "a goal is at risk" alerts) are on the Autopilot card.
+  const otherRuns = payload.runs.filter((run) => run.kind !== "briefing" && run.kind !== "autopilot");
   const tz = briefingRun?.data?.timeZone || payload.briefing.timeZone;
   const time = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
@@ -276,9 +279,36 @@ export default function BriefingCard() {
     long = pages.length > 1 && items.length + reschedules.length + (email?.replies.length ?? 0) > 3;
   }
 
+  // Every scheduled result (the morning briefing, an evening wrap-up, the weekly review) shares one
+  // space, with a tab for each. With no briefing yet today, its tab offers "Plan my day now".
+  const tabs = [
+    ...(briefingRun || payload.briefing.enabled ? [{ id: briefingRun?.id ?? "briefing", label: "Morning briefing", at: briefingRun?.createdAt ?? null }] : []),
+    ...otherRuns.map((run) => ({ id: run.id, label: runLabel(run, payload.instructions), at: run.createdAt })),
+  ];
+  const current = tabs.find((tab) => tab.id === selected) ?? tabs[0] ?? null;
+  const shownRuns = otherRuns.filter((run) => run.id === current?.id);
+
   return (
-    <div className="flex flex-col gap-4">
-      {briefingRun ? (
+    <div className="flex flex-col gap-3">
+      {tabs.length > 1 ? (
+        <div role="tablist" aria-label="Scheduled briefings" className="flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={tab.id === current?.id}
+              onClick={() => setSelected(tab.id)}
+              className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm transition-colors ${tab.id === current?.id ? "border-transparent bg-gradient-to-r from-teal-900 to-teal-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:text-teal-900"}`}
+            >
+              {tab.label}
+              {tab.at ? <span className={`ml-1.5 font-normal ${tab.id === current?.id ? "text-white/80" : "text-slate-500"}`}>{new Date(tab.at).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {current && briefingRun && current.id === briefingRun.id ? (
         <section aria-labelledby="briefing-heading" className="ai-glow rounded-[1.75rem] border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-6 shadow-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -291,7 +321,9 @@ export default function BriefingCard() {
           {long ? <CardCarousel pages={pages} label="Morning briefing" /> : <div className="space-y-3">{pages.map((page) => <div key={page.id}>{page.content}</div>)}</div>}
           </div>
         </section>
-      ) : payload.briefing.enabled ? (
+      ) : null}
+
+      {current && !briefingRun && current.id === "briefing" ? (
         <section className="ai-card flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
           <p className="text-sm text-slate-700">
             <span className="font-medium text-slate-950">Morning briefing</span> ·{" "}
@@ -315,7 +347,20 @@ export default function BriefingCard() {
         </section>
       ) : null}
 
-      {otherRuns.map((run) => run.kind === "weekly_review" && run.status === "READY" ? (
+      {!tabs.length ? (
+        <section className="ai-card flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <p className="text-sm text-slate-700">Nothing here, head to schedule to schedule something!</p>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(OPEN_SCHEDULES_EVENT))}
+            className="rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-900 hover:bg-teal-100"
+          >
+            Open Scheduled
+          </button>
+        </section>
+      ) : null}
+
+      {shownRuns.map((run) => run.kind === "weekly_review" && run.status === "READY" ? (
         <WeeklyReviewRun key={run.id} run={run} onDismiss={() => void dismiss(run.id)} />
       ) : (
         <section
@@ -349,6 +394,13 @@ export default function BriefingCard() {
       ))}
     </div>
   );
+}
+
+/** The tab name for a scheduled result: its instruction's name ("Evening wrap-up"), or the review's. */
+function runLabel(run: RunView, instructions: InstructionView[]) {
+  if (run.kind === "weekly_review") return "Weekly review";
+  const name = instructions.find((item) => item.id === run.instructionId)?.title || run.title;
+  return name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name;
 }
 
 /** A scheduled run's reply, with its formatting (bold, lists), shortened when it is long. */

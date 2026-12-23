@@ -113,9 +113,9 @@ export default async function WorkspacePage() {
 
       <BriefingCard />
 
-      <InboxCard />
-
       <AutopilotCard />
+
+      <InboxCard />
 
       <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
         <AssistantPanel quickActions={doAssistantActions} />

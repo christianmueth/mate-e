@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { browserTimeZone, SCHEDULES_CHANGED_EVENT } from "@/components/BriefingCard";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { INBOX_CHANGED_EVENT } from "@/components/InboxCard";
-import { SHOW_AWAY_EVENT } from "@/components/AwayPanel";
+import AwayPanel, { type AwayView } from "@/components/AwayPanel";
 
 type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
 type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge";
 type Switch = "recovery" | "react" | "alerts" | "replies" | "outreach" | "fromEmail";
 type DocumentMode = "off" | "weekly" | "check";
+type Tab = "goals" | "away" | "settings";
 
 type Goal = {
   id: string;
@@ -90,19 +91,37 @@ function changed() {
 }
 
 /**
- * Autopilot on the Do page: how each goal is really doing, what is holding it back, the fixes
- * waiting for the user's OK (in the inbox), what it did (in "While you were away"), what it has
- * learned, and its permissions: which fixes it may make without asking, and what it may write.
+ * Autopilot on the Do page, right under the briefings, in three tabs: Goals (how each goal is really
+ * doing, what is holding it back, what Autopilot has learned), While you were away (what it did and
+ * wrote, with Undo), and Settings (which fixes it may make without asking, what it may write, and
+ * whether it runs at all). Fixes waiting for the user's OK are in the inbox.
  */
 export default function AutopilotCard() {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [allGoals, setAllGoals] = useState(false);
+  const [tab, setTab] = useState<Tab>("goals");
+  const [away, setAway] = useState<AwayView | null>(null);
+  const [seen, setSeen] = useState(false);
+  const picked = useRef(false);
 
   const load = useCallback(async () => {
     const data = (await fetch(`/api/autopilot?tz=${encodeURIComponent(browserTimeZone())}`, { cache: "no-store" }).then((response) => response.json()).catch(() => null)) as ({ ok?: boolean } & View) | null;
     if (data?.ok) setView(data);
+    const activity = (await fetch("/api/autopilot/away", { cache: "no-store" }).then((response) => response.json()).catch(() => null)) as ({ ok?: boolean } & AwayView) | null;
+    if (activity?.ok) {
+      setAway(activity);
+      // Something new happened while the user was away: open on it, unless they already picked a tab.
+      if (!picked.current && activity.newCount) setTab("away");
+    }
   }, []);
+
+  // Once the user has looked, what Autopilot did so far is no longer new (it stays marked for this visit).
+  useEffect(() => {
+    if (tab !== "away" || !away?.newCount || seen) return;
+    setSeen(true);
+    void fetch("/api/autopilot/away", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "seen" }) }).catch(() => undefined);
+  }, [tab, away, seen]);
 
   useEffect(() => {
     void load();
@@ -165,24 +184,35 @@ export default function AutopilotCard() {
     window.dispatchEvent(new Event(SCHEDULES_CHANGED_EVENT));
   }
 
-  if (!view || !view.goals.length) return null;
+  if (!view || (!view.goals.length && !away?.items.length)) return null;
   const titleOf = (goalId: string) => view.goals.find((goal) => goal.id === goalId)?.title ?? "A goal";
   const counts = view.goals.reduce<Record<GoalStatus, number>>((sum, goal) => ({ ...sum, [goal.status]: sum[goal.status] + 1 }), { blocked: 0, at_risk: 0, stalled: 0, on_track: 0 });
   const goals = allGoals ? view.goals : view.goals.slice(0, GOALS_SHOWN);
   const instruction = view.instruction;
+  const paused = Boolean(instruction && !instruction.enabled);
+  const newCount = seen ? 0 : away?.newCount ?? 0;
+  const choose = (next: Tab) => {
+    picked.current = true;
+    setTab(next);
+  };
+  const TABS: Array<{ value: Tab; text: string }> = [
+    { value: "goals", text: "Goals" },
+    { value: "away", text: "While you were away" },
+    { value: "settings", text: "Settings" },
+  ];
 
   return (
     <section aria-labelledby="autopilot-heading" className="ai-glow rounded-[1.75rem] border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-cyan-50 p-6 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
-            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${instruction?.enabled ? "animate-pulse bg-emerald-500" : "bg-slate-300"}`} />
-            Autopilot
+            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${paused ? "bg-slate-300" : "animate-pulse bg-emerald-500"}`} />
+            Autopilot{paused ? <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] tracking-normal text-slate-700">Paused</span> : null}
           </p>
           <h2 id="autopilot-heading" className="mt-1 text-lg font-semibold text-slate-950">Keeping your goals moving</h2>
           <p className="mt-0.5 text-xs text-slate-600">
             {instruction?.lastRunAt ? `Checked ${since(instruction.lastRunAt)}` : "Not checked yet"}
-            {instruction?.enabled && instruction.nextRunAt ? ` · next check ${when(instruction.nextRunAt)}` : instruction && !instruction.enabled ? " · daily check is off" : ""}
+            {instruction?.enabled && instruction.nextRunAt ? ` · next check ${when(instruction.nextRunAt)}` : paused ? " · paused, turn it on in Settings" : ""}
           </p>
         </div>
         <button
@@ -195,158 +225,182 @@ export default function AutopilotCard() {
         </button>
       </div>
 
-      <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Goals by status">
-        {(Object.keys(STATUS) as GoalStatus[]).filter((status) => counts[status]).map((status) => (
-          <li key={status} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700">
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${STATUS[status].dot}`} />
-            {counts[status]} {STATUS[status].label.toLowerCase()}
-          </li>
-        ))}
-      </ul>
-
       {view.proposed.length ? (
         <a href="#inbox-heading" className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm hover:border-emerald-300">
           <span>
             <span className="font-semibold text-slate-950">{view.proposed.length} fix{view.proposed.length === 1 ? "" : "es"} waiting for your OK</span>
             <span className="block text-xs text-slate-600">{[...new Set(view.proposed.map((step) => titleOf(step.goalId)))].slice(0, 3).join(" · ")}</span>
           </span>
-          <span className="shrink-0 whitespace-nowrap text-xs font-medium text-emerald-800">Open inbox ↑</span>
+          <span className="shrink-0 whitespace-nowrap text-xs font-medium text-emerald-800">Open inbox ↓</span>
         </a>
       ) : null}
 
-      {view.applied.length ? (
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event(SHOW_AWAY_EVENT))}
-          className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-white/80 px-4 py-2.5 text-left text-sm text-slate-800 hover:border-emerald-300"
-        >
-          <span>
-            <span aria-hidden="true" className="mr-1.5 text-emerald-600">✓</span>
-            Autopilot did {view.applied.filter((step) => step.auto).length || view.applied.length} thing{(view.applied.filter((step) => step.auto).length || view.applied.length) === 1 ? "" : "s"} in the last 3 days
-          </span>
-          <span className="shrink-0 whitespace-nowrap text-xs font-medium text-emerald-800">See what, with Undo ↓</span>
-        </button>
-      ) : null}
-
-      <div className="mt-5">
-        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">How each goal is doing</h3>
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-          {goals.map((goal) => {
-            const percent = goal.share === null ? null : Math.round(goal.share * 100);
-            const style = STATUS[goal.status];
-            return (
-              <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="line-clamp-2 text-sm font-medium text-slate-950">{goal.title}</p>
-                  <span className={`flex shrink-0 items-center gap-1 text-[11px] font-semibold ${style.text}`}>
-                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-                    {style.label}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-xs text-slate-600">{goal.forecast} · {goal.projectTitle}</p>
-                {percent !== null ? (
-                  <div className="mt-2 h-1.5 rounded-full bg-slate-100" role="img" aria-label={`${percent}% of planned sessions done`}>
-                    <div className="h-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${percent}%` }} />
-                  </div>
-                ) : null}
-                <p className="mt-1.5 text-[11px] text-slate-500">
-                  {goal.doneThisWeek} done this week{goal.doneLastWeek || goal.doneThisWeek ? ` · ${goal.doneLastWeek} the week before` : ""}
-                </p>
-                {goal.bottleneck ? <p className={`mt-1.5 text-xs ${style.text}`}><span className="font-semibold">Holding it back:</span> {goal.bottleneck.text}</p> : null}
-              </li>
-            );
-          })}
-        </ul>
-        {view.goals.length > GOALS_SHOWN ? (
-          <button type="button" onClick={() => setAllGoals((value) => !value)} aria-expanded={allGoals} className="mt-2 text-xs font-medium text-emerald-800 hover:underline">
-            {allGoals ? "Show fewer" : `Show all ${view.goals.length} goals`}
+      <div role="tablist" aria-label="Autopilot" className="mt-4 flex w-full flex-nowrap overflow-x-auto rounded-full border border-emerald-200 bg-white/80 p-0.5 text-xs shadow-sm [scrollbar-width:none] sm:w-fit">
+        {TABS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            id={`autopilot-tab-${option.value}`}
+            aria-selected={tab === option.value}
+            aria-controls="autopilot-panel"
+            onClick={() => choose(option.value)}
+            className={`flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 font-medium transition-colors sm:flex-none ${tab === option.value ? "bg-gradient-to-r from-emerald-700 to-teal-600 text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50"}`}
+          >
+            {option.text}
+            {option.value === "away" && newCount ? (
+              <span className={`rounded-full px-1.5 text-[10px] font-semibold ${tab === "away" ? "bg-white/25 text-white" : "bg-teal-700 text-white"}`}>{newCount}</span>
+            ) : null}
           </button>
-        ) : null}
+        ))}
       </div>
 
-      {view.notes.length ? (
-        <div className="mt-5 rounded-2xl bg-emerald-100/50 px-4 py-3">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900">What Autopilot has learned</h3>
-          <ul className="mt-1.5 space-y-1 text-sm text-emerald-950">
-            {view.notes.map((note) => <li key={note}>{note}</li>)}
-          </ul>
-        </div>
-      ) : null}
+      <div id="autopilot-panel" role="tabpanel" aria-labelledby={`autopilot-tab-${tab}`} className="mt-4">
+        {tab === "goals" ? (
+          view.goals.length ? (
+            <>
+              <ul className="flex flex-wrap gap-1.5" aria-label="Goals by status">
+                {(Object.keys(STATUS) as GoalStatus[]).filter((status) => counts[status]).map((status) => (
+                  <li key={status} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700">
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${STATUS[status].dot}`} />
+                    {counts[status]} {STATUS[status].label.toLowerCase()}
+                  </li>
+                ))}
+              </ul>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {goals.map((goal) => {
+                  const percent = goal.share === null ? null : Math.round(goal.share * 100);
+                  const style = STATUS[goal.status];
+                  return (
+                    <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="line-clamp-2 text-sm font-medium text-slate-950">{goal.title}</p>
+                        <span className={`flex shrink-0 items-center gap-1 text-[11px] font-semibold ${style.text}`}>
+                          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+                          {style.label}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600">{goal.forecast} · {goal.projectTitle}</p>
+                      {percent !== null ? (
+                        <div className="mt-2 h-1.5 rounded-full bg-slate-100" role="img" aria-label={`${percent}% of planned sessions done`}>
+                          <div className="h-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${percent}%` }} />
+                        </div>
+                      ) : null}
+                      <p className="mt-1.5 text-[11px] text-slate-500">
+                        {goal.doneThisWeek} done this week{goal.doneLastWeek || goal.doneThisWeek ? ` · ${goal.doneLastWeek} the week before` : ""}
+                      </p>
+                      {goal.bottleneck ? <p className={`mt-1.5 text-xs ${style.text}`}><span className="font-semibold">Holding it back:</span> {goal.bottleneck.text}</p> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              {view.goals.length > GOALS_SHOWN ? (
+                <button type="button" onClick={() => setAllGoals((value) => !value)} aria-expanded={allGoals} className="mt-2 text-xs font-medium text-emerald-800 hover:underline">
+                  {allGoals ? "Show fewer" : `Show all ${view.goals.length} goals`}
+                </button>
+              ) : null}
+              {view.notes.length ? (
+                <div className="mt-4 rounded-2xl bg-emerald-100/50 px-4 py-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900">What Autopilot has learned</h3>
+                  <ul className="mt-1.5 space-y-1 text-sm text-emerald-950">
+                    {view.notes.map((note) => <li key={note}>{note}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className="rounded-2xl border border-emerald-100 bg-white/90 px-4 py-3 text-sm text-slate-600">No open goals right now. Add one in Goals and Autopilot starts keeping it moving.</p>
+          )
+        ) : null}
 
-      <details className="group mt-4">
-        <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-emerald-800 [&::-webkit-details-marker]:hidden">
-          <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">›</span>
-          Permissions and activity
-        </summary>
-        <div className="mt-3 space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4">
-          {PERMISSIONS.map(({ kind, label }) => (
-            <div key={kind} className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm text-slate-800">{label}</span>
-              <div role="radiogroup" aria-label={label} className="flex rounded-full border border-slate-200 p-0.5 text-xs">
-                {[{ value: false, text: "Ask me first" }, { value: true, text: "Do it, then tell me" }].map((option) => (
-                  <button
-                    key={option.text}
-                    type="button"
-                    role="radio"
-                    aria-checked={view.settings.auto[kind] === option.value}
-                    onClick={() => void setPermission(kind, option.value)}
-                    className={`rounded-full px-2.5 py-1 font-medium ${view.settings.auto[kind] === option.value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
-                  >
-                    {option.text}
-                  </button>
+        {tab === "away" ? <AwayPanel view={away} onChanged={() => void load()} /> : null}
+
+        {tab === "settings" ? (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <label className="flex items-start gap-2.5 text-sm text-slate-900">
+                <input type="checkbox" className="mt-1" checked={Boolean(instruction?.enabled)} disabled={!instruction} onChange={(event) => void setDailyCheck(event.target.checked)} />
+                <span>
+                  <span className="font-semibold">Autopilot is {paused ? "paused" : "on"}</span>
+                  <span className="block text-xs leading-5 text-slate-600">It checks your goals every weekday morning. Turning it off pauses everything it starts on its own.</span>
+                </span>
+              </label>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What it may change on its own</h3>
+              <div className="mt-3 space-y-2.5">
+                {PERMISSIONS.map(({ kind, label }) => (
+                  <div key={kind} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm text-slate-800">{label}</span>
+                    <div role="radiogroup" aria-label={label} className="flex rounded-full border border-slate-200 p-0.5 text-xs">
+                      {[{ value: false, text: "Ask me first" }, { value: true, text: "Do it, then tell me" }].map((option) => (
+                        <button
+                          key={option.text}
+                          type="button"
+                          role="radio"
+                          aria-checked={view.settings.auto[kind] === option.value}
+                          onClick={() => void setPermission(kind, option.value)}
+                          className={`whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${view.settings.auto[kind] === option.value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                        >
+                          {option.text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-600">
+                Anything set to &ldquo;Ask me first&rdquo; waits in your inbox. Every change it makes is listed under While you were away, with an Undo.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What it may write for you</h3>
+              <div className="mt-3 space-y-2">
+                {PREPARE_LABELS.map(({ name, label }) => (
+                  <label key={name} className="flex items-start gap-2 text-sm leading-6 text-slate-800">
+                    <input type="checkbox" className="mt-1.5" checked={view.settings[name]} disabled={name === "fromEmail" && !view.settings.replies} onChange={(event) => void setSwitch(name, event.target.checked)} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <span className="text-sm text-slate-800">Briefs, researched documents and presentations for goals that need them</span>
+                <div role="radiogroup" aria-label="How often Autopilot builds documents" className="flex rounded-full border border-slate-200 p-0.5 text-xs">
+                  {DOCUMENT_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={view.settings.documents === option.value}
+                      onClick={() => void setDocuments(option.value)}
+                      className={`whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${view.settings.documents === option.value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                    >
+                      {option.text}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-slate-600">
+                Replies and emails wait in your inbox: none goes out until you press Send. Documents are saved as drafts on the goal, and each one uses one of your plan&rsquo;s background jobs for the day.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">When it acts and tells you</h3>
+              <div className="mt-3 space-y-2">
+                {SWITCH_LABELS.map(({ name, label }) => (
+                  <label key={name} className="flex items-start gap-2 text-sm leading-6 text-slate-800">
+                    <input type="checkbox" className="mt-1.5" checked={view.settings[name]} onChange={(event) => void setSwitch(name, event.target.checked)} />
+                    {label}
+                  </label>
                 ))}
               </div>
             </div>
-          ))}
-          <p className="border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-600">
-            Follow-ups wait in your inbox unless you let them go on their own above. New steps for a goal are always suggestions. Every change to your calendar or dates is listed above with an Undo.
-          </p>
-          <div className="space-y-2 border-t border-slate-100 pt-2.5">
-            {SWITCH_LABELS.map(({ name, label }) => (
-              <label key={name} className="flex items-start gap-2 text-xs leading-5 text-slate-700">
-                <input type="checkbox" className="mt-1" checked={view.settings[name]} onChange={(event) => void setSwitch(name, event.target.checked)} />
-                {label}
-              </label>
-            ))}
           </div>
-          {instruction ? (
-            <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input type="checkbox" checked={instruction.enabled} onChange={(event) => void setDailyCheck(event.target.checked)} />
-              Autopilot is on: check my goals every weekday morning (off pauses everything it starts on its own)
-            </label>
-          ) : null}
-
-          <div className="space-y-2.5 border-t border-slate-100 pt-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What Autopilot may write for you</h3>
-            {PREPARE_LABELS.map(({ name, label }) => (
-              <label key={name} className="flex items-start gap-2 text-xs leading-5 text-slate-700">
-                <input type="checkbox" className="mt-1" checked={view.settings[name]} disabled={name === "fromEmail" && !view.settings.replies} onChange={(event) => void setSwitch(name, event.target.checked)} />
-                {label}
-              </label>
-            ))}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm text-slate-800">Build briefs, researched documents and presentations for goals that need them</span>
-              <div role="radiogroup" aria-label="How often Autopilot builds documents" className="flex rounded-full border border-slate-200 p-0.5 text-xs">
-                {DOCUMENT_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={view.settings.documents === option.value}
-                    onClick={() => void setDocuments(option.value)}
-                    className={`whitespace-nowrap rounded-full px-2.5 py-1 font-medium ${view.settings.documents === option.value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
-                  >
-                    {option.text}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <p className="text-xs leading-5 text-slate-600">
-              Replies and emails wait in your inbox: none goes out until you press Send. Documents are saved as drafts on the goal, and each one uses one of your plan&rsquo;s background jobs for the day.
-            </p>
-          </div>
-        </div>
-      </details>
+        ) : null}
+      </div>
     </section>
   );
 }

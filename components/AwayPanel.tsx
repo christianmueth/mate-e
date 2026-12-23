@@ -6,9 +6,6 @@ import { browserTimeZone } from "@/components/BriefingCard";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { INBOX_CHANGED_EVENT } from "@/components/InboxCard";
 
-/** Opens "While you were away" (from the Autopilot card). */
-export const SHOW_AWAY_EVENT = "mate-e:show-away";
-
 export type AwayItem = {
   id: string;
   state: "done" | "ready" | "working" | "check";
@@ -74,8 +71,9 @@ function Row({ item, busy, undo }: { item: AwayItem; busy: string | null; undo: 
 }
 
 /**
- * "While you were away": what Autopilot did on its own in the last week, what it wrote for the
- * user (waiting in the inbox), what it is still writing, and its checks. New since the last look first.
+ * "While you were away", a tab of the Autopilot card: what Autopilot did on its own in the last
+ * week, what it wrote for the user (waiting in the inbox), what it is still writing, and its checks.
+ * New since the last look first.
  */
 export default function AwayPanel({ view, onChanged }: { view: AwayView | null; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -103,14 +101,8 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
   const shownEarlier = all ? earlier : earlier.slice(0, fresh.length ? 3 : 6);
 
   return (
-    <section aria-labelledby="away-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-center gap-3">
-        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white shadow-sm">
-          <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 8v4l3 2" /><path d="M3.05 11a9 9 0 1 1 .5 4" /><path d="M3 4v7h7" /></svg>
-        </span>
-        <h2 id="away-heading" className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">While you were away</h2>
-      </div>
-      <p className="mt-2 text-sm text-slate-600">
+    <div className="rounded-2xl border border-emerald-100 bg-white/90 px-4 py-3">
+      <p className="text-sm text-slate-600">
         {!view
           ? "Loading what Autopilot did…"
           : fresh.length
@@ -120,7 +112,7 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
               : "Autopilot hasn't done anything in the last week yet."}
       </p>
       {view?.paused ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Autopilot is paused, so it isn&rsquo;t starting anything on its own. Turn it back on in the Autopilot panel.</p>
+        <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Autopilot is paused, so it isn&rsquo;t starting anything on its own. Turn it back on in Settings.</p>
       ) : null}
 
       {fresh.length ? (
@@ -151,6 +143,6 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
           When it moves a session, sends a follow-up, writes a reply or builds a document for a goal, it shows up here, with an Undo where it changed something.
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }
