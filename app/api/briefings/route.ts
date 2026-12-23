@@ -42,7 +42,9 @@ export async function GET(request: Request) {
     // Only the newest briefing matters, and only while it is from the last day.
     const latestBriefing = runs.find((run) => run.kind === "briefing" && Date.now() - run.createdAt.getTime() < 20 * 3_600_000);
     // Autopilot has its own card, which shows its fixes live.
-    const others = runs.filter((run) => run.kind !== "briefing" && run.kind !== "autopilot").slice(0, 5);
+    // Only results of schedules the user still has (a removed evening wrap-up stops showing).
+    const listed = new Set(instructions.map((item) => item.id));
+    const others = runs.filter((run) => run.kind !== "briefing" && run.kind !== "autopilot" && run.instructionId && listed.has(run.instructionId)).slice(0, 5);
     return NextResponse.json({
       ok: true,
       briefing: instructionForClient(briefing),

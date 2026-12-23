@@ -186,9 +186,24 @@ export default function BriefingCard() {
 
   if (!loaded || !payload) return null;
   const briefingRun = payload.runs.find((run) => run.kind === "briefing");
-  // Autopilot's own results (checks, "a goal is at risk" alerts) are on the Autopilot card.
-  const otherRuns = payload.runs.filter((run) => run.kind !== "briefing" && run.kind !== "autopilot");
   const tz = briefingRun?.data?.timeZone || payload.briefing.timeZone;
+  // Only results of schedules still listed under Scheduled (a removed evening wrap-up disappears too).
+  // Autopilot's own results are on the Autopilot card.
+  const listed = new Set(payload.instructions.map((item) => item.id));
+  const scheduled = payload.runs.filter((run) => run.kind !== "briefing" && run.kind !== "autopilot" && run.instructionId && listed.has(run.instructionId));
+  const dayOf = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  const nowDate = new Date();
+  const today = dayOf(nowDate);
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(nowDate);
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(nowDate));
+  // Show what fits the time of day: the newest result from today (the morning briefing until the
+  // evening wrap-up arrives), and the weekly review only at the end of the week (Friday to Sunday).
+  const latestToday = scheduled.find((run) => run.kind !== "weekly_review" && dayOf(new Date(run.createdAt)) === today) ?? null;
+  const daily = latestToday && (!briefingRun || new Date(latestToday.createdAt) > new Date(briefingRun.createdAt)) ? latestToday : null;
+  const weekly = ["Fri", "Sat", "Sun"].includes(weekday)
+    ? scheduled.find((run) => run.kind === "weekly_review" && nowDate.getTime() - new Date(run.createdAt).getTime() < 3 * 86_400_000) ?? null
+    : null;
+  const otherRuns = [daily, weekly].filter((run): run is RunView => Boolean(run));
   const time = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
   // A long briefing is split into pages; a short one stays on one card.
@@ -279,10 +294,10 @@ export default function BriefingCard() {
     long = pages.length > 1 && items.length + reschedules.length + (email?.replies.length ?? 0) > 3;
   }
 
-  // Every scheduled result (the morning briefing, an evening wrap-up, the weekly review) shares one
-  // space, with a tab for each. With no briefing yet today, its tab offers "Plan my day now".
+  // One card for the time of day, plus a tab for the weekly review at the end of the week. With no
+  // briefing yet this morning, it offers "Plan my day now".
   const tabs = [
-    ...(briefingRun || payload.briefing.enabled ? [{ id: briefingRun?.id ?? "briefing", label: "Morning briefing", at: briefingRun?.createdAt ?? null }] : []),
+    ...(daily ? [] : briefingRun ? [{ id: briefingRun.id, label: "Morning briefing", at: briefingRun.createdAt }] : payload.briefing.enabled && hour < 17 ? [{ id: "briefing", label: "Morning briefing", at: null }] : []),
     ...otherRuns.map((run) => ({ id: run.id, label: runLabel(run, payload.instructions), at: run.createdAt })),
   ];
   const current = tabs.find((tab) => tab.id === selected) ?? tabs[0] ?? null;
