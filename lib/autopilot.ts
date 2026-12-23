@@ -56,7 +56,7 @@ export const PERMISSION_OF: Partial<Record<string, AutoKind>> = {
 };
 
 /** Switches that are on unless the user turns them off. */
-export const SWITCHES = ["recovery", "react", "alerts", "replies", "outreach", "fromEmail"] as const;
+export const SWITCHES = ["recovery", "react", "alerts", "replies", "outreach", "fromEmail", "developments"] as const;
 export type Switch = (typeof SWITCHES)[number];
 
 /** How often Autopilot builds a document for a goal that needs one: never, at most once a week, or with each daily check. */
@@ -79,6 +79,8 @@ export type AutopilotSettings = {
   outreach: boolean;
   /** Start the document an email asks for (a proposal, a brief, slides). */
   fromEmail: boolean;
+  /** When something new happens for a goal (a reply, an event done, a file, a conversation) and it now needs a deliverable, start it. */
+  developments: boolean;
   /** Build briefs, researched documents and presentations for goals that need them. */
   documents: DocumentMode;
   /** When the user last looked at "While you were away". */

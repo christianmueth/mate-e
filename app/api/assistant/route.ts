@@ -8,6 +8,8 @@ import { CHAT_MODE, CHAT_ORIGIN, latestChatId, loadChatTurns, readChatId, type S
 import { AssistantUnavailableError, runAssistant, type ActionCard, type ChatTurn } from "@/lib/assistant/run";
 import { safeTimeZone } from "@/lib/assistant/time";
 import { getTutorChatEntitlement } from "@/lib/subscriptionAccess";
+import { attachedText, ContextFileError, MAX_FILES_PER_MESSAGE, saveContextFiles } from "@/lib/contextFiles";
+import { markGoalChanged } from "@/lib/goalBrief";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,20 +31,34 @@ export async function GET(request: Request) {
     const asked = params.get("project") === project.id ? readChatId(params.get("chat")) : null;
     const chatId = asked ?? (await latestChatId(user.id, project.id)) ?? crypto.randomUUID();
     const [turns, entitlement] = await Promise.all([loadChatTurns(user.id, project.id, chatId, 50), getTutorChatEntitlement(clerkUserId)]);
-    return NextResponse.json({ ok: true, project, chatId, turns: await serializeTurns(user.id, turns), entitlement });
+    const serialized = await serializeTurns(user.id, turns);
+    // The goal the chat is about: the latest turn's.
+    const goalId = [...serialized].reverse().find((turn) => turn.goalId)?.goalId ?? null;
+    const goal = goalId ? await prisma.planTask.findFirst({ where: { id: goalId, userId: user.id, projectId: project.id, deletedAt: null }, select: { id: true, title: true } }) : null;
+    return NextResponse.json({ ok: true, project, chatId, turns: serialized, goal, entitlement });
   } catch (error) {
     console.error("[Assistant] GET failed:", error);
     return NextResponse.json({ ok: false, error: "Unable to load the conversation." }, { status: 500 });
   }
 }
 
-// POST /api/assistant — { message, timeZone, chatId? } runs the assistant on the active project.
+// POST /api/assistant — { message, timeZone, chatId?, goalId?, attachments?: [{ url, name }] } runs the
+// assistant on the active project. With goalId the chat is about that goal; attached files (uploaded to
+// Blob by the browser) are read, kept as text for the goal or project, and sent with the message.
 export async function POST(request: Request) {
   try {
     const { userId: clerkUserId } = await auth();
     if (!clerkUserId) return NextResponse.json({ ok: false, error: "Sign in to continue." }, { status: 401 });
-    const body = (await request.json().catch(() => ({}))) as { message?: unknown; timeZone?: unknown; chatId?: unknown };
-    const message = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
+    const body = (await request.json().catch(() => ({}))) as { message?: unknown; timeZone?: unknown; chatId?: unknown; goalId?: unknown; attachments?: unknown };
+    const uploads = Array.isArray(body.attachments)
+      ? body.attachments.flatMap((item) => {
+          const record = (item ?? {}) as { url?: unknown; name?: unknown };
+          return typeof record.url === "string" && typeof record.name === "string" ? [{ url: record.url, name: record.name }] : [];
+        })
+      : [];
+    if (uploads.length > MAX_FILES_PER_MESSAGE) return NextResponse.json({ ok: false, error: `Attach up to ${MAX_FILES_PER_MESSAGE} files at a time.` }, { status: 400 });
+    const typed = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
+    const message = typed || (uploads.length ? (uploads.length === 1 ? "Here is a file for this." : "Here are some files for this.") : "");
     if (!message) return NextResponse.json({ ok: false, error: "Type a message first." }, { status: 400 });
 
     const entitlement = await getTutorChatEntitlement(clerkUserId);
@@ -54,6 +70,23 @@ export async function POST(request: Request) {
     if (!user) return NextResponse.json({ ok: false, error: "Storage is unavailable." }, { status: 503 });
     const project = await getActiveWorkspaceProject(user.id);
     const chatId = readChatId(body.chatId) ?? (await latestChatId(user.id, project.id)) ?? crypto.randomUUID();
+    // A goal of this project (not a step of one) the chat is about.
+    const goal = typeof body.goalId === "string" && body.goalId
+      ? await prisma.planTask.findFirst({ where: { id: body.goalId, userId: user.id, projectId: project.id, parentId: null, deletedAt: null }, select: { id: true, title: true } })
+      : null;
+    let files: Array<{ id: string; name: string }> = [];
+    let unreadable: string[] = [];
+    if (uploads.length) {
+      try {
+        const result = await saveContextFiles(user.id, project.id, goal?.id ?? null, uploads);
+        files = result.saved.map((file) => ({ id: file.id, name: file.name }));
+        unreadable = result.unreadable;
+      } catch (error) {
+        if (error instanceof ContextFileError) return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
+        throw error;
+      }
+      if (!files.length) return NextResponse.json({ ok: false, error: `Mate-E couldn't find any text in ${unreadable.join(", ")}. A scanned PDF has none: try the original document.` }, { status: 400 });
+    }
     const [previous, clerkUser] = await Promise.all([loadChatTurns(user.id, project.id, chatId, 6), currentUser().catch(() => null)]);
     const history: ChatTurn[] = previous.flatMap((turn) => [
       ...(turn.prompt ? [{ role: "user" as const, content: turn.prompt }] : []),
@@ -70,6 +103,11 @@ export async function POST(request: Request) {
       history,
       timeZone: safeTimeZone(body.timeZone),
       email,
+      focusGoalId: goal?.id ?? null,
+      attachments: [
+        await attachedText(user.id, files.map((file) => file.id)),
+        unreadable.length ? `(No text could be read from ${unreadable.join(", ")}: tell the user.)` : "",
+      ].filter(Boolean).join("\n\n"),
     });
 
     const saved = await prisma.reasoningRun.create({
@@ -87,10 +125,14 @@ export async function POST(request: Request) {
           actionIds: result.actions.map((action) => action.id),
           toolCalls: result.toolCallsUsed,
           suggestions: result.suggestions.map((item) => ({ ...item, taskId: null })),
+          ...(goal ? { goalId: goal.id } : {}),
+          ...(files.length ? { attachments: files } : {}),
         } as Prisma.InputJsonValue,
       },
       select: { id: true, createdAt: true },
     });
+    // Talking about a goal (or giving it a file) can change what it needs: its running summary is rewritten.
+    if (goal) await markGoalChanged(user.id, goal.id, true);
 
     return NextResponse.json({
       ok: true,
@@ -102,6 +144,8 @@ export async function POST(request: Request) {
         actions: result.actions,
         suggestions: result.suggestions.map((item) => ({ ...item, taskId: null })),
         createdAt: saved.createdAt.toISOString(),
+        goalId: goal?.id ?? null,
+        attachments: files,
       },
       entitlement: await getTutorChatEntitlement(clerkUserId),
     });
@@ -125,7 +169,21 @@ async function serializeTurns(userId: string, turns: StoredTurn[]) {
     createdAt: turn.createdAt.toISOString(),
     actions: readActionIds(turn.metadata).map((id) => cards.get(id)).filter((action): action is ActionCard => Boolean(action)),
     suggestions: readSuggestions(turn.metadata),
+    goalId: readMeta(turn.metadata).goalId,
+    attachments: readMeta(turn.metadata).attachments,
   }));
+}
+
+/** The goal a turn was about, and the files attached to it. */
+function readMeta(metadata: Prisma.JsonValue) {
+  const record = metadata && typeof metadata === "object" && !Array.isArray(metadata) ? (metadata as { goalId?: unknown; attachments?: unknown }) : {};
+  const attachments = Array.isArray(record.attachments)
+    ? record.attachments.flatMap((item) => {
+        const file = (item ?? {}) as { id?: unknown; name?: unknown };
+        return typeof file.id === "string" && typeof file.name === "string" ? [{ id: file.id, name: file.name }] : [];
+      })
+    : [];
+  return { goalId: typeof record.goalId === "string" ? record.goalId : null, attachments };
 }
 
 export type StoredSuggestion = { title: string; due: string | null; taskId: string | null };

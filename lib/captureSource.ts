@@ -16,7 +16,7 @@ function captionText(raw: string) {
   return cleanText(raw.split(/\r?\n/).filter((row) => !/^(WEBVTT.*|\d+|.*-->.*)$/.test(row.trim())).join(" ").replace(/<[^>]+>/g, ""));
 }
 
-async function extractPdfTextFromBuffer(buf: Buffer): Promise<string> {
+export async function extractPdfTextFromBuffer(buf: Buffer): Promise<string> {
   try {
     const pdfParse = (await import('pdf-parse/lib/pdf-parse.js')).default;
     console.log("[StudyNotes/PDF] Starting extraction, buffer size:", buf.length);
@@ -36,7 +36,7 @@ async function extractPdfTextFromBuffer(buf: Buffer): Promise<string> {
   }
 }
 
-async function extractPptxTextFromBuffer(buf: Buffer): Promise<string> {
+export async function extractPptxTextFromBuffer(buf: Buffer): Promise<string> {
   try {
     console.log("[StudyNotes/PPTX] Starting extraction, buffer size:", buf.length);
     const JSZip = (await import("jszip")).default;

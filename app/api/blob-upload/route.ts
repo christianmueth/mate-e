@@ -38,6 +38,9 @@ export async function POST(request: Request) {
           allowedContentTypes: [
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            // Word documents and notes given to the assistant.
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "text/markdown",
             // Data files Mate-E can chart from.
             "text/csv",
             "text/tab-separated-values",

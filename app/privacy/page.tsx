@@ -22,7 +22,7 @@ export default function PrivacyPage() {
         <h2>Information we collect</h2>
         <ul>
           <li><strong>Account information:</strong> your name, email address and profile picture, and sign-in identifiers from our authentication provider (including Google, if you sign in with Google).</li>
-          <li><strong>Content you create:</strong> projects, tasks, plans, notes, calendar events, scheduled instructions, follow-ups, documents, whiteboards, uploads and your conversations with the assistant.</li>
+          <li><strong>Content you create:</strong> projects, tasks, plans, notes, calendar events, scheduled instructions, follow-ups, documents, whiteboards, uploads and your conversations with the assistant. When you attach a file in the assistant, Mate-E reads it once, keeps its text with your project so the assistant and Autopilot can use it, and deletes the uploaded file.</li>
           <li><strong>Google Calendar data, if you connect it:</strong> your calendars and the events on them (titles, times, descriptions and links). See &ldquo;Google user data&rdquo; below.</li>
           <li><strong>Gmail data, if you connect it:</strong> messages with the people you are waiting on in your follow-ups, and emails you choose to send from Mate-E. Mate-E stores which email thread belongs to a follow-up and when a reply arrived, not the content of your email; a message you schedule is kept only until it is sent or you cancel it. See &ldquo;Google user data&rdquo; below.</li>
           <li><strong>Payment information:</strong> if you subscribe, our payment processor (Stripe) collects your card details. We receive only your subscription status and billing identifiers, never your full card number.</li>

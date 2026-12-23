@@ -7,7 +7,7 @@ import Skeleton from "@/components/Skeleton";
 import SectionIcon from "@/components/SectionIcon";
 import ContactInput from "@/components/ContactInput";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
-import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
+import { DISCUSS_GOAL_EVENT, TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import ConflictNotice, { type ConflictReport } from "@/components/calendar/ConflictNotice";
 import { confirmDialog } from "@/components/AppDialog";
 
@@ -36,6 +36,10 @@ type Goal = {
   position: number;
   progress: Progress;
   drafts?: Array<{ id: string; title: string; href: string; kind?: "document" | "presentation" }>;
+  /** Its running summary: where it stands, what happened lately, what it needs next. */
+  brief?: { summary: string; latest: string[]; needed: Array<{ what: string; kind: string; why: string }> } | null;
+  /** Files attached for it in the assistant. */
+  files?: number;
 };
 
 type CheckIn = { eventId: string; goalId: string; goalTitle: string; title: string; date: string; start: string; end: string };
@@ -331,6 +335,41 @@ export default function GoalsCard() {
   );
 }
 
+/** What the goal needs now, from its running summary; opens to where it stands and what changed. */
+function GoalBriefLine({ goal }: { goal: Goal }) {
+  const brief = goal.brief;
+  const files = goal.files ?? 0;
+  const filesText = files ? `${files} file${files === 1 ? "" : "s"}` : "";
+  if (!brief?.summary && !brief?.needed.length) {
+    return filesText ? <p className="mt-1 text-xs text-slate-500">{filesText} for Mate-E to use</p> : null;
+  }
+  const first = brief.needed[0];
+  return (
+    <details className="mt-1.5 rounded-xl border border-indigo-100 bg-indigo-50/50 px-2.5 py-1.5 text-xs">
+      <summary className="cursor-pointer text-indigo-950 marker:text-indigo-400">
+        {first ? <><span className="font-semibold">Needed now:</span> {first.what}</> : <span className="font-semibold">Where it stands</span>}
+        {filesText ? <span className="text-indigo-700/80"> · {filesText}</span> : null}
+      </summary>
+      <div className="mt-1.5 space-y-1.5 text-slate-700">
+        {brief.summary ? <p>{brief.summary}</p> : null}
+        {brief.latest.length ? (
+          <div>
+            <p className="font-semibold text-slate-900">Latest</p>
+            <ul className="list-disc space-y-0.5 pl-4">{brief.latest.map((item) => <li key={item}>{item}</li>)}</ul>
+          </div>
+        ) : null}
+        {brief.needed.length ? (
+          <div>
+            <p className="font-semibold text-slate-900">Needed next</p>
+            <ul className="list-disc space-y-0.5 pl-4">{brief.needed.map((need) => <li key={need.what}>{need.what}{need.why ? <span className="text-slate-500"> · {need.why}</span> : null}</li>)}</ul>
+          </div>
+        ) : null}
+        <p className="text-[11px] text-slate-500">Mate-E updates this as you finish events, people reply, and you talk about the goal or attach files.</p>
+      </div>
+    </details>
+  );
+}
+
 function byGoal(items: Waiting[]) {
   const grouped: Record<string, Waiting[]> = {};
   for (const item of items) (grouped[item.taskId] ??= []).push(item);
@@ -405,10 +444,19 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
             ))}
           </p>
         ) : null}
+        <GoalBriefLine goal={goal} />
         <p className="mt-1.5 text-xs text-slate-600">
           {progress.next ? <>Next event: {shortDate(progress.next.start)}, {shortTime(progress.next.start)}</> : "No upcoming event."}
         </p>
         <div className="button-row -mt-1.5 flex flex-nowrap gap-1.5 whitespace-nowrap [&>*]:shrink-0">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent(DISCUSS_GOAL_EVENT, { detail: { goalId: goal.id, title: goal.title } }))}
+            title="Talk it through with Mate-E, and attach files it should use for this goal"
+            className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-900 hover:border-teal-400"
+          >
+            Discuss
+          </button>
           <button type="button" onClick={onEvent} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
             + Event
           </button>

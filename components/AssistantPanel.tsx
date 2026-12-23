@@ -10,7 +10,8 @@ import ChatHistoryMenu from "@/components/ChatHistoryMenu";
 import HandoffSheet from "@/components/HandoffSheet";
 import MarkdownText from "@/components/MarkdownText";
 import { trackClientEvent } from "@/lib/clientAnalytics";
-import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
+import { upload } from "@vercel/blob/client";
+import { DISCUSS_GOAL_EVENT, TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import type { TutorChatEntitlement } from "@/lib/subscriptionAccess";
 
 type ActionCard = {
@@ -30,7 +31,28 @@ type Turn = {
   suggestions?: Suggestion[];
   createdAt: string;
   pending?: boolean;
+  goalId?: string | null;
+  attachments?: Array<{ id?: string; name: string }>;
 };
+
+type Focus = { id: string; title: string };
+type Attachment = { key: string; name: string; status: "uploading" | "ready"; url?: string };
+
+/** Files the assistant reads, with the type the upload step allows (Windows calls a CSV "Excel"). */
+const FILE_TYPES: Record<string, string> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  tab: "text/tab-separated-values",
+  json: "application/json",
+  txt: "text/plain",
+  md: "text/markdown",
+};
+const MAX_ATTACHMENTS = 3;
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 type QuickAction = { label: string; prompt: string };
 
@@ -69,6 +91,15 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
   const [turnMenuOpen, setTurnMenuOpen] = useState(false);
   const [handoff, setHandoff] = useState<"plan" | "capture" | null>(null);
   const turnMenuRef = useRef<HTMLDivElement>(null);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const focusRef = useRef<Focus | null>(null);
+  const turnsRef = useRef<Turn[]>([]);
+  useEffect(() => {
+    focusRef.current = focus;
+    turnsRef.current = turns;
+  }, [focus, turns]);
   useEffect(() => {
     if (!turnMenuOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -97,10 +128,11 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
     try {
       const query = wanted ? `?${new URLSearchParams({ chat: wanted.chatId, project: wanted.projectId })}` : "";
       const response = await fetch(`/api/assistant${query}`, { cache: "no-store" });
-      const data = (await response.json()) as { ok?: boolean; project?: { id: string }; chatId?: string; turns?: Turn[]; entitlement?: TutorChatEntitlement; error?: string };
+      const data = (await response.json()) as { ok?: boolean; project?: { id: string }; chatId?: string; turns?: Turn[]; goal?: Focus | null; entitlement?: TutorChatEntitlement; error?: string };
       if (request !== loadRef.current) return;
       if (!data.ok) throw new Error(data.error || "Couldn't load the conversation.");
       setTurns(data.turns || []);
+      setFocus(data.goal ?? null);
       setEntitlement(data.entitlement || null);
       if (data.project && data.chatId) setChat({ projectId: data.project.id, chatId: data.chatId });
     } catch (error) {
@@ -126,35 +158,95 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
     }
   }, [chat]);
 
-  /** An empty chat. Nothing is saved until the first message. */
-  function startNewChat() {
+  /** An empty chat, about a goal or not. Nothing is saved until the first message. */
+  const startNewChat = useCallback((about: Focus | null = null) => {
     setTurns([]);
+    setFocus(about);
     setChat((current) => (current ? { ...current, chatId: crypto.randomUUID() } : current));
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // "Discuss" on a goal: a conversation about that goal (a new one, unless this one already is).
+  useEffect(() => {
+    const onDiscuss = (event: Event) => {
+      const detail = (event as CustomEvent<{ goalId?: string; title?: string }>).detail;
+      if (!detail?.goalId) return;
+      const about = { id: detail.goalId, title: detail.title || "This goal" };
+      if (focusRef.current?.id === about.id) {
+        inputRef.current?.focus({ preventScroll: true });
+      } else if (turnsRef.current.length) {
+        startNewChat(about);
+      } else {
+        setFocus(about);
+        inputRef.current?.focus({ preventScroll: true });
+      }
+      document.getElementById("assistant")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    window.addEventListener(DISCUSS_GOAL_EVENT, onDiscuss);
+    return () => window.removeEventListener(DISCUSS_GOAL_EVENT, onDiscuss);
+  }, [startNewChat]);
+
+  /** Upload picked files to storage; the server reads them when the message is sent. */
+  async function attach(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (fileRef.current) fileRef.current.value = "";
+    if (!picked.length) return;
+    if (attachments.length + picked.length > MAX_ATTACHMENTS) {
+      toast.error(`Attach up to ${MAX_ATTACHMENTS} files at a time.`);
+      return;
+    }
+    for (const file of picked) {
+      const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+      const contentType = FILE_TYPES[extension];
+      if (!contentType) {
+        toast.error(`${file.name}: Mate-E reads PDF, Word, PowerPoint, Excel, CSV, JSON and text files.`);
+        continue;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(`${file.name} is over 15MB.`);
+        continue;
+      }
+      const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      setAttachments((current) => [...current, { key, name: file.name, status: "uploading" }]);
+      try {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-80);
+        const blob = await upload(`uploads/assistant/${Date.now()}-${safeName}`, file, { access: "public", contentType, handleUploadUrl: "/api/blob-upload", multipart: file.size > 10 * 1024 * 1024 });
+        setAttachments((current) => current.map((item) => (item.key === key ? { ...item, status: "ready", url: blob.url } : item)));
+      } catch {
+        setAttachments((current) => current.filter((item) => item.key !== key));
+        toast.error(`${file.name} didn't upload. Try again.`);
+      }
+    }
   }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [turns.length]);
 
+  const uploading = attachments.some((item) => item.status === "uploading");
   const send = useCallback(async (text: string) => {
+    const files = attachments.filter((item) => item.status === "ready" && item.url);
     const message = text.trim();
-    if (!message || sending) return;
+    if ((!message && !files.length) || sending || uploading) return;
     const pendingId = `pending-${Date.now()}`;
-    setTurns((current) => [...current, { id: pendingId, message, reply: "", actions: [], createdAt: new Date().toISOString(), pending: true }]);
+    const shown = message || (files.length === 1 ? "Here is a file for this." : "Here are some files for this.");
+    setTurns((current) => [...current, { id: pendingId, message: shown, reply: "", actions: [], createdAt: new Date().toISOString(), pending: true, attachments: files.map((item) => ({ name: item.name })) }]);
     setDraft("");
     setSending(true);
     try {
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, timeZone, chatId: chat?.chatId }),
+        body: JSON.stringify({ message, timeZone, chatId: chat?.chatId, goalId: focus?.id ?? null, attachments: files.map((item) => ({ url: item.url, name: item.name })) }),
       });
       const data = (await response.json().catch(() => null)) as { ok?: boolean; turn?: Turn; error?: string; entitlement?: TutorChatEntitlement } | null;
       if (data?.entitlement) setEntitlement(data.entitlement);
       if (!response.ok || !data?.ok || !data.turn) throw new Error(data?.error || "Mate-E couldn't finish that.");
       setTurns((current) => current.map((turn) => (turn.id === pendingId ? data.turn! : turn)));
+      setAttachments((current) => current.filter((item) => !files.some((file) => file.key === item.key)));
       if (data.turn.actions.some((action) => action.status === "APPLIED")) notifyChanged(router);
+      // The goal's summary is rewritten in the background: show it on the goal once it's ready.
+      if (focus) window.setTimeout(() => window.dispatchEvent(new Event(TASKS_CHANGED_EVENT)), 15_000);
     } catch (error) {
       setTurns((current) => current.filter((turn) => turn.id !== pendingId));
       setDraft(message);
@@ -162,7 +254,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
     } finally {
       setSending(false);
     }
-  }, [chat?.chatId, router, sending, timeZone]);
+  }, [attachments, chat?.chatId, focus, router, sending, timeZone, uploading]);
 
   useEffect(() => {
     if (!starterPrompt || loading || entitlement?.locked || handledStarterRef.current === starterPrompt) return;
@@ -225,8 +317,8 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
         <div className="ml-auto flex items-center gap-1.5">
           <button
             type="button"
-            onClick={startNewChat}
-            disabled={loading || sending || !turns.length}
+            onClick={() => startNewChat()}
+            disabled={loading || sending || (!turns.length && !focus)}
             className="whitespace-nowrap rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             New chat
@@ -235,11 +327,13 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
             currentId={chat?.chatId ?? null}
             disabled={loading || sending}
             onOpen={(chatId) => chat && chatId !== chat.chatId && void loadChat({ ...chat, chatId })}
-            onDeleted={(chatId) => (chatId === "all" || chatId === chat?.chatId) && startNewChat()}
+            onDeleted={(chatId) => {
+              if (chatId === "all" || chatId === chat?.chatId) startNewChat();
+            }}
           />
         </div>
       </div>
-      <p className="mt-2 text-sm text-slate-600">Think it through, then act: it can add and move tasks and book time, with Undo.</p>
+      <p className="mt-2 text-sm text-slate-600">Think it through, then act: it can add and move tasks and book time, with Undo. Attach a spreadsheet, PDF or document to work from it.</p>
 
       {entitlement ? (
         <div className={locked
@@ -262,6 +356,10 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
       <div className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
         {loading ? (
           <Skeleton label="Loading conversation…" rows={2} className="" />
+        ) : turns.length === 0 && focus ? (
+          <p className="text-sm text-slate-600">
+            Talk through &ldquo;{focus.title}&rdquo;: what changed, what to do next, or attach files for it (a spreadsheet to analyse, a document to summarise). Mate-E keeps this goal&rsquo;s summary up to date from what you share, and Autopilot works from it.
+          </p>
         ) : turns.length === 0 ? (
           <p className="text-sm text-slate-600">
             Try “Give me ideas to get my first 10 customers”, “I’m stuck on the pricing page, help me think”, or one of the quick actions below.
@@ -269,7 +367,18 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
         ) : (
           turns.map((turn) => (
             <div key={turn.id} className="ai-rise space-y-2">
-              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-slate-900 to-teal-800 px-4 py-2 text-sm text-white">{turn.message}</div>
+              <div className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-slate-900 to-teal-800 px-4 py-2 text-sm text-white">
+                {turn.message}
+                {turn.attachments?.length ? (
+                  <span className="mt-1.5 flex flex-wrap gap-1">
+                    {turn.attachments.map((file, index) => (
+                      <span key={`${file.name}-${index}`} className="rounded-full bg-white/15 px-2 py-0.5 text-xs">
+                        <PaperclipIcon /> {file.name}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+              </div>
               {turn.pending ? (
                 <p className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="ai-dots"><i /><i /><i /></span><span className="ai-shimmer">Working on it…</span></p>
               ) : (
@@ -312,6 +421,25 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
         ))}
       </div>
 
+      {focus || attachments.length ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+          {focus ? (
+            <span className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 py-1 pl-3 pr-1 text-teal-950">
+              <span className="truncate">About the goal: <span className="font-semibold">{focus.title}</span></span>
+              <button type="button" onClick={() => setFocus(null)} aria-label="Stop talking about this goal" title="Talk about the whole project instead" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-teal-800 hover:bg-teal-100">×</button>
+            </span>
+          ) : null}
+          {attachments.map((item) => (
+            <span key={item.key} className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-slate-200 bg-white py-1 pl-2.5 pr-1 text-slate-800">
+              <PaperclipIcon />
+              <span className="truncate">{item.name}</span>
+              {item.status === "uploading" ? <span className="text-slate-500">uploading…</span> : null}
+              <button type="button" onClick={() => setAttachments((current) => current.filter((file) => file.key !== item.key))} aria-label={`Remove ${item.name}`} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100">×</button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <form
         className="mt-3 flex items-end gap-2"
         onSubmit={(event) => {
@@ -319,6 +447,17 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           void send(draft);
         }}
       >
+        <input ref={fileRef} type="file" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.csv,.tsv,.json,.txt,.md" onChange={(event) => void attach(event.target.files)} />
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={locked || sending || attachments.length >= MAX_ATTACHMENTS}
+          aria-label="Attach files"
+          title="Attach a spreadsheet, PDF, Word document, slides or notes"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <PaperclipIcon size={18} />
+        </button>
         <div className={`ai-composer min-w-0 flex-1 ${sending ? "ai-composer-busy" : ""}`}>
         <textarea
           ref={inputRef}
@@ -332,14 +471,14 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
           }}
           rows={2}
           disabled={locked}
-          placeholder="Tell Mate-E what to do…"
+          placeholder={focus ? `Ask about \u201c${focus.title.slice(0, 40)}${focus.title.length > 40 ? "\u2026" : ""}\u201d, or attach a file…` : "Tell Mate-E what to do…"}
           aria-label="Message Mate-E"
           className="block min-h-[3rem] w-full resize-y rounded-[0.95rem] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none"
         />
         </div>
         <button
           type="submit"
-          disabled={sending || locked || !draft.trim()}
+          disabled={sending || locked || uploading || (!draft.trim() && !attachments.some((item) => item.status === "ready"))}
           className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           {sending ? "Working…" : "Send"}
@@ -379,6 +518,14 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
       </div>
       {handoff ? <HandoffSheet type={handoff} timeZone={timeZone} chatId={chat?.chatId ?? null} onClose={() => setHandoff(null)} /> : null}
     </section>
+  );
+}
+
+function PaperclipIcon({ size = 12 }: { size?: number }) {
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="inline-block shrink-0 align-[-2px]">
+      <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+    </svg>
   );
 }
 

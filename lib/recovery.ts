@@ -327,6 +327,10 @@ async function prepareStep(step: QueueStep, now: Date) {
 export async function processRecoveryQueue(budgetMs = 50_000, userId?: string, now = new Date()) {
   const started = Date.now();
   const mine = userId ? { userId } : {};
+  // Goals where something happened get their running summary rewritten first: a new need it finds
+  // is queued as work, which this same tick can then start.
+  const { refreshStaleBriefs } = await import("@/lib/goalBrief");
+  await refreshStaleBriefs(userId ? 1 : 3, userId).catch((error) => console.warn("[recovery] summaries failed:", error instanceof Error ? error.message : error));
   // A worker that stopped mid-draft lets go after ten minutes.
   await prisma.autopilotStep.updateMany({ where: { ...mine, status: "DRAFTING", claimedAt: { lt: new Date(now.getTime() - 10 * 60_000) } }, data: { status: "PREPARING", claimedAt: null } });
   const queued = await prisma.autopilotStep.findMany({ where: { ...mine, status: "PREPARING" }, orderBy: { createdAt: "asc" }, take: 20, select: { id: true, userId: true, goalId: true, kind: true, problem: true, payload: true } });
@@ -444,6 +448,10 @@ export async function resumeAfterReply(userId: string, followUpId: string, now =
     // A reply for the user to send back, written in the background (when they allow it).
     const { queueReplyDraft } = await import("@/lib/autopilotWork");
     await queueReplyDraft(userId, followUpId, now);
+    // What the goal needs may have changed with their answer.
+    const replied = await prisma.followUp.findFirst({ where: { id: followUpId, userId }, select: { taskId: true } });
+    const { markGoalChanged } = await import("@/lib/goalBrief");
+    await markGoalChanged(userId, replied?.taskId);
     await prisma.autopilotStep.updateMany({ where: { userId, recoveryKey: followUpId, status: { in: OPEN } }, data: { status: "EXPIRED", resolvedAt: now } });
     const plan = await prisma.autopilotStep.findFirst({ where: { userId, recoveryKey: followUpId, createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } }, orderBy: { createdAt: "desc" }, select: { goalId: true } });
     const remembered = await prisma.projectMemory.updateMany({ where: { userId, sourceRef: memoryRef(followUpId), deletedAt: null }, data: { deletedAt: now } });

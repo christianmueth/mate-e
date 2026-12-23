@@ -9,7 +9,9 @@ import { shortDate, STATUS_ORDER, type AssessedGoal, type AutopilotSettings, typ
  *     the project knows), and the document their email asks for (a proposal, a brief, slides);
  *   - an email to someone from the project's memory who could help a goal that isn't moving;
  *   - a brief, researched document, presentation or email draft for a goal that needs one, on the
- *     user's schedule (with each daily check, or at most once a week).
+ *     user's schedule (with each daily check, or at most once a week);
+ *   - what a goal newly needs as the work develops: when its running summary (lib/goalBrief.ts) finds
+ *     a new deliverable after a reply, an event, a file or a conversation, it is started right away.
  * Emails always wait in the approval inbox: nothing here is sent without the user pressing Send.
  * Documents are written by a background research job (lib/agents.ts) and saved as drafts on the goal.
  * Each kind can be turned off in the Autopilot panel.
@@ -156,9 +158,12 @@ export async function autopilotPaused(userId: string) {
 async function startDocumentJob(userId: string, input: { goalId: string; projectId: string; kind: DocumentKind; what: string; research: boolean; why?: string; timeZone: string }) {
   const goal = await prisma.planTask.findFirst({ where: { id: input.goalId, userId, deletedAt: null }, select: { title: true, dueAt: true } });
   if (!goal) return { jobId: null, note: "The goal is gone." };
+  const files = await prisma.contextFile.count({ where: { userId, deletedAt: null, OR: [{ goalId: input.goalId }, { projectId: input.projectId, goalId: null }] } });
   const instruction = [
     `Autopilot: ${DOCUMENT_JOBS[input.kind]} for the goal \u201c${goal.title}\u201d${goal.dueAt ? ` (due ${shortDate(goal.dueAt, input.timeZone)})` : ""}.`,
     input.what,
+    "Build on the goal's running summary in the context.",
+    files ? "Read the goal's files with read_file and use their facts and numbers." : "",
     input.research ? "Search the web where current facts are needed and cite the sources." : "Work from the project's own goals, notes and memory; search the web only if a fact is missing.",
     "Use [placeholders] for anything not known; never invent names, numbers or commitments.",
   ].filter(Boolean).join(" ");
@@ -186,8 +191,25 @@ async function prepareDocument(step: QueueStep, settings: AutopilotSettings, now
   });
   if (!goal) return { status: "EXPIRED", resolvedAt: now };
   const timeZone = await zoneOf(step.userId);
+  const need = readNeed(step.payload.need);
+  if (need) {
+    // The goal's running summary already said what is needed: no second decision.
+    const kind: DocumentKind = need.kind === "analysis" ? "brief" : isDocumentKind(need.kind) ? need.kind : "brief";
+    const what = need.kind === "analysis"
+      ? `${need.what}. Analyse the numbers in the goal's files: the key findings first, with 1 to 3 charts of the figures that matter.`
+      : need.what;
+    const label = need.kind === "analysis" ? "analysis" : DOCUMENT_LABELS[kind];
+    const started = await startDocumentJob(step.userId, { goalId: goal.id, projectId: goal.projectId, kind, what, research: false, timeZone });
+    if (!started.jobId) return { status: "EXPIRED", resolvedAt: now, detail: started.note ? `Couldn't start the ${label}: ${started.note}`.slice(0, 600) : null };
+    return {
+      status: "APPLIED", auto: true, resolvedAt: now,
+      title: `Writing ${label === "analysis" ? "an analysis" : `a ${label}`} for \u201c${goal.title}\u201d: ${need.what}`.slice(0, 200),
+      detail: need.why || null,
+      payload: { ...step.payload, prepare: null, jobId: started.jobId, documentKind: kind, label, research: false } as Prisma.InputJsonValue,
+    };
+  }
   const { buildAssistantContext } = await import("@/lib/assistant/context");
-  const context = await buildAssistantContext(step.userId, goal.projectId, timeZone).then((value) => value.text.slice(0, 5000)).catch(() => "");
+  const context = await buildAssistantContext(step.userId, goal.projectId, timeZone, now, { focusGoalId: goal.id }).then((value) => value.text.slice(0, 7000)).catch(() => "");
   const facts = [
     `Goal: ${goal.title}${goal.dueAt ? ` (due ${shortDate(goal.dueAt, timeZone)})` : ""}`,
     goal.description ? `Notes: ${goal.description.slice(0, 600)}` : "",
@@ -323,7 +345,7 @@ async function prepareReply(step: QueueStep, settings: AutopilotSettings, now: D
   if (!thread) return { status: "EXPIRED", resolvedAt: now };
   const timeZone = await zoneOf(step.userId);
   const { buildAssistantContext } = await import("@/lib/assistant/context");
-  const context = await buildAssistantContext(step.userId, followUp.task.projectId, timeZone).then((value) => value.text.slice(0, 5000)).catch(() => "");
+  const context = await buildAssistantContext(step.userId, followUp.task.projectId, timeZone, now, { focusGoalId: followUp.task.parentId ?? followUp.task.id }).then((value) => value.text.slice(0, 7000)).catch(() => "");
   const planned = await callLLMResult(
     [
       { role: "system", content: REPLY_PLAN_PROMPT },
@@ -370,6 +392,59 @@ async function prepareReply(step: QueueStep, settings: AutopilotSettings, now: D
     ].filter(Boolean).join(" ").slice(0, 600),
     payload: { ...step.payload, prepare: null, contactEmail: followUp.contactEmail, canSend, draft: { subject: draft.subject, message: draft.message, inThread: draft.inThread }, ...(document?.jobId ? { jobId: document.jobId, documentKind: document.kind, label } : {}) } as Prisma.InputJsonValue,
   };
+}
+
+// ---------------------------------------------------------------------------
+// What a goal newly needs, found by its running summary
+
+/** Documents Autopilot starts on its own for new needs, per user per day (each also uses a background job). */
+const MAX_NEED_WORK_PER_DAY = 2;
+/** A goal gets at most one of these every few days, however often its summary changes. */
+const NEED_GOAL_GAP_DAYS = 3;
+
+type NeedPayload = { what: string; kind: string; why: string; key: string };
+
+function readNeed(value: unknown): NeedPayload | null {
+  if (!value || typeof value !== "object") return null;
+  const need = value as Record<string, unknown>;
+  const what = clean(need.what, 240);
+  return what ? { what, kind: clean(need.kind, 20), why: clean(need.why, 240), key: clean(need.key, 80) } : null;
+}
+
+/**
+ * The goal's running summary found something new the user must produce (a proposal after a client's
+ * reply, an analysis of a file they attached): start it in the background, if the user allows
+ * Autopilot to act on new developments and to write documents. Never throws.
+ */
+export async function queueNeedWork(userId: string, goalId: string, need: { what: string; kind: string; why: string; key: string }, now = new Date()) {
+  try {
+    if (need.kind === "task") return false;
+    const settings = await (await import("@/lib/autopilot")).getSettings(userId);
+    if (!settings.developments || settings.documents === "off" || (await autopilotPaused(userId))) return false;
+    const goal = await prisma.planTask.findFirst({ where: { id: goalId, userId, deletedAt: null, status: { not: "DONE" } }, select: { id: true, title: true, projectId: true } });
+    if (!goal) return false;
+    const [recentForGoal, today, running] = await Promise.all([
+      prisma.autopilotStep.count({ where: { userId, goalId, kind: "document", createdAt: { gte: new Date(now.getTime() - NEED_GOAL_GAP_DAYS * DAY_MS) }, payload: { path: ["fromNeed"], equals: true } } }),
+      prisma.autopilotStep.count({ where: { userId, kind: "document", createdAt: { gte: new Date(now.getTime() - DAY_MS) }, payload: { path: ["fromNeed"], equals: true } } }),
+      prisma.agentJob.count({ where: { userId, goalId, status: { in: ["QUEUED", "RUNNING"] } } }),
+    ]);
+    if (recentForGoal || today >= MAX_NEED_WORK_PER_DAY || running) return false;
+    await prisma.autopilotStep.create({
+      data: {
+        userId, projectId: goal.projectId, goalId, kind: "document", status: "PREPARING",
+        problem: (need.why || "Something new came up").slice(0, 200),
+        title: `Preparing \u201c${need.what}\u201d for \u201c${goal.title}\u201d`.slice(0, 200),
+        detail: need.why ? need.why.slice(0, 600) : null,
+        payload: { prepare: "document", goalTitle: goal.title, need, fromNeed: true },
+      },
+    });
+    const { markNeedHandled } = await import("@/lib/goalBrief");
+    await markNeedHandled(userId, goalId, need.key);
+    return true;
+  } catch (error) {
+    console.warn("[autopilot] couldn't queue work for a new need:", error instanceof Error ? error.message : error);
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------

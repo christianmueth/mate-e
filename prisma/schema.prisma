@@ -64,6 +64,31 @@ model User {
   /// Autopilot (lib/autopilot.ts): which fixes it may make on its own. { auto: { reschedule?: boolean, book_time?: boolean, new_date?: boolean }, demoted?: string[] }
   autopilotSettings Json     @default("{}")
   autopilotSteps AutopilotStep[]
+  contextFiles   ContextFile[]
+}
+
+/// A file the user gave the assistant (a spreadsheet, a PDF, a Word document, slides, notes), kept as
+/// text so later chats, the goal's running summary, Autopilot and background jobs can use it. The
+/// uploaded file itself is deleted once its text is read (lib/contextFiles.ts).
+model ContextFile {
+  id        String    @id @default(cuid())
+  userId    String
+  projectId String
+  /// The goal it was attached for (a top-level PlanTask), or null for the whole project.
+  goalId    String?
+  name      String
+  /// data (csv, xlsx, json), pdf, docx, pptx, text
+  kind      String
+  text      String
+  chars     Int
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   WorkspaceProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  goal      PlanTask?        @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
+  @@index([userId, projectId, deletedAt, createdAt])
+  @@index([goalId])
 }
 
 /// A fix Autopilot found for a goal (lib/autopilot.ts): proposed for the user to approve, or
@@ -175,6 +200,7 @@ model WorkspaceProject {
   scheduledInstructions ScheduledInstruction[]
   scheduledRuns ScheduledRun[]
   aiRuns    AiRun[]
+  contextFiles ContextFile[]
 
   @@index([userId, deletedAt, updatedAt])
   @@index([goalId])
@@ -290,6 +316,12 @@ model PlanTask {
   source      String          @default("user") // user, ai
   position    Int             @default(0)
   completedAt DateTime?
+  /// A goal's running summary (lib/goalBrief.ts): where it stands, what happened lately and what the
+  /// user needs to produce next, rewritten as events are done, people reply, files arrive and the user talks about it.
+  brief       Json?
+  briefUpdatedAt DateTime?
+  /// Something new happened for this goal since the summary was written.
+  briefStaleAt DateTime?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   deletedAt   DateTime?
@@ -302,8 +334,10 @@ model PlanTask {
   events      CalendarEvent[]
   proposals   CalendarProposal[]
   followUps   FollowUp[]
+  contextFiles ContextFile[]
 
   @@index([userId, dueAt])
+  @@index([briefStaleAt])
   @@index([projectId, dueAt])
   @@index([projectId, status, position])
   @@index([parentId])

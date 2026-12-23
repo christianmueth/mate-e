@@ -82,7 +82,7 @@ export async function draftDocument(
   const notes = (input.notes ?? "").trim().slice(0, 1500);
   const recipient = input.template === "email" ? recipientOf(input.to, input.contactName) : null;
 
-  const context = await buildAssistantContext(userId, goal.projectId, input.timeZone);
+  const context = await buildAssistantContext(userId, goal.projectId, input.timeZone, new Date(), { focusGoalId: goal.id });
   let sources: Source[] = [];
   let findings = "";
   let researchNote: string | null = null;

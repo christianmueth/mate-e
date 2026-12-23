@@ -10,7 +10,7 @@ import AwayPanel, { type AwayView } from "@/components/AwayPanel";
 
 type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
 type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge";
-type Switch = "recovery" | "react" | "alerts" | "replies" | "outreach" | "fromEmail";
+type Switch = "recovery" | "react" | "alerts" | "replies" | "outreach" | "fromEmail" | "developments";
 type DocumentMode = "off" | "weekly" | "check";
 type Tab = "goals" | "away" | "settings";
 
@@ -403,6 +403,13 @@ export default function AutopilotCard() {
                   ))}
                 </div>
               </div>
+              <label className="mt-3 flex items-start gap-2 text-sm leading-6 text-slate-800">
+                <input type="checkbox" className="mt-1.5" checked={view.settings.developments !== false} disabled={view.settings.documents === "off"} onChange={(event) => void setSwitch("developments", event.target.checked)} />
+                <span>
+                  When something new comes up for a goal (a reply, an event done, a file you attach, a conversation about it) and it now needs a document, start it right away
+                  <span className="block text-xs leading-5 text-slate-500">At most one per goal every few days, and two a day in all.</span>
+                </span>
+              </label>
               <p className="mt-3 text-xs leading-5 text-slate-600">
                 Replies and emails wait in your inbox: none goes out until you press Send. Documents are saved as drafts on the goal, and each one uses one of your plan&rsquo;s background jobs for the day.
               </p>
