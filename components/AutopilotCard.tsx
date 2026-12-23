@@ -103,11 +103,13 @@ export default function AutopilotCard() {
   const [tab, setTab] = useState<Tab>("goals");
   const [away, setAway] = useState<AwayView | null>(null);
   const [seen, setSeen] = useState(false);
+  const [failed, setFailed] = useState(false);
   const picked = useRef(false);
 
   const load = useCallback(async () => {
     const data = (await fetch(`/api/autopilot?tz=${encodeURIComponent(browserTimeZone())}`, { cache: "no-store" }).then((response) => response.json()).catch(() => null)) as ({ ok?: boolean } & View) | null;
     if (data?.ok) setView(data);
+    setFailed(!data?.ok);
     const activity = (await fetch("/api/autopilot/away", { cache: "no-store" }).then((response) => response.json()).catch(() => null)) as ({ ok?: boolean } & AwayView) | null;
     if (activity?.ok) {
       setAway(activity);
@@ -184,7 +186,26 @@ export default function AutopilotCard() {
     window.dispatchEvent(new Event(SCHEDULES_CHANGED_EVENT));
   }
 
-  if (!view || (!view.goals.length && !away?.items.length)) return null;
+  if (!view) {
+    // Always keep Autopilot's place on the page: a quiet placeholder while it loads, a retry if it could not.
+    return (
+      <section aria-labelledby="autopilot-heading" className="ai-glow rounded-[1.75rem] border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-cyan-50 p-6 shadow-sm">
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
+          Autopilot
+        </p>
+        <h2 id="autopilot-heading" className="mt-1 text-lg font-semibold text-slate-950">Keeping your goals moving</h2>
+        {failed ? (
+          <p className="mt-3 text-sm text-slate-600">
+            Autopilot couldn&rsquo;t load just now.{" "}
+            <button type="button" onClick={() => void load()} className="font-medium text-emerald-800 hover:underline">Try again</button>
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-slate-500" aria-live="polite">Loading…</p>
+        )}
+      </section>
+    );
+  }
   const titleOf = (goalId: string) => view.goals.find((goal) => goal.id === goalId)?.title ?? "A goal";
   const counts = view.goals.reduce<Record<GoalStatus, number>>((sum, goal) => ({ ...sum, [goal.status]: sum[goal.status] + 1 }), { blocked: 0, at_risk: 0, stalled: 0, on_track: 0 });
   const goals = allGoals ? view.goals : view.goals.slice(0, GOALS_SHOWN);
