@@ -108,9 +108,12 @@ export default function ScheduledInstructionsCard() {
   }
 
   if (!payload) return null;
-  const { briefing, instructions, limit, emailWorks = false } = payload;
+  const { briefing, limit, emailWorks = false } = payload;
+  // Autopilot has its own card and settings at the top of the Do page, so it isn't listed here.
+  const instructions = payload.instructions.filter((item) => item.kind !== "autopilot");
   // The weekly review is built in, like the briefing, and doesn't count toward the limit.
-  const atLimit = instructions.filter((item) => item.kind === "custom").length >= limit;
+  const used = instructions.filter((item) => item.kind === "custom").length;
+  const atLimit = used >= limit;
 
   return (
     <section aria-labelledby="schedules-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
@@ -252,7 +255,7 @@ export default function ScheduledInstructionsCard() {
             Add a scheduled instruction
           </button>
           <span className="text-xs text-slate-500">
-            {instructions.length} of {limit} used{atLimit && limit === 1 ? ". Premium allows 10." : "."} You can also ask the assistant: &ldquo;Every Friday at 4pm, summarize my week.&rdquo;
+            {used} of {limit} used{atLimit && limit === 1 ? ". Premium allows 10." : "."} You can also ask the assistant: &ldquo;Every Friday at 4pm, summarize my week.&rdquo;
           </span>
         </div>
       )}
