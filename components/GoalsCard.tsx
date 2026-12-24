@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import Skeleton from "@/components/Skeleton";
+import ScrollList from "@/components/ScrollList";
 import SectionIcon from "@/components/SectionIcon";
 import ContactInput from "@/components/ContactInput";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
@@ -251,8 +252,7 @@ export default function GoalsCard() {
           No goals yet. Add what you want to achieve in this project, then put events for it on your calendar. Progress counts the events you check off.
         </p>
       ) : (
-        // A long list scrolls inside the card. The side padding keeps the buttons' hover glow from being cut off.
-        <div role="region" aria-label="Your goals" tabIndex={0} className="-mx-3 mt-3 max-h-[34rem] overflow-y-auto overflow-x-hidden px-3 focus-visible:outline-2 focus-visible:outline-teal-500">
+        <ScrollList label="Your goals" maxHeight="34rem" className="mt-3">
         <ul className="divide-y divide-slate-100">
           {openGoals.map((goal, index) => {
             const panel = open?.id === goal.id ? open.panel : null;
@@ -310,7 +310,7 @@ export default function GoalsCard() {
             );
           })}
         </ul>
-        </div>
+        </ScrollList>
       )}
 
       {achieved.length ? (

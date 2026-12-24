@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { browserTimeZone } from "@/components/BriefingCard";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { INBOX_CHANGED_EVENT } from "@/components/InboxCard";
+import ScrollList from "@/components/ScrollList";
 
 export type AwayItem = {
   id: string;
@@ -82,7 +83,6 @@ function Row({ item, busy, undo, hide }: { item: AwayItem; busy: string | null; 
  */
 export default function AwayPanel({ view, onChanged }: { view: AwayView | null; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
   // Dismissed here, so they go at once while the change saves.
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const [clearedAt, setClearedAt] = useState<string | null>(null);
@@ -130,7 +130,6 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
   const items = (view?.items ?? []).filter((item) => !gone.has(keyOf(item)) && (!clearedAt || item.at > clearedAt));
   const fresh = items.filter((item) => item.isNew);
   const earlier = items.filter((item) => !item.isNew);
-  const shownEarlier = all ? earlier : earlier.slice(0, fresh.length ? 3 : 6);
 
   return (
     <div className="rounded-2xl border border-emerald-100 bg-white/90 px-4 py-3">
@@ -154,6 +153,7 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
         <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Autopilot is paused, so it isn&rsquo;t starting anything on its own. Turn it back on in Settings.</p>
       ) : null}
 
+      <ScrollList label="What Autopilot did" maxHeight="26rem">
       {fresh.length ? (
         <div className="mt-3">
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-teal-800">New</h3>
@@ -163,19 +163,15 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
         </div>
       ) : null}
 
-      {shownEarlier.length ? (
+      {earlier.length ? (
         <div className="mt-3">
           {fresh.length ? <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Earlier this week</h3> : null}
           <ul className="divide-y divide-slate-100">
-            {shownEarlier.map((item) => <Row key={item.id} item={item} busy={busy} undo={(entry) => void undo(entry)} hide={hide} />)}
+            {earlier.map((item) => <Row key={item.id} item={item} busy={busy} undo={(entry) => void undo(entry)} hide={hide} />)}
           </ul>
-          {earlier.length > shownEarlier.length || all ? (
-            <button type="button" onClick={() => setAll((value) => !value)} className="mt-1 text-xs font-medium text-teal-800 hover:underline">
-              {all ? "Show less" : `Show all ${earlier.length}`}
-            </button>
-          ) : null}
         </div>
       ) : null}
+      </ScrollList>
 
       {view && !view.items.length && !clearedAt && !gone.size ? (
         <p className="mt-3 text-xs leading-5 text-slate-500">

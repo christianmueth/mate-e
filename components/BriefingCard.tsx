@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import CardCarousel, { ExpandableText, type CardPage } from "@/components/CardCarousel";
+import ScrollList from "@/components/ScrollList";
 import MarkdownText from "@/components/MarkdownText";
 import { OPEN_SCHEDULES_EVENT, TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { groupSlipped, splitReviewGoals } from "@/lib/reviewGoals";
@@ -218,6 +219,7 @@ export default function BriefingCard() {
         <div className="space-y-4">
           <ExpandableText text={briefingRun.body} className="text-slate-800" />
           {items.length ? (
+            <ScrollList label="Today's plan" maxHeight="26rem">
             <ol className="space-y-2">
               {items.map((item, index) => {
                 const state = handled[item.taskId];
@@ -247,6 +249,7 @@ export default function BriefingCard() {
                 );
               })}
             </ol>
+            </ScrollList>
           ) : null}
         </div>
       ),
@@ -256,6 +259,7 @@ export default function BriefingCard() {
         id: "missed",
         label: "Catch up",
         content: (
+            <ScrollList label="Sessions to catch up on" maxHeight="24rem">
             <ul className="space-y-2">
               {reschedules.map((item) => {
                 const day = new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(new Date(item.slotStart));
@@ -274,6 +278,7 @@ export default function BriefingCard() {
                 );
               })}
             </ul>
+            </ScrollList>
         ),
       });
     }
@@ -398,11 +403,13 @@ export default function BriefingCard() {
           {run.data?.actions?.length ? (
             <div className="mt-3 rounded-2xl border border-cyan-100 bg-white/80 px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What Mate-E did</p>
-              <ul className="mt-1.5 space-y-1">
+              <ScrollList label="What Mate-E did" maxHeight="12rem" className="mt-1.5">
+              <ul className="space-y-1">
                 {run.data.actions.map((action) => (
                   <li key={action.id} className="flex gap-2 text-sm text-slate-700"><span aria-hidden="true" className="text-cyan-600">✓</span><span>{action.summary}{action.status === "PROPOSED" ? " (waiting for your approval in the assistant)" : ""}</span></li>
                 ))}
               </ul>
+              </ScrollList>
             </div>
           ) : null}
         </section>
@@ -436,12 +443,10 @@ function RunText({ text }: { text: string }) {
   );
 }
 
+/** Past this many goals, the review splits into pages (overview, goals, slipped…). */
 const GOALS_PER_PAGE = 4;
 const TITLES_SHOWN = 5;
 
-function chunk<T>(list: T[], size: number) {
-  return Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size));
-}
 
 /** A short list of titles; the rest open on request. */
 function TitleList({ heading, items }: { heading: string; items: string[] }) {
@@ -449,11 +454,13 @@ function TitleList({ heading, items }: { heading: string; items: string[] }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4">
       <p className="text-sm font-medium text-slate-950">{heading}</p>
-      <ul className="mt-2 space-y-1.5 text-sm text-slate-700">
+      <ScrollList label={heading} maxHeight="16rem" className="mt-2">
+      <ul className="space-y-1.5 text-sm text-slate-700">
         {(open ? items : items.slice(0, TITLES_SHOWN)).map((item, index) => (
           <li key={`${index}-${item}`} className="flex gap-2"><span aria-hidden="true" className="text-indigo-400">•</span>{item}</li>
         ))}
       </ul>
+      </ScrollList>
       {items.length > TITLES_SHOWN ? (
         <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="mt-2 text-xs font-medium text-indigo-800 hover:underline">
           {open ? "Show less" : `Show ${items.length - TITLES_SHOWN} more`}
@@ -503,12 +510,13 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
         </div>
       ),
     },
-    ...chunk(active, GOALS_PER_PAGE).map((group, index) => ({
-      id: `goals-${index}`,
-      label: "Goals",
+    ...(active.length ? [{
+      id: "goals",
+      label: `Goals (${active.length})`,
       content: (
+        <ScrollList label="Goals this week" maxHeight="26rem">
         <ul className="grid gap-2 sm:grid-cols-2">
-          {group.map((goal) => {
+          {active.map((goal) => {
             const percent = goal.share === null ? null : Math.round(goal.share * 100);
             return (
               <li key={goal.id} className="rounded-2xl border border-slate-200 bg-white p-3">
@@ -523,8 +531,9 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
             );
           })}
         </ul>
+        </ScrollList>
       ),
-    })),
+    }] : []),
   ];
   if (slipped.length) {
     pages.push({ id: "slipped", label: "Slipped", content: <TitleList heading="Slipped this week" items={slipped.map((item) => (item.count > 1 ? `${item.title} (${item.count} times)` : item.title))} /> });
@@ -580,7 +589,8 @@ function EmailSummary({ email }: { email: EmailBriefingView }) {
         <a href="#follow-ups-heading" className="font-medium text-teal-800 hover:underline">Open Waiting on</a>
       </p>
       {email.replies.length ? (
-        <ul className="mt-1 space-y-0.5 text-xs text-slate-700">
+        <ScrollList label="New replies" maxHeight="9rem" className="mt-1">
+        <ul className="space-y-0.5 text-xs text-slate-700">
           {email.replies.map((reply) => (
             <li key={reply.id}>
               <span className="font-medium text-slate-900">{reply.contactName}</span>
@@ -590,6 +600,7 @@ function EmailSummary({ email }: { email: EmailBriefingView }) {
             </li>
           ))}
         </ul>
+        </ScrollList>
       ) : null}
     </div>
   );

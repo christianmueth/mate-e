@@ -7,6 +7,7 @@ import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
 import { INBOX_CHANGED_EVENT } from "@/components/InboxCard";
 import AwayPanel, { type AwayView } from "@/components/AwayPanel";
+import ScrollList from "@/components/ScrollList";
 
 type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
 type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge";
@@ -71,7 +72,8 @@ const SWITCH_LABELS: Array<{ name: Switch; label: string }> = [
   { name: "alerts", label: "Email me when a goal is at risk, so I don't have to open Mate-E to find out" },
 ];
 
-const GOALS_SHOWN = 4;
+/** "What Autopilot has learned" shows this many notes, the rest on request. */
+const NOTES_SHOWN = 4;
 
 function since(iso: string) {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -99,7 +101,8 @@ function changed() {
 export default function AutopilotCard() {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [allGoals, setAllGoals] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<GoalStatus | null>(null);
+  const [allNotes, setAllNotes] = useState(false);
   const [tab, setTab] = useState<Tab>("goals");
   const [away, setAway] = useState<AwayView | null>(null);
   const [seen, setSeen] = useState(false);
@@ -208,7 +211,10 @@ export default function AutopilotCard() {
   }
   const titleOf = (goalId: string) => view.goals.find((goal) => goal.id === goalId)?.title ?? "A goal";
   const counts = view.goals.reduce<Record<GoalStatus, number>>((sum, goal) => ({ ...sum, [goal.status]: sum[goal.status] + 1 }), { blocked: 0, at_risk: 0, stalled: 0, on_track: 0 });
-  const goals = allGoals ? view.goals : view.goals.slice(0, GOALS_SHOWN);
+  // A status chip narrows the list; a filter whose goals are all gone shows everything again.
+  const filter = statusFilter && counts[statusFilter] ? statusFilter : null;
+  const goals = filter ? view.goals.filter((goal) => goal.status === filter) : view.goals;
+  const notes = allNotes ? view.notes : view.notes.slice(0, NOTES_SHOWN);
   const instruction = view.instruction;
   const paused = Boolean(instruction && !instruction.enabled);
   const newCount = seen ? 0 : away?.newCount ?? 0;
@@ -280,15 +286,25 @@ export default function AutopilotCard() {
         {tab === "goals" ? (
           view.goals.length ? (
             <>
-              <ul className="flex flex-wrap gap-1.5" aria-label="Goals by status">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Show goals by status">
                 {(Object.keys(STATUS) as GoalStatus[]).filter((status) => counts[status]).map((status) => (
-                  <li key={status} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs text-slate-700">
+                  <button
+                    key={status}
+                    type="button"
+                    aria-pressed={filter === status}
+                    onClick={() => setStatusFilter(filter === status ? null : status)}
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition-colors ${filter === status ? "border-emerald-600 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300"}`}
+                  >
                     <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${STATUS[status].dot}`} />
                     {counts[status]} {STATUS[status].label.toLowerCase()}
-                  </li>
+                  </button>
                 ))}
-              </ul>
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {filter ? (
+                  <button type="button" onClick={() => setStatusFilter(null)} className="px-1 text-xs font-medium text-emerald-800 hover:underline">Show all {view.goals.length}</button>
+                ) : null}
+              </div>
+              <ScrollList label="Goals Autopilot is watching" maxHeight="28rem" className="mt-3">
+              <ul className="grid gap-2 sm:grid-cols-2">
                 {goals.map((goal) => {
                   const percent = goal.share === null ? null : Math.round(goal.share * 100);
                   const style = STATUS[goal.status];
@@ -315,17 +331,18 @@ export default function AutopilotCard() {
                   );
                 })}
               </ul>
-              {view.goals.length > GOALS_SHOWN ? (
-                <button type="button" onClick={() => setAllGoals((value) => !value)} aria-expanded={allGoals} className="mt-2 text-xs font-medium text-emerald-800 hover:underline">
-                  {allGoals ? "Show fewer" : `Show all ${view.goals.length} goals`}
-                </button>
-              ) : null}
+              </ScrollList>
               {view.notes.length ? (
                 <div className="mt-4 rounded-2xl bg-emerald-100/50 px-4 py-3">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-900">What Autopilot has learned</h3>
                   <ul className="mt-1.5 space-y-1 text-sm text-emerald-950">
-                    {view.notes.map((note) => <li key={note}>{note}</li>)}
+                    {notes.map((note) => <li key={note}>{note}</li>)}
                   </ul>
+                  {view.notes.length > NOTES_SHOWN ? (
+                    <button type="button" onClick={() => setAllNotes((value) => !value)} aria-expanded={allNotes} className="mt-1.5 text-xs font-medium text-emerald-800 hover:underline">
+                      {allNotes ? "Show fewer" : `Show all ${view.notes.length}`}
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </>
