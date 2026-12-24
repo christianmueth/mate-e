@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import Skeleton from "@/components/Skeleton";
-import AiScrollList from "@/components/AiScrollList";
 import SectionIcon from "@/components/SectionIcon";
 import ContactInput from "@/components/ContactInput";
 import WaitOnForm, { FOLLOW_UP_HINT, FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
@@ -252,8 +251,8 @@ export default function GoalsCard() {
           No goals yet. Add what you want to achieve in this project, then put events for it on your calendar. Progress counts the events you check off.
         </p>
       ) : (
-        <div className="mt-3">
-        <AiScrollList label="Your goals" noun={["goal", "goals"]}>
+        // A long list scrolls inside the card. The side padding keeps the buttons' hover glow from being cut off.
+        <div role="region" aria-label="Your goals" tabIndex={0} className="-mx-3 mt-3 max-h-[34rem] overflow-y-auto overflow-x-hidden px-3 focus-visible:outline-2 focus-visible:outline-teal-500">
         <ul className="divide-y divide-slate-100">
           {openGoals.map((goal, index) => {
             const panel = open?.id === goal.id ? open.panel : null;
@@ -261,8 +260,6 @@ export default function GoalsCard() {
             return (
               <li
                 key={goal.id}
-                data-scroll-item
-                data-scroll-label={goal.title}
                 className={`py-3 ${dragId === goal.id ? "opacity-50" : ""}`}
                 onDragOver={(event) => { if (dragId) event.preventDefault(); }}
                 onDrop={(event) => { event.preventDefault(); if (dragId) void reorder(dragId, index); setDragId(null); }}
@@ -313,7 +310,6 @@ export default function GoalsCard() {
             );
           })}
         </ul>
-        </AiScrollList>
         </div>
       )}
 
