@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: { absolute: "Pricing and Plans | Mate-E" },
   description: `Mate-E is free to start. Premium is $${PREMIUM_PRICE_USD} a month for unlimited projects, Google Calendar sync, Gmail follow-ups and daily briefings.`,
-  alternates: { canonical: "/billing" },
+  alternates: { canonical: "/pricing" },
 };
 
 const PAGE_LAYOUT =

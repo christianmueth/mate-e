@@ -39,7 +39,9 @@ function ago(iso: string) {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-function Row({ item, busy, undo }: { item: AwayItem; busy: string | null; undo: (item: AwayItem) => void }) {
+const keyOf = (item: AwayItem) => `${item.id}|${item.state}`;
+
+function Row({ item, busy, undo, hide }: { item: AwayItem; busy: string | null; undo: (item: AwayItem) => void; hide: (item: AwayItem) => void }) {
   const icon = ICON[item.state];
   return (
     <li className="flex items-start gap-3 py-2.5">
@@ -65,6 +67,9 @@ function Row({ item, busy, undo }: { item: AwayItem; busy: string | null; undo: 
             {busy === item.id ? "Undoing…" : "Undo"}
           </button>
         ) : null}
+        <button type="button" onClick={() => hide(item)} aria-label={`Dismiss: ${item.title}`} title="Dismiss" className="-mr-1 flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+        </button>
       </div>
     </li>
   );
@@ -78,6 +83,32 @@ function Row({ item, busy, undo }: { item: AwayItem; busy: string | null; undo: 
 export default function AwayPanel({ view, onChanged }: { view: AwayView | null; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  // Dismissed here, so they go at once while the change saves.
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  const [clearedAt, setClearedAt] = useState<string | null>(null);
+
+  async function save(body: Record<string, string>) {
+    try {
+      const response = await fetch("/api/autopilot/away", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error();
+    } catch {
+      toast.error("Couldn't save that. Try again.");
+      setGone(new Set());
+      setClearedAt(null);
+    } finally {
+      onChanged();
+    }
+  }
+
+  function hide(item: AwayItem) {
+    setGone((current) => new Set(current).add(keyOf(item)));
+    void save({ op: "hide", key: keyOf(item) });
+  }
+
+  function clearAll() {
+    setClearedAt(new Date().toISOString());
+    void save({ op: "clear" });
+  }
 
   async function undo(item: AwayItem) {
     setBusy(item.id);
@@ -96,21 +127,29 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
     }
   }
 
-  const fresh = view?.items.filter((item) => item.isNew) ?? [];
-  const earlier = view?.items.filter((item) => !item.isNew) ?? [];
+  const items = (view?.items ?? []).filter((item) => !gone.has(keyOf(item)) && (!clearedAt || item.at > clearedAt));
+  const fresh = items.filter((item) => item.isNew);
+  const earlier = items.filter((item) => !item.isNew);
   const shownEarlier = all ? earlier : earlier.slice(0, fresh.length ? 3 : 6);
 
   return (
     <div className="rounded-2xl border border-emerald-100 bg-white/90 px-4 py-3">
-      <p className="text-sm text-slate-600">
-        {!view
-          ? "Loading what Autopilot did…"
-          : fresh.length
-            ? `Autopilot did ${fresh.length} thing${fresh.length === 1 ? "" : "s"} since you last looked.`
-            : view.items.length
-              ? "Nothing new since you last looked. Here's the last week."
-              : "Autopilot hasn't done anything in the last week yet."}
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm text-slate-600">
+          {!view
+            ? "Loading what Autopilot did…"
+            : fresh.length
+              ? `Autopilot did ${fresh.length} thing${fresh.length === 1 ? "" : "s"} since you last looked.`
+              : items.length
+                ? "Nothing new since you last looked. Here's the last week."
+                : view.items.length || clearedAt || gone.size
+                  ? "All cleared. New things Autopilot does show up here."
+                  : "Autopilot hasn't done anything in the last week yet."}
+        </p>
+        {items.length ? (
+          <button type="button" onClick={clearAll} className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-50">Clear all</button>
+        ) : null}
+      </div>
       {view?.paused ? (
         <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">Autopilot is paused, so it isn&rsquo;t starting anything on its own. Turn it back on in Settings.</p>
       ) : null}
@@ -119,7 +158,7 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
         <div className="mt-3">
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-teal-800">New</h3>
           <ul className="divide-y divide-slate-100">
-            {fresh.map((item) => <Row key={item.id} item={item} busy={busy} undo={(entry) => void undo(entry)} />)}
+            {fresh.map((item) => <Row key={item.id} item={item} busy={busy} undo={(entry) => void undo(entry)} hide={hide} />)}
           </ul>
         </div>
       ) : null}
@@ -128,7 +167,7 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
         <div className="mt-3">
           {fresh.length ? <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">Earlier this week</h3> : null}
           <ul className="divide-y divide-slate-100">
-            {shownEarlier.map((item) => <Row key={item.id} item={item} busy={busy} undo={(entry) => void undo(entry)} />)}
+            {shownEarlier.map((item) => <Row key={item.id} item={item} busy={busy} undo={(entry) => void undo(entry)} hide={hide} />)}
           </ul>
           {earlier.length > shownEarlier.length || all ? (
             <button type="button" onClick={() => setAll((value) => !value)} className="mt-1 text-xs font-medium text-teal-800 hover:underline">
@@ -138,7 +177,7 @@ export default function AwayPanel({ view, onChanged }: { view: AwayView | null; 
         </div>
       ) : null}
 
-      {view && !view.items.length ? (
+      {view && !view.items.length && !clearedAt && !gone.size ? (
         <p className="mt-3 text-xs leading-5 text-slate-500">
           When it moves a session, sends a follow-up, writes a reply or builds a document for a goal, it shows up here, with an Undo where it changed something.
         </p>

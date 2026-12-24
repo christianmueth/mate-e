@@ -50,11 +50,15 @@ function SignedOutAuthButtonsFromLocation() {
 function SignedOutAuthButtons({ nextTarget }: { nextTarget: string }) {
   return (
     <SignedOut>
+      {/* Visitors see what it costs before they sign up; signed in, Billing shows the same plans. */}
+      <Link href="/pricing" className="text-sm text-slate-600 hover:text-teal-900">
+        Pricing
+      </Link>
       <SignInButton mode="modal" forceRedirectUrl={nextTarget} signUpForceRedirectUrl={nextTarget}>
         <button className="text-sm px-3 py-1.5 nav-glow rounded-full bg-teal-700 text-white">Sign in</button>
       </SignInButton>
       <SignUpButton mode="modal" forceRedirectUrl={nextTarget} signInForceRedirectUrl={nextTarget}>
-        <button className="text-sm px-3 py-1.5 nav-glow rounded-full border border-teal-200 bg-white text-teal-900">Create account</button>
+        <button className="whitespace-nowrap text-sm px-3 py-1.5 nav-glow rounded-full border border-teal-200 bg-white text-teal-900"><span className="sm:hidden">Sign up</span><span className="hidden sm:inline">Create account</span></button>
       </SignUpButton>
     </SignedOut>
   );

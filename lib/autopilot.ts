@@ -85,6 +85,10 @@ export type AutopilotSettings = {
   documents: DocumentMode;
   /** When the user last looked at "While you were away". */
   seenAt: string | null;
+  /** "While you were away" items the user dismissed (item id and state, so a finished document shows again). */
+  awayHidden: string[];
+  /** The user cleared "While you were away": nothing from before this shows. */
+  awayClearedAt: string | null;
 };
 
 export function readSettings(value: unknown): AutopilotSettings {
@@ -97,6 +101,8 @@ export function readSettings(value: unknown): AutopilotSettings {
     ...(Object.fromEntries(SWITCHES.map((name) => [name, record[name] !== false])) as Record<Switch, boolean>),
     documents: DOCUMENT_MODES.includes(record.documents as DocumentMode) ? (record.documents as DocumentMode) : "weekly",
     seenAt: typeof record.seenAt === "string" && !Number.isNaN(Date.parse(record.seenAt)) ? record.seenAt : null,
+    awayHidden: Array.isArray(record.awayHidden) ? record.awayHidden.filter((key): key is string => typeof key === "string").slice(-200) : [],
+    awayClearedAt: typeof record.awayClearedAt === "string" && !Number.isNaN(Date.parse(record.awayClearedAt)) ? record.awayClearedAt : null,
   };
 }
 

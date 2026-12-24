@@ -196,7 +196,7 @@ export default function AboutPage() {
           <section aria-labelledby="pricing" className="ai-card glow-card flex h-full flex-col items-center justify-center rounded-[2rem] border border-teal-100 bg-white p-7 text-center shadow-sm">
             <h2 id="pricing" className="ai-title w-fit pb-1 text-3xl font-semibold tracking-tight sm:text-4xl">Free to start</h2>
             <p className="mt-1 text-sm text-slate-700">Premium is ${PREMIUM_PRICE_USD} a month</p>
-            <Link href="/billing" className="mt-4 text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">See plans</Link>
+            <Link href="/pricing" className="mt-4 text-sm font-medium text-teal-700 underline underline-offset-4 hover:text-teal-900">See plans</Link>
           </section>
           <section aria-labelledby="founder" className="ai-card glow-card flex h-full flex-col items-center justify-center rounded-[2rem] border border-teal-100 bg-white p-7 text-center shadow-sm">
             <Image src="/founder.webp" alt="Christian Mueth, founder of Mate-E" width={341} height={341} className="h-32 w-32 rounded-full border-4 border-teal-100 object-cover" />

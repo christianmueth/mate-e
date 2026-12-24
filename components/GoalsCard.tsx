@@ -460,13 +460,7 @@ function GoalRow({ goal, now, busy, waiting, replied, onAchieve, onEvent, onEdit
           <button type="button" onClick={onEvent} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 hover:border-emerald-400">
             + Event
           </button>
-          <Link
-            href={`/plan?task=${encodeURIComponent(goal.id)}`}
-            title="Have Mate-E plan a series of events for this goal"
-            className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-900"
-          >
-            Plan
-          </Link>
+
           <button type="button" onClick={onDraft} title="Have Mate-E write a proposal, email, brief or presentation for this goal" className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
             Draft
           </button>

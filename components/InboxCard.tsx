@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { browserTimeZone, SCHEDULES_CHANGED_EVENT } from "@/components/BriefingCard";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
 import { FOLLOW_UPS_CHANGED_EVENT } from "@/components/WaitOnForm";
+import CardCarousel, { type CardPage } from "@/components/CardCarousel";
 
 /** Fired when something in the inbox was decided, so other cards refresh. */
 export const INBOX_CHANGED_EVENT = "mate-e:inbox-changed";
@@ -177,6 +178,7 @@ function StepRow({ step, contactName, busy, run, showGoal }: { step: Step; conta
 export default function InboxCard() {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [showAllWork, setShowAllWork] = useState(false);
 
   const load = useCallback(async () => {
     const data = (await fetch("/api/inbox", { cache: "no-store" }).then((response) => response.json()).catch(() => null)) as ({ ok?: boolean } & View) | null;
@@ -219,25 +221,15 @@ export default function InboxCard() {
   const hasQueue = view.queue.length > 0 || view.watching.length > 0;
   const quiet = !count && !view.recoveries.length && !hasQueue;
 
-  return (
-    <section id="inbox" aria-labelledby="inbox-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-            Inbox
-            {count ? <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10px] font-semibold tracking-normal text-white">{count}</span> : null}
-          </p>
-          <h2 id="inbox-heading" className="mt-1 text-lg font-semibold text-slate-950">{count ? "Waiting for your OK" : "Nothing needs you right now"}</h2>
-          <p className="mt-0.5 text-xs text-slate-600">
-            {quiet ? "When Autopilot or the assistant needs a decision, it lands here." : "Every decision Mate-E needs from you, in one place. Nothing here happens until you say so."}
-          </p>
-        </div>
-      </div>
-
-      {view.recoveries.map((plan) => {
-        const style = RISK[plan.riskLevel] ?? RISK.open;
-        return (
-          <article key={plan.key} className={`mt-4 rounded-2xl border p-4 ${style.box}`} aria-label={`Recovery plan for ${plan.goalTitle}`}>
+  // One decision a page, most urgent first: rescue plans, then Autopilot, the assistant, email.
+  const pages: CardPage[] = [
+    ...view.recoveries.map((plan) => {
+      const style = RISK[plan.riskLevel] ?? RISK.open;
+      return {
+        id: `plan:${plan.key}`,
+        label: "Recovery plan",
+        content: (
+          <article className={`rounded-2xl border p-4 ${style.box}`} aria-label={`Recovery plan for ${plan.goalTitle}`}>
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${style.chip}`}>{style.label}</span>
               <span className="text-[11px] font-medium text-slate-600">Autopilot is rescuing this</span>
@@ -268,84 +260,98 @@ export default function InboxCard() {
             ) : null}
             <p className="mt-2.5 text-[11px] text-slate-500">When {plan.contactName} replies, Autopilot picks this back up on its own.</p>
           </article>
-        );
-      })}
+        ),
+      };
+    }),
+    ...view.decisions.map((step) => ({
+      id: `step:${step.id}`,
+      label: "From Autopilot",
+      content: <ul><StepRow step={step} contactName="them" busy={busy} run={run} showGoal /></ul>,
+    })),
+    ...view.actions.map((action) => ({
+      id: `action:${action.id}`,
+      label: "From the assistant",
+      content: (
+        <div className="rounded-2xl border border-slate-200 bg-white/90 p-3.5">
+          <p className="text-sm text-slate-900">{action.summary}</p>
+          <div className="mt-2 flex flex-nowrap gap-2">
+            <button type="button" disabled={busy !== null} onClick={() => run(`approve:${action.id}`, () => post(`/api/assistant/actions/${action.id}`, { op: "approve" }).then(() => ({ message: "Done." })))} className={primary}>{busy === `approve:${action.id}` ? "Working…" : "Approve"}</button>
+            <button type="button" disabled={busy !== null} onClick={() => run(`reject:${action.id}`, () => post(`/api/assistant/actions/${action.id}`, { op: "reject" }).then(() => ({ message: "Declined." })))} className={secondary}>Decline</button>
+          </div>
+        </div>
+      ),
+    })),
+    ...view.replies.map((reply) => ({
+      id: `reply:${reply.id}`,
+      label: "Reply",
+      content: (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+          <p className="text-sm font-semibold text-slate-950">{reply.contactName} replied</p>
+          <p className="mt-0.5 text-xs leading-5 text-slate-600">{reply.goalTitle}{reply.replyNote ? ` · ${reply.replyNote}` : ""}</p>
+          <a href="#follow-ups-heading" className={`${primary} mt-2 inline-block`}>Read and decide</a>
+        </div>
+      ),
+    })),
+    ...view.suggestions.map((item) => ({
+      id: `suggestion:${item.id}`,
+      label: "Email",
+      content: (
+        <div className="rounded-2xl border border-slate-200 bg-white/90 p-3.5">
+          <p className="text-sm font-semibold text-slate-950">No reply from {item.contactName || item.contactEmail} yet</p>
+          <p className="mt-0.5 text-xs leading-5 text-slate-600">You emailed {day(item.sentAt)}{item.subject ? `: \u201c${item.subject}\u201d` : ""}{item.reason ? `. ${item.reason}` : ""}</p>
+          <div className="mt-2 flex flex-nowrap gap-2">
+            <button type="button" disabled={busy !== null} onClick={() => run(`track:${item.id}`, () => post(`/api/follow-up-suggestions/${item.id}`, { action: "track" }, "PATCH").then(() => ({ message: "Mate-E will remind you if they don't reply." })))} className={primary}>Remind me</button>
+            <button type="button" disabled={busy !== null} onClick={() => run(`dismiss:${item.id}`, () => post(`/api/follow-up-suggestions/${item.id}`, { action: "dismiss" }, "PATCH").then(() => ({ message: "Dismissed." })))} className={secondary}>Not needed</button>
+          </div>
+        </div>
+      ),
+    })),
+  ];
+  const working = [
+    ...view.queue.map((item) => ({ key: `${item.type}:${item.id}`, icon: QUEUE_ICON[item.type], title: item.title, detail: item.type === "email" ? `Sends ${time(item.at)}${item.detail ? ` · ${item.detail}` : ""}` : item.detail })),
+    ...view.watching.map((item) => ({ key: `watch:${item.id}`, icon: "◷", title: `Watching for ${item.contactName}\u2019s reply`, detail: `${item.goalTitle} · ${item.recovering ? "picks back up on its own when they reply" : `check back ${day(item.waitUntil)}`}` })),
+  ];
+  const shownWork = showAllWork ? working : working.slice(0, 4);
 
-      {view.decisions.length ? (
-        <div className="mt-5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">From Autopilot</h3>
-          <ul className="mt-2 space-y-2">
-            {view.decisions.map((step) => <StepRow key={step.id} step={step} contactName="them" busy={busy} run={run} showGoal />)}
-          </ul>
+  return (
+    <section id="inbox" aria-labelledby="inbox-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+            Inbox
+            {count ? <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10px] font-semibold tracking-normal text-white">{count}</span> : null}
+          </p>
+          <h2 id="inbox-heading" className="mt-1 text-lg font-semibold text-slate-950">{count ? "Waiting for your OK" : "Nothing needs you right now"}</h2>
+          <p className="mt-0.5 text-xs text-slate-600">
+            {quiet ? "When Autopilot or the assistant needs a decision, it lands here." : "Every decision Mate-E needs from you, in one place. Nothing here happens until you say so."}
+          </p>
+        </div>
+      </div>
+
+      {pages.length ? (
+        <div className="mt-4">
+          <CardCarousel pages={pages} label="Decisions waiting for you" />
         </div>
       ) : null}
-
-      {view.actions.length ? (
-        <div className="mt-5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">From the assistant</h3>
-          <ul className="mt-2 space-y-2">
-            {view.actions.map((action) => (
-              <li key={action.id} className="rounded-2xl border border-slate-200 bg-white/90 p-3.5">
-                <p className="text-sm text-slate-900">{action.summary}</p>
-                <div className="mt-2 flex flex-nowrap gap-2">
-                  <button type="button" disabled={busy !== null} onClick={() => run(`approve:${action.id}`, () => post(`/api/assistant/actions/${action.id}`, { op: "approve" }).then(() => ({ message: "Done." })))} className={primary}>{busy === `approve:${action.id}` ? "Working…" : "Approve"}</button>
-                  <button type="button" disabled={busy !== null} onClick={() => run(`reject:${action.id}`, () => post(`/api/assistant/actions/${action.id}`, { op: "reject" }).then(() => ({ message: "Declined." })))} className={secondary}>Decline</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {view.replies.length || view.suggestions.length ? (
-        <div className="mt-5">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Email</h3>
-          <ul className="mt-2 space-y-2">
-            {view.replies.map((reply) => (
-              <li key={reply.id} className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-                <p className="text-sm font-semibold text-slate-950">{reply.contactName} replied</p>
-                <p className="mt-0.5 text-xs leading-5 text-slate-600">{reply.goalTitle}{reply.replyNote ? ` · ${reply.replyNote}` : ""}</p>
-                <a href="#follow-ups-heading" className={`${primary} mt-2 inline-block`}>Read and decide</a>
-              </li>
-            ))}
-            {view.suggestions.map((item) => (
-              <li key={item.id} className="rounded-2xl border border-slate-200 bg-white/90 p-3.5">
-                <p className="text-sm font-semibold text-slate-950">No reply from {item.contactName || item.contactEmail} yet</p>
-                <p className="mt-0.5 text-xs leading-5 text-slate-600">You emailed {day(item.sentAt)}{item.subject ? `: \u201c${item.subject}\u201d` : ""}{item.reason ? `. ${item.reason}` : ""}</p>
-                <div className="mt-2 flex flex-nowrap gap-2">
-                  <button type="button" disabled={busy !== null} onClick={() => run(`track:${item.id}`, () => post(`/api/follow-up-suggestions/${item.id}`, { action: "track" }, "PATCH").then(() => ({ message: "Mate-E will remind you if they don't reply." })))} className={primary}>Remind me</button>
-                  <button type="button" disabled={busy !== null} onClick={() => run(`dismiss:${item.id}`, () => post(`/api/follow-up-suggestions/${item.id}`, { action: "dismiss" }, "PATCH").then(() => ({ message: "Dismissed." })))} className={secondary}>Not needed</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
       {hasQueue ? (
         <div className="mt-5 rounded-2xl bg-slate-50 px-4 py-3">
           <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Mate-E is working on</h3>
           <ul className="mt-2 space-y-1.5">
-            {view.queue.map((item) => (
-              <li key={`${item.type}:${item.id}`} className="flex items-start gap-2.5 text-sm text-slate-800">
-                <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-center text-teal-700">{QUEUE_ICON[item.type]}</span>
+            {shownWork.map((item) => (
+              <li key={item.key} className="flex items-start gap-2.5 text-sm text-slate-800">
+                <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-center text-teal-700">{item.icon}</span>
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-1">{item.title}</span>
-                  <span className="block text-xs text-slate-500">{item.type === "email" ? `Sends ${time(item.at)}${item.detail ? ` · ${item.detail}` : ""}` : item.detail}</span>
+                  {item.detail ? <span className="block text-xs text-slate-500">{item.detail}</span> : null}
                 </span>
               </li>
             ))}
-            {view.watching.slice(0, 5).map((item) => (
-              <li key={`watch:${item.id}`} className="flex items-start gap-2.5 text-sm text-slate-800">
-                <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-center text-teal-700">◷</span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-1">Watching for {item.contactName}&rsquo;s reply</span>
-                  <span className="block text-xs text-slate-500">{item.goalTitle} · {item.recovering ? "picks back up on its own when they reply" : `check back ${day(item.waitUntil)}`}</span>
-                </span>
-              </li>
-            ))}
-            {view.watching.length > 5 ? <li className="pl-6 text-xs text-slate-500">And {view.watching.length - 5} more replies</li> : null}
           </ul>
+          {working.length > 4 ? (
+            <button type="button" onClick={() => setShowAllWork((value) => !value)} className="mt-1.5 pl-6 text-xs font-medium text-teal-800 hover:underline">
+              {showAllWork ? "Show less" : `Show all ${working.length}`}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </section>

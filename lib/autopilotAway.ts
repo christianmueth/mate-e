@@ -118,10 +118,14 @@ export async function awayView(userId: string, now = new Date()) {
   for (const run of runs) {
     items.push({ id: `run:${run.id}`, state: "check", title: run.title.replace(/^Autopilot:\s*/, "Checked your goals: "), detail: null, goalTitle: null, at: run.createdAt.toISOString(), link: null, stepId: null, canUndo: false, byYou: false, isNew: isNew(run.createdAt, true) });
   }
-  items.sort((a, b) => b.at.localeCompare(a.at));
+  // What the user dismissed or cleared stays out (a document that finishes later shows again).
+  const hidden = new Set(settings.awayHidden);
+  const clearedAt = settings.awayClearedAt;
+  const shown = items.filter((item) => !hidden.has(awayKey(item)) && (!clearedAt || item.at > clearedAt));
+  shown.sort((a, b) => b.at.localeCompare(a.at));
   return {
-    items,
-    newCount: items.filter((item) => item.isNew).length,
+    items: shown,
+    newCount: shown.filter((item) => item.isNew).length,
     seenAt: seenAt?.toISOString() ?? null,
     paused: !instruction?.enabled,
   };
@@ -129,9 +133,29 @@ export async function awayView(userId: string, now = new Date()) {
 
 export type AwayView = Awaited<ReturnType<typeof awayView>>;
 
-/** The user looked: what Autopilot did so far is no longer new. */
-export async function markAwaySeen(userId: string, now = new Date()) {
+/** What the user dismisses: the item and its state, so the same step shows again when it changes. */
+export const awayKey = (item: Pick<AwayItem, "id" | "state">) => `${item.id}|${item.state}`;
+
+async function saveAway(userId: string, change: (record: Record<string, unknown>) => Record<string, unknown>) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { autopilotSettings: true } });
   const record = user?.autopilotSettings && typeof user.autopilotSettings === "object" && !Array.isArray(user.autopilotSettings) ? (user.autopilotSettings as Record<string, unknown>) : {};
-  await prisma.user.update({ where: { id: userId }, data: { autopilotSettings: { ...record, seenAt: now.toISOString() } as Prisma.InputJsonValue } });
+  await prisma.user.update({ where: { id: userId }, data: { autopilotSettings: change(record) as Prisma.InputJsonValue } });
+}
+
+/** The user dismissed one item. */
+export async function hideAwayItem(userId: string, key: string) {
+  await saveAway(userId, (record) => {
+    const list = Array.isArray(record.awayHidden) ? record.awayHidden.filter((item): item is string => typeof item === "string" && item !== key) : [];
+    return { ...record, awayHidden: [...list, key].slice(-200) };
+  });
+}
+
+/** The user cleared the list: everything so far is gone (and seen); new things show as they happen. */
+export async function clearAway(userId: string, now = new Date()) {
+  await saveAway(userId, (record) => ({ ...record, awayHidden: [], awayClearedAt: now.toISOString(), seenAt: now.toISOString() }));
+}
+
+/** The user looked: what Autopilot did so far is no longer new. */
+export async function markAwaySeen(userId: string, now = new Date()) {
+  await saveAway(userId, (record) => ({ ...record, seenAt: now.toISOString() }));
 }

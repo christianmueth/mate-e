@@ -23,6 +23,14 @@ export default function NavBar() {
           <Link href="/about" className="hidden text-sm text-slate-600 hover:text-teal-900 sm:inline">
             About
           </Link>
+          {hasClerk ? null : (
+            <Link href="/pricing" className="text-sm text-slate-600 hover:text-teal-900">
+              Pricing
+            </Link>
+          )}
+          <Link href="/support" className="hidden text-sm text-slate-600 hover:text-teal-900 sm:inline">
+            Support
+          </Link>
           {hasClerk ? (
             <NavBarClerkControls />
           ) : (

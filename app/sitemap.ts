@@ -8,7 +8,8 @@ import { SITE_URL } from "@/lib/site";
 const PAGES: Array<{ path: string; lastModified: string }> = [
   { path: "/", lastModified: "2026-12-21" },
   { path: "/about", lastModified: "2026-12-21" },
-  { path: "/billing", lastModified: "2026-12-20" },
+  { path: "/pricing", lastModified: "2026-12-24" },
+  { path: "/support", lastModified: "2026-12-24" },
   { path: "/privacy", lastModified: "2026-12-19" },
   { path: "/terms", lastModified: "2026-12-13" },
 ];

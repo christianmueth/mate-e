@@ -52,6 +52,10 @@ const nextConfig: NextConfig = {
       { source: "/workspace/whiteboard", destination: "/capture", permanent: true },
     ];
   },
+  // Pricing has a plain address; it is the plans view of the billing page.
+  async rewrites() {
+    return [{ source: "/pricing", destination: "/billing" }];
+  },
   // Cross-Origin Isolation: disable by default to avoid blocking 3rd-party SDKs (e.g., Clerk)
   // Enable only when needed by setting ENABLE_CROSS_ORIGIN_ISOLATION=1 at build time
   async headers() {

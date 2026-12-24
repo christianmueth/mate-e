@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
-import { awayView, markAwaySeen } from "@/lib/autopilotAway";
+import { awayView, clearAway, hideAwayItem, markAwaySeen } from "@/lib/autopilotAway";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,14 +17,16 @@ export async function GET() {
   }
 }
 
-// POST /api/autopilot/away { op: "seen" } — the user looked, so nothing is new any more.
+// POST /api/autopilot/away { op: "seen" | "clear" | "hide", key? } — the user looked, so nothing is new any more.
 export async function POST(request: Request) {
   try {
     const userId = await getRouteUserId();
     if (!userId) return unauthorizedResponse();
-    const body = (await request.json().catch(() => ({}))) as { op?: unknown };
-    if (body.op !== "seen") return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
-    await markAwaySeen(userId);
+    const body = (await request.json().catch(() => ({}))) as { op?: unknown; key?: unknown };
+    if (body.op === "seen") await markAwaySeen(userId);
+    else if (body.op === "clear") await clearAway(userId);
+    else if (body.op === "hide" && typeof body.key === "string" && body.key && body.key.length <= 200) await hideAwayItem(userId, body.key);
+    else return NextResponse.json({ ok: false, error: "Unknown action." }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[Autopilot] away POST failed:", error);
