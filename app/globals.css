@@ -226,7 +226,7 @@ section.ai-glow::before {
   .holo-float { animation: holo-float 5s ease-in-out infinite; }
 }
 
-/* AiScrollList: the glowing position marker on the signal rail, with a pulse of light running down it. */
+/* AiScrollList: the scrollbar thumb, glowing, with a pulse of light running down it. */
 .ai-rail-thumb {
   overflow: hidden;
   background: linear-gradient(180deg, #2dd4bf, #6366f1);
@@ -250,7 +250,7 @@ section.ai-glow::before {
   box-shadow: 0 4px 14px -4px rgba(13, 148, 136, 0.35);
   transition: transform 0.2s, box-shadow 0.2s;
 }
-.ai-more-pill:hover { transform: translate(-50%, -1px); box-shadow: 0 6px 18px -4px rgba(99, 102, 241, 0.4); }
+.ai-more-pill:hover { transform: translateY(-1px); box-shadow: 0 6px 18px -4px rgba(99, 102, 241, 0.4); }
 .ai-more-pill::after {
   content: "";
   position: absolute;
