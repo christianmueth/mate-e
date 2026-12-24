@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import CardCarousel from "@/components/CardCarousel";
 import Skeleton from "@/components/Skeleton";
 import SectionIcon from "@/components/SectionIcon";
 import { TASKS_CHANGED_EVENT } from "@/components/goalEvents";
@@ -23,6 +24,9 @@ type Job = {
   createdAt: string;
   finishedAt: string | null;
 };
+
+/** What the carousel calls each job, by its state. */
+const JOB_LABEL: Record<Job["status"], string> = { QUEUED: "Starting", RUNNING: "Working on it", READY: "Ready", FAILED: "Stopped", CANCELLED: "Cancelled" };
 
 /** Background agents: long research jobs that run while you do other things and end in a document or presentation plus suggested goals. */
 export default function AgentJobsCard() {
@@ -168,9 +172,10 @@ export default function AgentJobsCard() {
       {jobs === null ? (
         <Skeleton label="Loading…" rows={2} />
       ) : jobs.length ? (
-        <ul className="mt-4 space-y-3">
-          {jobs.map((job) => (
-            <li key={job.id} className="rounded-2xl border border-slate-200 p-3">
+        // One job at a time: arrows, dots or swipe to see the others.
+        <div className="mt-4">
+          <CardCarousel label="Background jobs" pages={jobs.map((job) => ({ id: job.id, label: JOB_LABEL[job.status] ?? "Job", content: (
+            <div className="rounded-2xl border border-slate-200 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="min-w-0 flex-1 text-sm font-medium text-slate-950">{job.instruction}</p>
                 <StatusBadge job={job} />
@@ -239,9 +244,9 @@ export default function AgentJobsCard() {
                   <button type="button" disabled={busy !== null} onClick={() => void act(job, "retry")} className="rounded-full border border-slate-300 px-2.5 py-0.5 text-xs font-medium text-slate-700">Try again</button>
                 </div>
               ) : null}
-            </li>
-          ))}
-        </ul>
+            </div>
+          ) }))} />
+        </div>
       ) : null}
     </section>
   );
