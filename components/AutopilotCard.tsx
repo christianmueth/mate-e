@@ -55,7 +55,7 @@ const PERMISSIONS: Array<{ kind: AutoKind; label: string }> = [
 
 const PREPARE_LABELS: Array<{ name: Switch; label: string }> = [
   { name: "replies", label: "Write a reply when someone you're waiting on writes back" },
-  { name: "fromEmail", label: "If their email asks for something (a proposal, a brief, slides), start writing it" },
+  { name: "fromEmail", label: "If their email asks for something (a list, a proposal, a brief, slides), start making it" },
   { name: "outreach", label: "Write an email to someone in your project memory when a goal needs their help" },
 ];
 
@@ -387,7 +387,7 @@ export default function AutopilotCard() {
                 ))}
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <span className="text-sm text-slate-800">Briefs, researched documents and presentations for goals that need them</span>
+                <span className="text-sm text-slate-800">Do work for goals itself: compile lists, research, write plans, briefs and presentations</span>
                 <div role="radiogroup" aria-label="How often Autopilot builds documents" className="flex rounded-full border border-slate-200 p-0.5 text-xs">
                   {DOCUMENT_OPTIONS.map((option) => (
                     <button

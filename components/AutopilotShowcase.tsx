@@ -23,7 +23,7 @@ const WRITING = [
   { title: "Replies", text: "When someone you're waiting on writes back, it reads the thread and writes your reply from what the project knows." },
   { title: "What their email asks for", text: "If the email asks for a proposal, a brief or slides, it starts writing that too." },
   { title: "The right person", text: "When a goal stalls, it looks through your project memory for someone who could help, and writes them an email." },
-  { title: "Documents on your schedule", text: "A brief, proposal, presentation or email draft for a goal that needs one, once a week or with each daily check, researched on the web when current facts matter." },
+  { title: "Work done for you on your schedule", text: "It does the work itself where it can: compiles a list (like the materials for a prototype), researches options and prices with sources, or writes a plan, brief, proposal or presentation. Once a week or with each daily check." },
 ];
 
 const RECOVERY_STEPS = [
