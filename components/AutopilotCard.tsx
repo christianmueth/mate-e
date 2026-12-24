@@ -354,6 +354,7 @@ export default function AutopilotCard() {
         {tab === "away" ? <AwayPanel view={away} onChanged={() => void load()} /> : null}
 
         {tab === "settings" ? (
+          <ScrollList label="Autopilot settings" maxHeight="28rem">
           <div className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <label className="flex items-start gap-2.5 text-sm text-slate-900">
@@ -444,6 +445,7 @@ export default function AutopilotCard() {
               </div>
             </div>
           </div>
+          </ScrollList>
         ) : null}
       </div>
     </section>
