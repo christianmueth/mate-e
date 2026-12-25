@@ -229,14 +229,14 @@ section.ai-glow::before {
 /* Product previews played as if someone were using the page (DemoStage adds .demo-play to the
    slide on screen). Without .demo-play, and with reduced motion, every element shows its final state. */
 @media (prefers-reduced-motion: no-preference) {
-  .demo-play .demo-in { animation: demo-in 0.45s ease-out var(--d, 0s) both; }
-  .demo-play .demo-pop { animation: demo-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) var(--d, 0s) both; }
-  .demo-play .demo-type { animation: demo-type var(--t, 1s) steps(var(--n, 24)) var(--d, 0s) both; }
-  .demo-play .demo-stream { animation: demo-stream var(--t, 1.2s) linear var(--d, 0s) both; }
-  .demo-play .demo-grow { transform-origin: left; animation: demo-grow 0.8s ease-out var(--d, 0s) both; }
-  .demo-play .demo-press { animation: demo-press 0.35s ease-in-out var(--d, 0s) both; }
-  .demo-play .demo-in.demo-flash { animation: demo-in 0.45s ease-out var(--d, 0s) both, demo-flash 1.2s ease-out calc(var(--d, 0s) + 0.3s) both; }
-  .demo-play .demo-only { animation: demo-only var(--t, 2s) linear var(--d, 0s) both; }
+  .demo-play .demo-in { animation: demo-in 0.45s ease-out calc(var(--d, 0s) * var(--speed, 1)) both; }
+  .demo-play .demo-pop { animation: demo-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) calc(var(--d, 0s) * var(--speed, 1)) both; }
+  .demo-play .demo-type { animation: demo-type calc(var(--t, 1s) * var(--speed, 1)) steps(var(--n, 24)) calc(var(--d, 0s) * var(--speed, 1)) both; }
+  .demo-play .demo-stream { animation: demo-stream calc(var(--t, 1.2s) * var(--speed, 1)) linear calc(var(--d, 0s) * var(--speed, 1)) both; }
+  .demo-play .demo-grow { transform-origin: left; animation: demo-grow 0.8s ease-out calc(var(--d, 0s) * var(--speed, 1)) both; }
+  .demo-play .demo-press { animation: demo-press 0.35s ease-in-out calc(var(--d, 0s) * var(--speed, 1)) both; }
+  .demo-play .demo-in.demo-flash { animation: demo-in 0.45s ease-out calc(var(--d, 0s) * var(--speed, 1)) both, demo-flash 1.2s ease-out calc(var(--d, 0s) * var(--speed, 1) + 0.3s) both; }
+  .demo-play .demo-only { animation: demo-only calc(var(--t, 2s) * var(--speed, 1)) linear calc(var(--d, 0s) * var(--speed, 1)) both; }
 }
 .demo-only { opacity: 0; }
 @keyframes demo-in { from { opacity: 0; transform: translateY(6px); } }

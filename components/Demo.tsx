@@ -1,18 +1,19 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-const DemoContext = createContext(false);
+const DemoContext = createContext({ playing: false, speed: 1 });
 
 /**
  * Plays the product preview inside it as if someone were using the page: while `playing`, the
  * preview's demo-* classes animate (see globals.css) and its DemoCursor moves. Turning `playing`
  * off and on again replays it from the start. When not playing, the final state shows.
+ * `speed` scales every time in the preview (0.5 plays it twice as fast).
  */
-export function DemoStage({ playing, className = "", children }: { playing: boolean; className?: string; children: ReactNode }) {
+export function DemoStage({ playing, speed = 1, className = "", children }: { playing: boolean; speed?: number; className?: string; children: ReactNode }) {
   return (
-    <DemoContext.Provider value={playing}>
-      <div className={`${className} ${playing ? "demo-play" : ""}`}>{children}</div>
+    <DemoContext.Provider value={{ playing, speed }}>
+      <div className={`${className} ${playing ? "demo-play" : ""}`} style={{ "--speed": speed } as CSSProperties}>{children}</div>
     </DemoContext.Provider>
   );
 }
@@ -24,7 +25,7 @@ export type CursorStop = { at: number; target: string; click?: boolean };
  * its time in seconds, and clicks where asked. Hidden unless its DemoStage is playing.
  */
 export function DemoCursor({ stops }: { stops: CursorStop[] }) {
-  const playing = useContext(DemoContext);
+  const { playing, speed } = useContext(DemoContext);
   const ref = useRef<HTMLSpanElement>(null);
   const [state, setState] = useState<{ x: number; y: number; click: boolean; shown: boolean }>({ x: 0, y: 0, click: false, shown: false });
   const key = JSON.stringify(stops);
@@ -56,13 +57,13 @@ export function DemoCursor({ stops }: { stops: CursorStop[] }) {
         const y = (spot.top - box.top + spot.height * 0.6) / scale;
         setState({ x, y, click: false, shown: true });
         if (stop.click) {
-          timers.push(window.setTimeout(() => setState((current) => ({ ...current, click: true })), 720));
-          timers.push(window.setTimeout(() => setState((current) => ({ ...current, click: false })), 1000));
+          timers.push(window.setTimeout(() => setState((current) => ({ ...current, click: true })), 720 * speed));
+          timers.push(window.setTimeout(() => setState((current) => ({ ...current, click: false })), 720 * speed + 280));
         }
-      }, stop.at * 1000));
+      }, stop.at * 1000 * speed));
     }
     return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [playing, key]);
+  }, [playing, key, speed]);
 
   return (
     <span
@@ -70,7 +71,7 @@ export function DemoCursor({ stops }: { stops: CursorStop[] }) {
       aria-hidden="true"
       data-click={state.click}
       className="demo-cursor pointer-events-none absolute left-0 top-0 z-20"
-      style={{ transform: `translate(${state.x}px, ${state.y}px)`, opacity: state.shown ? 1 : 0 }}
+      style={{ transform: `translate(${state.x}px, ${state.y}px)`, opacity: state.shown ? 1 : 0, transitionDuration: `${0.7 * speed}s, 0.3s` }}
     >
       <span className="demo-ripple absolute -left-2.5 -top-2.5 h-5 w-5 rounded-full bg-teal-400/60" style={{ opacity: 0 }} />
       <svg viewBox="0 0 20 20" className="relative h-4 w-4 drop-shadow-[0_1px_2px_rgba(15,23,42,0.35)]">

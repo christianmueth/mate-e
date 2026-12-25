@@ -3,7 +3,9 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { AutoplayToggle, DemoStage, useAutoAdvance } from "@/components/Demo";
 
-const STEP_MS = 9000;
+// A step every 3 seconds; its preview (written for about 5.5 s) plays at 0.45 speed to fit.
+const STEP_MS = 3000;
+const DEMO_SPEED = 0.45;
 
 export type WorkflowStep = { id: string; title: string; text: string; preview: ReactNode };
 export type WorkflowPhase = { id: string; name: string; purpose: string; icon: string; steps: WorkflowStep[] };
@@ -123,7 +125,7 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
                   <h3 className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl">{step.title}</h3>
                   <p className="mt-3 text-base leading-7 text-slate-700">{step.text}</p>
                 </div>
-                <DemoStage playing={shown && auto.inView} className="min-w-0">{step.preview}</DemoStage>
+                <DemoStage playing={shown && auto.inView} speed={DEMO_SPEED} className="min-w-0">{step.preview}</DemoStage>
               </article>
             );
           })}

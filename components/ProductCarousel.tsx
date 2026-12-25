@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { AutoplayToggle, DemoStage, useAutoAdvance } from "@/components/Demo";
 
-const SLIDE_MS = 9000;
+// A slide every 3 seconds; its preview (written for about 5.5 s) plays at 0.45 speed to fit.
+const SLIDE_MS = 3000;
+const DEMO_SPEED = 0.45;
 
 export type CarouselSlide = {
   id: string;
@@ -101,7 +103,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
                 <p className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl lg:text-4xl">{slide.benefit}</p>
                 <p className="mt-3 text-sm leading-6 text-slate-700 sm:text-base sm:leading-7">{slide.detail}</p>
               </div>
-              <DemoStage playing={index === active && auto.inView} className="min-w-0 lg:[zoom:1.2]">{slide.preview}</DemoStage>
+              <DemoStage playing={index === active && auto.inView} speed={DEMO_SPEED} className="min-w-0 lg:[zoom:1.2]">{slide.preview}</DemoStage>
             </article>
           ))}
         </div>
