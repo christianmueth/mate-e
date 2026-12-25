@@ -2520,7 +2520,6 @@ export default function WorkspaceWhiteboard({ projectId = null, ownsLegacyBoard 
             />
             {boardEmpty && !working ? (
               <div className="pointer-events-none absolute inset-0 m-auto flex h-fit w-fit flex-col items-center gap-2 rounded-3xl bg-[#fbfffe] px-6 py-4 text-center">
-                <LogoMark />
                 <p className="ai-title text-lg font-semibold">Start anywhere</p>
                 <p className="max-w-xs text-sm text-slate-500">Draw, paste an image, or open the Assistant and describe what you want to see.</p>
               </div>

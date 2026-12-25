@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { AutoplayToggle, DemoStage, useAutoAdvance } from "@/components/Demo";
+
+const SLIDE_MS = 9000;
 
 export type CarouselSlide = {
   id: string;
@@ -18,6 +21,8 @@ export type CarouselSlide = {
  * The About page's product tour: one slide per feature, with tabs, arrows, dots, swipe and
  * arrow keys. Every slide stays in the HTML (a scroll-snap track, not conditional rendering),
  * so each slide's H2 and text are there for search engines and screen readers.
+ * It moves on by itself (pausing on hover, keyboard focus or the Pause button), and the slide
+ * on screen plays its preview as if someone were using the page.
  */
 export default function ProductCarousel({ slides, label }: { slides: CarouselSlide[]; label: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -47,6 +52,8 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
     };
   }, []);
 
+  const auto = useAutoAdvance(active, () => goTo(active + 1), SLIDE_MS);
+
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "ArrowRight") {
       event.preventDefault();
@@ -60,7 +67,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
   const arrow = "flex h-10 w-10 items-center justify-center rounded-full border border-teal-200 bg-white text-teal-900 shadow-sm transition hover:bg-teal-50";
 
   return (
-    <section aria-roledescription="carousel" aria-label={label} onKeyDown={onKeyDown} className="mx-auto w-full max-w-6xl">
+    <section {...auto.bind} aria-roledescription="carousel" aria-label={label} onKeyDown={onKeyDown} className="mx-auto w-full max-w-6xl">
       <div className="mb-4 flex flex-wrap justify-center gap-2">
         {slides.map((slide, index) => (
           <button
@@ -94,7 +101,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
                 <p className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl lg:text-4xl">{slide.benefit}</p>
                 <p className="mt-3 text-sm leading-6 text-slate-700 sm:text-base sm:leading-7">{slide.detail}</p>
               </div>
-              <div className="min-w-0 lg:[zoom:1.2]">{slide.preview}</div>
+              <DemoStage playing={index === active && auto.inView} className="min-w-0 lg:[zoom:1.2]">{slide.preview}</DemoStage>
             </article>
           ))}
         </div>
@@ -111,13 +118,22 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
               type="button"
               onClick={() => goTo(index)}
               aria-label={`Show slide ${index + 1}: ${slide.tab}`}
-              className={`h-2.5 rounded-full transition-all ${active === index ? "w-7 bg-teal-600" : "w-2.5 bg-teal-200 hover:bg-teal-300"}`}
-            />
+              className={`relative h-2.5 overflow-hidden rounded-full transition-all ${active === index ? "w-7 bg-teal-200" : "w-2.5 bg-teal-200 hover:bg-teal-300"}`}
+            >
+              {active === index ? (
+                <span
+                  key={active}
+                  className={`absolute inset-0 rounded-full bg-teal-600 ${auto.stopped ? "" : "carousel-timer"}`}
+                  style={{ "--duration": `${SLIDE_MS}ms`, animationPlayState: auto.running ? "running" : "paused" } as CSSProperties}
+                />
+              ) : null}
+            </button>
           ))}
         </div>
         <button type="button" onClick={() => goTo(active + 1)} aria-label="Next slide" className={arrow}>
           <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M7.3 15.7a1 1 0 0 1 0-1.4L11.6 10 7.3 5.7a1 1 0 0 1 1.4-1.4l5 5a1 1 0 0 1 0 1.4l-5 5a1 1 0 0 1-1.4 0Z" clipRule="evenodd" /></svg>
         </button>
+        <AutoplayToggle stopped={auto.stopped} onToggle={auto.toggle} className="shadow-sm" />
       </div>
     </section>
   );

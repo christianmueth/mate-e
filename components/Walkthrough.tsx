@@ -1,5 +1,5 @@
 import type { WorkflowPhase } from "@/components/WorkflowCarousel";
-import { AgentPlanPreview, BrowserFrame, DocumentPreview, GoalChatPreview, PresentationPreview, SendEmailPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
+import { AgentPlanPreview, BrowserFrame, demoAt, DocumentPreview, GoalChatPreview, PresentationPreview, SendEmailPreview, StepPlanPreview, WeekPreview } from "@/components/ProductPreviews";
 
 /**
  * One sample job, a proposal for Wrenfield Interiors, taken through Do, then Plan, then Capture:
@@ -44,22 +44,21 @@ export const WORKFLOW: WorkflowPhase[] = [
 /** The Capture page with rough notes and files added, ready to be turned into a document. */
 function CapturePreview() {
   return (
-    <BrowserFrame url="mate-e.com/capture" label="Preview of the Mate-E Capture page: rough notes from a call with Wrenfield Interiors, with a PDF and a photo added, about to become a document">
+    <BrowserFrame url="mate-e.com/capture" label="Preview of the Mate-E Capture page: rough notes from a call with Wrenfield Interiors, with a PDF and a photo added, about to become a document" cursor={[{ at: 4.3, target: "write", click: true }]}>
       <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-[10px]">
           <span className="rounded-md bg-white px-2 py-1 font-semibold text-teal-900 shadow-sm">Briefing</span>
           <span className="px-2 py-1 font-semibold text-slate-600">Presentation</span>
         </div>
         <div className="mt-2.5 rounded-lg border border-slate-200 bg-amber-50/60 p-3 text-[11px] leading-5 text-slate-700">
-          call w/ Dana @ Wrenfield<br />
-          clients keep emailing for updates!! 4 threads per job<br />
-          wants 1 place to check progress… portal?<br />
-          simple sign in. live by Jan 15
+          {["call w/ Dana @ Wrenfield", "clients keep emailing for updates!! 4 threads per job", "wants 1 place to check progress… portal?", "simple sign in. live by Jan 15"].map((line, index) => (
+            <span key={line} className="demo-type block w-fit" style={demoAt(0.3 + index * 0.8, 0.7, 30)}>{line}</span>
+          ))}
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <span className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-700"><span className="mr-1 rounded bg-red-500 px-1 text-[8px] font-bold text-white">PDF</span>Current process</span>
-          <span className="rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-700"><span className="mr-1 rounded bg-sky-500 px-1 text-[8px] font-bold text-white">JPG</span>Whiteboard</span>
-          <span className="ml-auto rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-3 py-1 text-[10px] font-medium text-white">Write it up</span>
+          <span className="demo-pop rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-700" style={demoAt(3.6)}><span className="mr-1 rounded bg-red-500 px-1 text-[8px] font-bold text-white">PDF</span>Current process</span>
+          <span className="demo-pop rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-700" style={demoAt(3.9)}><span className="mr-1 rounded bg-sky-500 px-1 text-[8px] font-bold text-white">JPG</span>Whiteboard</span>
+          <span data-demo="write" className="demo-press ml-auto rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-3 py-1 text-[10px] font-medium text-white" style={demoAt(5)}>Write it up</span>
         </div>
       </div>
     </BrowserFrame>

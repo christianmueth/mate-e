@@ -1,6 +1,9 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { AutoplayToggle, DemoStage, useAutoAdvance } from "@/components/Demo";
+
+const STEP_MS = 9000;
 
 export type WorkflowStep = { id: string; title: string; text: string; preview: ReactNode };
 export type WorkflowPhase = { id: string; name: string; purpose: string; icon: string; steps: WorkflowStep[] };
@@ -10,6 +13,8 @@ export type WorkflowPhase = { id: string; name: string; purpose: string; icon: s
  * where you are; below it one step at a time fades in, with a button that names the next step.
  * Every step stays in the page (inactive ones are hidden from view and from assistive tech),
  * so all the text is there for search engines. Arrow keys and swipes move between steps.
+ * It moves on by itself (pausing on hover, keyboard focus or the Pause button), and each step's
+ * preview plays as if someone were using the page.
  */
 export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }) {
   const steps = phases.flatMap((phase) => phase.steps.map((step) => ({ ...step, phase })));
@@ -19,6 +24,7 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
   const go = (index: number) => setActive((index + steps.length) % steps.length);
   const current = steps[active];
   const last = active === steps.length - 1;
+  const auto = useAutoAdvance(active, () => go(active + 1), STEP_MS);
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "ArrowRight") go(active + 1);
@@ -34,7 +40,7 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
   }
 
   return (
-    <section aria-roledescription="carousel" aria-label="How Mate-E works, step by step" onKeyDown={onKeyDown} className="mx-auto w-full max-w-6xl">
+    <section {...auto.bind} aria-roledescription="carousel" aria-label="How Mate-E works, step by step" onKeyDown={onKeyDown} className="mx-auto w-full max-w-6xl">
       {/* Where you are: the three pages, each with a segment per step. */}
       <ol className="grid grid-cols-3 gap-2 sm:gap-5">
         {phases.map((phase) => {
@@ -69,7 +75,19 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
                       aria-current={index === active ? "true" : undefined}
                       className="group flex-1 py-2"
                     >
-                      <span className={`block h-1.5 rounded-full transition-colors duration-300 ${index <= active ? "bg-gradient-to-r from-teal-500 to-indigo-500" : "bg-teal-100 group-hover:bg-teal-200"}`} />
+                      <span className={`relative block h-1.5 overflow-hidden rounded-full transition-colors duration-300 ${index < active ? "bg-gradient-to-r from-teal-500 to-indigo-500" : "bg-teal-100 group-hover:bg-teal-200"}`}>
+                        {index === active ? (
+                          auto.stopped ? (
+                            <span className="absolute inset-0 rounded-full bg-gradient-to-r from-teal-500 to-indigo-500" />
+                          ) : (
+                            <span
+                              key={active}
+                              className="carousel-timer absolute inset-0 rounded-full bg-gradient-to-r from-teal-500 to-indigo-500"
+                              style={{ "--duration": `${STEP_MS}ms`, animationPlayState: auto.running ? "running" : "paused" } as CSSProperties}
+                            />
+                          )
+                        ) : null}
+                      </span>
                     </button>
                   );
                 })}
@@ -105,13 +123,14 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
                   <h3 className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl">{step.title}</h3>
                   <p className="mt-3 text-base leading-7 text-slate-700">{step.text}</p>
                 </div>
-                <div className="min-w-0">{step.preview}</div>
+                <DemoStage playing={shown && auto.inView} className="min-w-0">{step.preview}</DemoStage>
               </article>
             );
           })}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-teal-50 bg-teal-50/40 px-4 py-3 sm:px-8">
+          <span className="flex shrink-0 gap-2">
           <button
             type="button"
             onClick={() => go(active - 1)}
@@ -120,6 +139,8 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
           >
             <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true"><path fillRule="evenodd" d="M12.700 4.300a1 1 0 0 1 0 1.400L8.400 10l4.300 4.300a1 1 0 0 1-1.400 1.400l-5-5a1 1 0 0 1 0-1.400l5-5a1 1 0 0 1 1.400 0Z" clipRule="evenodd" /></svg>
           </button>
+          <AutoplayToggle stopped={auto.stopped} onToggle={auto.toggle} />
+          </span>
           <button
             type="button"
             onClick={() => go(active + 1)}
