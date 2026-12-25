@@ -1,13 +1,11 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { AutoplayToggle, DemoStage, useAutoAdvance } from "@/components/Demo";
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { AutoplayToggle, clipDuration, DemoVideo, useAutoAdvance } from "@/components/Demo";
+import type { DemoClip } from "@/components/demoClips";
 
-// A step every 3 seconds; its preview (written for about 5.5 s) plays at 0.45 speed to fit.
-const STEP_MS = 3000;
-const DEMO_SPEED = 0.45;
-
-export type WorkflowStep = { id: string; title: string; text: string; preview: ReactNode };
+/** `clip` is the screen recording shown beside the step; `label` describes it for screen readers. */
+export type WorkflowStep = { id: string; title: string; text: string; clip: DemoClip; label: string };
 export type WorkflowPhase = { id: string; name: string; purpose: string; icon: string; steps: WorkflowStep[] };
 
 /**
@@ -15,8 +13,8 @@ export type WorkflowPhase = { id: string; name: string; purpose: string; icon: s
  * where you are; below it one step at a time fades in, with a button that names the next step.
  * Every step stays in the page (inactive ones are hidden from view and from assistive tech),
  * so all the text is there for search engines. Arrow keys and swipes move between steps.
- * It moves on by itself (pausing on hover, keyboard focus or the Pause button), and each step's
- * preview plays as if someone were using the page.
+ * It moves on by itself (pausing on hover, keyboard focus or the Pause button): each step plays
+ * its recording of the real app, and the tour moves on once the recording has finished.
  */
 export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }) {
   const steps = phases.flatMap((phase) => phase.steps.map((step) => ({ ...step, phase })));
@@ -26,7 +24,8 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
   const go = (index: number) => setActive((index + steps.length) % steps.length);
   const current = steps[active];
   const last = active === steps.length - 1;
-  const auto = useAutoAdvance(active, () => go(active + 1), STEP_MS);
+  const stepMs = clipDuration(current.clip);
+  const auto = useAutoAdvance(active, () => go(active + 1), stepMs);
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "ArrowRight") go(active + 1);
@@ -85,7 +84,7 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
                             <span
                               key={active}
                               className="carousel-timer absolute inset-0 rounded-full bg-gradient-to-r from-teal-500 to-indigo-500"
-                              style={{ "--duration": `${STEP_MS}ms`, animationPlayState: auto.running ? "running" : "paused" } as CSSProperties}
+                              style={{ "--duration": `${stepMs}ms`, animationPlayState: auto.running ? "running" : "paused" } as CSSProperties}
                             />
                           )
                         ) : null}
@@ -125,7 +124,7 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
                   <h3 className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl">{step.title}</h3>
                   <p className="mt-3 text-base leading-7 text-slate-700">{step.text}</p>
                 </div>
-                <DemoStage playing={shown && auto.inView} speed={DEMO_SPEED} className="min-w-0">{step.preview}</DemoStage>
+                <div className="min-w-0"><DemoVideo clip={step.clip} label={step.label} playing={shown && auto.inView} /></div>
               </article>
             );
           })}

@@ -1,86 +1,98 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DEMO_CLIPS, type DemoClip } from "@/components/demoClips";
 
-const DemoContext = createContext({ playing: false, speed: 1 });
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Plays the product preview inside it as if someone were using the page: while `playing`, the
- * preview's demo-* classes animate (see globals.css) and its DemoCursor moves. Turning `playing`
- * off and on again replays it from the start. When not playing, the final state shows.
- * `speed` scales every time in the preview (0.5 plays it twice as fast).
- */
-export function DemoStage({ playing, speed = 1, className = "", children }: { playing: boolean; speed?: number; className?: string; children: ReactNode }) {
-  return (
-    <DemoContext.Provider value={{ playing, speed }}>
-      <div className={`${className} ${playing ? "demo-play" : ""}`} style={{ "--speed": speed } as CSSProperties}>{children}</div>
-    </DemoContext.Provider>
-  );
+/** How long a carousel should stay on a clip: the whole recording, then a moment on its last frame. */
+export function clipDuration(clip: DemoClip) {
+  return Math.max(3000, Math.round(DEMO_CLIPS[clip].seconds * 1000) + 1600);
 }
 
-export type CursorStop = { at: number; target: string; click?: boolean };
-
 /**
- * A pointer that moves to each target (an element with data-demo="name" in the same frame) at
- * its time in seconds, and clicks where asked. Hidden unless its DemoStage is playing.
+ * A screen recording of the real Mate-E app (made from the app's own components with sample
+ * data), in a light browser frame. While `playing` it plays from the start; otherwise it pauses.
+ * Before it plays, and for people who ask for reduced motion, it shows the recording's last frame.
  */
-export function DemoCursor({ stops }: { stops: CursorStop[] }) {
-  const { playing, speed } = useContext(DemoContext);
-  const ref = useRef<HTMLSpanElement>(null);
-  const [state, setState] = useState<{ x: number; y: number; click: boolean; shown: boolean }>({ x: 0, y: 0, click: false, shown: false });
-  const key = JSON.stringify(stops);
+export function DemoVideo({ clip, label, playing, loop = false }: { clip: DemoClip; label: string; playing: boolean; loop?: boolean }) {
+  const info = DEMO_CLIPS[clip];
+  const ref = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (!playing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const reset = window.setTimeout(() => setState((current) => ({ ...current, shown: false, click: false })), 0);
-      return () => window.clearTimeout(reset);
+    const video = ref.current;
+    if (!video) return;
+    if (!playing || reducedMotion()) {
+      video.pause();
+      return;
     }
-    const list = JSON.parse(key) as CursorStop[];
-    const timers: number[] = [];
-    const host = () => ref.current?.parentElement ?? null;
-    // Rects are in screen pixels; the cursor moves in the frame's own pixels (it may be zoomed).
-    const scaleOf = (element: HTMLElement) => element.getBoundingClientRect().width / Math.max(1, element.offsetWidth) || 1;
-    timers.push(window.setTimeout(() => {
-      const frame = host();
-      if (!frame) return;
-      setState({ x: frame.offsetWidth * 0.82, y: frame.offsetHeight * 0.92, click: false, shown: true });
-    }, 50));
-    for (const stop of list) {
-      timers.push(window.setTimeout(() => {
-        const frame = host();
-        const target = frame?.querySelector<HTMLElement>(`[data-demo="${stop.target}"]`);
-        if (!frame || !target || !target.offsetWidth) return;
-        const scale = scaleOf(frame);
-        const box = frame.getBoundingClientRect();
-        const spot = target.getBoundingClientRect();
-        const x = (spot.left - box.left + Math.min(spot.width * 0.55, spot.width - 4)) / scale;
-        const y = (spot.top - box.top + spot.height * 0.6) / scale;
-        setState({ x, y, click: false, shown: true });
-        if (stop.click) {
-          timers.push(window.setTimeout(() => setState((current) => ({ ...current, click: true })), 720 * speed));
-          timers.push(window.setTimeout(() => setState((current) => ({ ...current, click: false })), 720 * speed + 280));
-        }
-      }, stop.at * 1000 * speed));
-    }
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [playing, key, speed]);
+    // React doesn't always set the muted attribute, and browsers only autoplay muted video.
+    video.muted = true;
+    video.currentTime = 0;
+    video.play().catch(() => {});
+  }, [playing]);
 
   return (
-    <span
-      ref={ref}
-      aria-hidden="true"
-      data-click={state.click}
-      className="demo-cursor pointer-events-none absolute left-0 top-0 z-20"
-      style={{ transform: `translate(${state.x}px, ${state.y}px)`, opacity: state.shown ? 1 : 0, transitionDuration: `${0.7 * speed}s, 0.3s` }}
-    >
-      <span className="demo-ripple absolute -left-2.5 -top-2.5 h-5 w-5 rounded-full bg-teal-400/60" style={{ opacity: 0 }} />
-      <svg viewBox="0 0 20 20" className="relative h-4 w-4 drop-shadow-[0_1px_2px_rgba(15,23,42,0.35)]">
-        <path d="M3 2l12.5 7.2-5.4 1.3 3 5.7-2.3 1.2-3-5.8L3.6 15.6Z" fill="#0f172a" stroke="#fff" strokeWidth="1.2" strokeLinejoin="round" />
-      </svg>
-    </span>
+    <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,118,110,0.14)]">
+      <div aria-hidden="true" className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/90 px-3 py-2">
+        <span className="flex gap-1">
+          <span className="h-2 w-2 rounded-full bg-slate-300" />
+          <span className="h-2 w-2 rounded-full bg-slate-300" />
+          <span className="h-2 w-2 rounded-full bg-slate-300" />
+        </span>
+        <span className="mx-auto truncate rounded-md bg-white px-3 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-200">{info.url}</span>
+      </div>
+      <video
+        ref={ref}
+        muted
+        playsInline
+        loop={loop}
+        preload="none"
+        poster={`/demos/${clip}.jpg`}
+        width={info.width}
+        height={info.height}
+        aria-label={label}
+        className="block h-auto w-full bg-white"
+      >
+        <source src={`/demos/${clip}.mp4`} type="video/mp4" />
+      </video>
+    </figure>
   );
 }
 
+/**
+ * A recording that plays on a loop while it is on screen, with a Pause/Play button (moving
+ * content longer than five seconds must be stoppable). Starts paused for reduced motion.
+ */
+export function LoopingDemo({ clip, label }: { clip: DemoClip; label: string }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+  const [stopped, setStopped] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.4 });
+    observer.observe(root);
+    const reduce = window.setTimeout(() => setStopped((current) => current ?? reducedMotion()), 0);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(reduce);
+    };
+  }, []);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <DemoVideo clip={clip} label={label} playing={inView && stopped === false} loop />
+      <AutoplayToggle
+        stopped={stopped !== false}
+        onToggle={() => setStopped((current) => current === false)}
+        label="video"
+        className="absolute bottom-3 right-3 shadow-sm"
+      />
+    </div>
+  );
+}
 /**
  * Moves a carousel on by itself every `duration` ms while it is on screen, the tab is visible,
  * and no one is pointing at it or using its controls. Manual moves restart the wait. Starts
@@ -153,12 +165,12 @@ export function useAutoAdvance(active: number, next: () => void, duration: numbe
 }
 
 /** Pause/Play for a self-moving carousel (people must be able to stop moving content). */
-export function AutoplayToggle({ stopped, onToggle, className = "" }: { stopped: boolean; onToggle: () => void; className?: string }) {
+export function AutoplayToggle({ stopped, onToggle, className = "", label = "tour" }: { stopped: boolean; onToggle: () => void; className?: string; label?: "tour" | "video" }) {
   return (
     <button
       type="button"
       onClick={onToggle}
-      aria-label={stopped ? "Play the tour automatically" : "Pause the automatic tour"}
+      aria-label={label === "video" ? (stopped ? "Play the video" : "Pause the video") : stopped ? "Play the tour automatically" : "Pause the automatic tour"}
       title={stopped ? "Play" : "Pause"}
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-teal-200 bg-white text-teal-900 transition hover:bg-teal-50 ${className}`}
     >

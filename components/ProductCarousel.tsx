@@ -1,11 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { AutoplayToggle, DemoStage, useAutoAdvance } from "@/components/Demo";
-
-// A slide every 3 seconds; its preview (written for about 5.5 s) plays at 0.45 speed to fit.
-const SLIDE_MS = 3000;
-const DEMO_SPEED = 0.45;
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { AutoplayToggle, clipDuration, DemoVideo, useAutoAdvance } from "@/components/Demo";
+import type { DemoClip } from "@/components/demoClips";
 
 export type CarouselSlide = {
   id: string;
@@ -16,15 +13,17 @@ export type CarouselSlide = {
   benefit: string;
   /** One plain sentence on what the feature does. */
   detail: string;
-  preview: ReactNode;
+  /** The screen recording of the real app shown beside it, and a description for screen readers. */
+  clip: DemoClip;
+  label: string;
 };
 
 /**
  * The About page's product tour: one slide per feature, with tabs, arrows, dots, swipe and
  * arrow keys. Every slide stays in the HTML (a scroll-snap track, not conditional rendering),
  * so each slide's H2 and text are there for search engines and screen readers.
- * It moves on by itself (pausing on hover, keyboard focus or the Pause button), and the slide
- * on screen plays its preview as if someone were using the page.
+ * It moves on by itself (pausing on hover, keyboard focus or the Pause button): the slide on
+ * screen plays its recording of the real app, and the tour moves on once it has finished.
  */
 export default function ProductCarousel({ slides, label }: { slides: CarouselSlide[]; label: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -54,7 +53,8 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
     };
   }, []);
 
-  const auto = useAutoAdvance(active, () => goTo(active + 1), SLIDE_MS);
+  const slideMs = clipDuration((slides[active] ?? slides[0]).clip);
+  const auto = useAutoAdvance(active, () => goTo(active + 1), slideMs);
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "ArrowRight") {
@@ -103,7 +103,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
                 <p className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl lg:text-4xl">{slide.benefit}</p>
                 <p className="mt-3 text-sm leading-6 text-slate-700 sm:text-base sm:leading-7">{slide.detail}</p>
               </div>
-              <DemoStage playing={index === active && auto.inView} speed={DEMO_SPEED} className="min-w-0 lg:[zoom:1.2]">{slide.preview}</DemoStage>
+              <div className="min-w-0"><DemoVideo clip={slide.clip} label={slide.label} playing={index === active && auto.inView} /></div>
             </article>
           ))}
         </div>
@@ -126,7 +126,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
                 <span
                   key={active}
                   className={`absolute inset-0 rounded-full bg-teal-600 ${auto.stopped ? "" : "carousel-timer"}`}
-                  style={{ "--duration": `${SLIDE_MS}ms`, animationPlayState: auto.running ? "running" : "paused" } as CSSProperties}
+                  style={{ "--duration": `${slideMs}ms`, animationPlayState: auto.running ? "running" : "paused" } as CSSProperties}
                 />
               ) : null}
             </button>

@@ -1,3 +1,4 @@
+import { LoopingDemo } from "@/components/Demo";
 import Reveal from "@/components/Reveal";
 
 const POINTS = [
@@ -35,65 +36,9 @@ const RECOVERY_STEPS = [
   { title: "Resumes when they reply", text: "When the answer arrives (Gmail spots it, or you mark it), the plan closes and time to finish is booked." },
 ];
 
-/** A static picture of "While you were away" on the Do page. */
-function AwayMock() {
-  const rows = [
-    { mark: "✓", tone: "bg-emerald-100 text-emerald-700", title: "Wrote a presentation for \u201cPitch the retrofit\u201d", meta: "Open · 1 hour ago" },
-    { mark: "✎", tone: "bg-teal-100 text-teal-800", title: "Wrote a reply to Lee", meta: "Waiting in your inbox · 2 hours ago" },
-    { mark: "✓", tone: "bg-emerald-100 text-emerald-700", title: "Moved \u201cDraft the outline\u201d to Thu 9:00", meta: "Undo · 5 hours ago" },
-  ];
-  return (
-    <div aria-hidden="true" className="mt-4 rounded-[1.5rem] border border-slate-200 bg-white p-4 text-left shadow-[0_18px_50px_rgba(15,118,110,0.12)] sm:p-5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">While you were away</p>
-        <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10px] font-semibold text-white">3 new</span>
-      </div>
-      <ul className="mt-2 divide-y divide-slate-100">
-        {rows.map((row) => (
-          <li key={row.title} className="flex items-start gap-2.5 py-2">
-            <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${row.tone}`}>{row.mark}</span>
-            <span className="min-w-0">
-              <span className="block text-xs font-medium text-slate-900">{row.title}</span>
-              <span className="block text-[10px] text-slate-500">{row.meta}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** A static picture of a recovery plan in the inbox, so visitors see what it looks like. */
-function RecoveryMock() {
-  return (
-    <div aria-hidden="true" className="rounded-[1.5rem] border border-slate-200 bg-white p-4 text-left shadow-[0_18px_50px_rgba(15,118,110,0.12)] sm:p-5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Inbox</p>
-      <div className="mt-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">Deadline is tight</span>
-          <span className="text-[10px] font-medium text-slate-600">Autopilot is rescuing this</span>
-        </div>
-        <p className="mt-1.5 text-sm font-semibold text-slate-950">Deliver the Wrenfield report</p>
-        <p className="mt-0.5 text-xs leading-5 text-slate-700">It&rsquo;s due Fri. If Dana replies by Thu, that leaves one working day to finish.</p>
-        <p className="mt-2 flex gap-2 text-xs text-slate-700"><span className="text-emerald-600">✓</span>Thu 9:00 to 11:00 now goes to &ldquo;Draft the outline&rdquo;</p>
-        <div className="mt-2.5 rounded-xl border border-slate-200 bg-white p-3">
-          <p className="text-[10px] text-slate-500">Follow-up to Dana, written and ready</p>
-          <p className="mt-1 text-xs font-semibold text-slate-900">Figures for the Wrenfield report</p>
-          <p className="mt-0.5 text-xs leading-5 text-slate-600">Could you send the Q3 figures by Thursday? I need them to finish the report.</p>
-          <div className="mt-2 flex gap-1.5">
-            <span className="rounded-full bg-gradient-to-r from-teal-900 to-teal-600 px-2.5 py-0.5 text-[11px] font-medium text-white">Send</span>
-            <span className="rounded-full border border-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">Edit</span>
-          </div>
-        </div>
-        <p className="mt-2 text-[10px] text-slate-500">When Dana replies, Autopilot picks this back up on its own.</p>
-      </div>
-    </div>
-  );
-}
-
 /**
- * Autopilot on the marketing pages: "compact" (homepage) is the main points beside pictures of a
- * recovery plan and "While you were away"; "full" (About) also walks through automatic project
+ * Autopilot on the marketing pages: "compact" (homepage) is the main points beside a recording of
+ * Autopilot in the real app (a check, then "While you were away"); "full" (About) also walks through automatic project
  * recovery step by step and what Autopilot writes for you.
  */
 export default function AutopilotShowcase({ variant }: { variant: "compact" | "full" }) {
@@ -144,8 +89,10 @@ export default function AutopilotShowcase({ variant }: { variant: "compact" | "f
           )}
         </Reveal>
         <Reveal effect="pop">
-          <RecoveryMock />
-          <AwayMock />
+          <LoopingDemo
+            clip="autopilot"
+            label="Recording of Autopilot on the Mate-E Do page: pressing Check now updates three goals, then While you were away lists a session it moved (with Undo), a follow-up email waiting for your OK, and a materials list it is compiling"
+          />
         </Reveal>
       </div>
 
