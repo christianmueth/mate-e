@@ -12,25 +12,44 @@ export function clipDuration(clip: DemoClip) {
 
 /**
  * A screen recording of the real Mate-E app (made from the app's own components with sample
- * data), in a light browser frame. While `playing` it plays from the start; otherwise it pauses.
- * Before it plays, and for people who ask for reduced motion, it shows the recording's last frame.
+ * data), in a light browser frame. `active` is its slide being on screen: each time it becomes
+ * active the recording starts over. `playing` plays and pauses it in place, so it stays in step
+ * with whatever is timing it (a carousel pauses both on hover, focus or its Pause button).
+ * When it isn't active, and before it first plays, it shows the recording's last frame.
  */
-export function DemoVideo({ clip, label, playing, loop = false }: { clip: DemoClip; label: string; playing: boolean; loop?: boolean }) {
+export function DemoVideo({ clip, label, active = true, playing, loop = false }: { clip: DemoClip; label: string; active?: boolean; playing: boolean; loop?: boolean }) {
   const info = DEMO_CLIPS[clip];
   const ref = useRef<HTMLVideoElement>(null);
+  // Start from the beginning the next time it plays (set each time the slide comes up).
+  const fresh = useRef(true);
 
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    if (!playing || reducedMotion()) {
+    if (active) {
+      fresh.current = true;
+      return;
+    }
+    // Off screen: rest on the final frame, like the poster.
+    video.pause();
+    if (Number.isFinite(video.duration) && video.duration > 0) video.currentTime = video.duration;
+  }, [active]);
+
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !active) return;
+    if (!playing) {
       video.pause();
       return;
     }
     // React doesn't always set the muted attribute, and browsers only autoplay muted video.
     video.muted = true;
-    video.currentTime = 0;
+    if (fresh.current) {
+      fresh.current = false;
+      video.currentTime = 0;
+    }
     video.play().catch(() => {});
-  }, [playing]);
+  }, [active, playing]);
 
   return (
     <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_50px_rgba(15,118,110,0.14)]">
@@ -62,11 +81,13 @@ export function DemoVideo({ clip, label, playing, loop = false }: { clip: DemoCl
 
 /**
  * A recording that plays on a loop while it is on screen, with a Pause/Play button (moving
- * content longer than five seconds must be stoppable). Starts paused for reduced motion.
+ * content longer than five seconds must be stoppable). Pointing at it pauses it where it is.
+ * Starts paused for reduced motion.
  */
 export function LoopingDemo({ clip, label }: { clip: DemoClip; label: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const [stopped, setStopped] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -82,8 +103,13 @@ export function LoopingDemo({ clip, label }: { clip: DemoClip; label: string }) 
   }, []);
 
   return (
-    <div ref={rootRef} className="relative">
-      <DemoVideo clip={clip} label={label} playing={inView && stopped === false} loop />
+    <div
+      ref={rootRef}
+      className="relative"
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+      onPointerLeave={() => setHovered(false)}
+    >
+      <DemoVideo clip={clip} label={label} playing={inView && stopped === false && !hovered} loop />
       <AutoplayToggle
         stopped={stopped !== false}
         onToggle={() => setStopped((current) => current === false)}

@@ -14,7 +14,8 @@ export type WorkflowPhase = { id: string; name: string; purpose: string; icon: s
  * Every step stays in the page (inactive ones are hidden from view and from assistive tech),
  * so all the text is there for search engines. Arrow keys and swipes move between steps.
  * It moves on by itself (pausing on hover, keyboard focus or the Pause button): each step plays
- * its recording of the real app, and the tour moves on once the recording has finished.
+ * its recording of the real app, and the tour moves on once the recording has finished. Whatever
+ * pauses the tour pauses the recording too, so the two stay in step.
  */
 export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }) {
   const steps = phases.flatMap((phase) => phase.steps.map((step) => ({ ...step, phase })));
@@ -124,7 +125,7 @@ export default function WorkflowCarousel({ phases }: { phases: WorkflowPhase[] }
                   <h3 className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl">{step.title}</h3>
                   <p className="mt-3 text-base leading-7 text-slate-700">{step.text}</p>
                 </div>
-                <div className="min-w-0"><DemoVideo clip={step.clip} label={step.label} playing={shown && auto.inView} /></div>
+                <div className="min-w-0"><DemoVideo clip={step.clip} label={step.label} active={shown} playing={shown && auto.running} /></div>
               </article>
             );
           })}

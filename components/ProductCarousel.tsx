@@ -23,7 +23,8 @@ export type CarouselSlide = {
  * arrow keys. Every slide stays in the HTML (a scroll-snap track, not conditional rendering),
  * so each slide's H2 and text are there for search engines and screen readers.
  * It moves on by itself (pausing on hover, keyboard focus or the Pause button): the slide on
- * screen plays its recording of the real app, and the tour moves on once it has finished.
+ * screen plays its recording of the real app, and the tour moves on once it has finished. Whatever
+ * pauses the tour pauses the recording too, so the two stay in step.
  */
 export default function ProductCarousel({ slides, label }: { slides: CarouselSlide[]; label: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -103,7 +104,7 @@ export default function ProductCarousel({ slides, label }: { slides: CarouselSli
                 <p className="mt-2 text-balance text-2xl font-semibold leading-tight tracking-tight text-teal-950 sm:text-3xl lg:text-4xl">{slide.benefit}</p>
                 <p className="mt-3 text-sm leading-6 text-slate-700 sm:text-base sm:leading-7">{slide.detail}</p>
               </div>
-              <div className="min-w-0"><DemoVideo clip={slide.clip} label={slide.label} playing={index === active && auto.inView} /></div>
+              <div className="min-w-0"><DemoVideo clip={slide.clip} label={slide.label} active={index === active} playing={index === active && auto.running} /></div>
             </article>
           ))}
         </div>
