@@ -82,14 +82,15 @@ export default function PrivacyPage() {
           <li>suggesting people as you type in a &ldquo;To&rdquo; box, from the From, To and Cc names and addresses of your recent
             email (sent in the last year, received in the last six months). Message text is not read for this, and the suggestions are
             not stored;</li>
-          <li>sending an email Mate-E drafted (a follow-up or a &ldquo;Draft this&rdquo; email) from your Gmail, but only after you review it and press Send, or at a time you chose with Send later.</li>
+          <li>sending an email Mate-E drafted (a follow-up or a &ldquo;Draft this&rdquo; email) from your Gmail after you review it and press Send, or at a time you chose with Send later;</li>
+          <li>only if you turn it on in Autopilot settings, sending the follow-ups, replies or emails to people in your project memory that Autopilot writes, without asking each time. Each kind is off until you allow it, an email with anything left for you to fill in always waits for you, and each email sent this way is listed under &ldquo;While you were away&rdquo;.</li>
         </ul>
         <p>
           Mate-E searches only for messages to or from the email addresses and threads in your follow-ups, and, if you turned on
           suggestions, your sent email from the last 10 days; contact suggestions read only the names and addresses on recent email.
         </p>
         <p>
-          It never sends an email you have not reviewed and chosen to send, and it never deletes email or changes labels. It does not
+          It never sends an email you have not reviewed and chosen to send, unless you allowed Autopilot to send that kind of email, and it never deletes email or changes labels. It does not
           create or change Gmail drafts: &ldquo;Open draft in Gmail&rdquo; opens Gmail with the text filled in, and what you do with it there
           is up to you. A draft you save to capture briefings is kept in Mate-E until you delete it. You can cancel a scheduled email until it goes out, and Mate-E cancels a scheduled
           follow-up on its own if the person replies first.

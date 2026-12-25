@@ -63,8 +63,8 @@ export async function POST(request: Request) {
   }
 }
 
-// PATCH /api/autopilot { auto?: { reschedule?, book_time?, new_date?, send_nudge?: boolean }, recovery?, react?, alerts?, replies?, outreach?, fromEmail?: boolean, documents?: "off" | "weekly" | "check" } —
-// which fixes Autopilot may make without asking, and its on-by-default switches.
+// PATCH /api/autopilot { auto?: { reschedule?, book_time?, new_date?, send_nudge?, send_reply?, send_outreach?: boolean }, recovery?, react?, alerts?, replies?, outreach?, fromEmail?: boolean, documents?: "off" | "weekly" | "check" } —
+// which fixes Autopilot may make, and which emails it may send, without asking (all off until the user allows them), and its on-by-default switches.
 export async function PATCH(request: Request) {
   try {
     const userId = await getRouteUserId();

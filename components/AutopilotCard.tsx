@@ -10,7 +10,7 @@ import AwayPanel, { type AwayView } from "@/components/AwayPanel";
 import ScrollList from "@/components/ScrollList";
 
 type GoalStatus = "on_track" | "at_risk" | "blocked" | "stalled";
-type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge";
+type AutoKind = "reschedule" | "book_time" | "new_date" | "send_nudge" | "send_reply" | "send_outreach";
 type Switch = "recovery" | "react" | "alerts" | "replies" | "outreach" | "fromEmail" | "developments";
 type DocumentMode = "off" | "weekly" | "check";
 type Tab = "goals" | "away" | "settings";
@@ -51,7 +51,13 @@ const PERMISSIONS: Array<{ kind: AutoKind; label: string }> = [
   { kind: "reschedule", label: "Move a session that was missed, or that needs a reply that hasn't come" },
   { kind: "book_time", label: "Book time for a goal, or for work that doesn't need the reply" },
   { kind: "new_date", label: "Push back a target date that has passed or can't be met" },
-  { kind: "send_nudge", label: "Send the follow-up when someone hasn't replied (never the third, firmer one)" },
+];
+
+/** Emails Autopilot may send from your Gmail itself. All wait for you until you allow them. */
+const SEND_PERMISSIONS: Array<{ kind: AutoKind; label: string; needs?: Switch }> = [
+  { kind: "send_nudge", label: "Follow-ups when someone hasn't replied (never the third, firmer one)" },
+  { kind: "send_reply", label: "Replies it writes when someone you're waiting on writes back", needs: "replies" },
+  { kind: "send_outreach", label: "Emails it writes to someone in your project memory who could help", needs: "outreach" },
 ];
 
 const PREPARE_LABELS: Array<{ name: Switch; label: string }> = [
@@ -395,6 +401,42 @@ export default function AutopilotCard() {
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What it may send for you</h3>
+              <p className="mt-1.5 text-xs leading-5 text-slate-600">Emails go from your Gmail. Until you allow a kind here, every email it writes waits in your inbox for you to press Send.</p>
+              <div className="mt-3 space-y-2.5">
+                {SEND_PERMISSIONS.map(({ kind, label, needs }) => {
+                  const off = needs ? !view.settings[needs] : false;
+                  return (
+                    <div key={kind} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={`text-sm ${off ? "text-slate-400" : "text-slate-800"}`}>
+                        {label}
+                        {off ? <span className="block text-xs text-slate-500">Turn on writing these below first.</span> : null}
+                      </span>
+                      <div role="radiogroup" aria-label={`Send: ${label}`} className="flex rounded-full border border-slate-200 p-0.5 text-xs">
+                        {[{ value: false, text: "Wait for me to press Send" }, { value: true, text: "Send it, then tell me" }].map((option) => (
+                          <button
+                            key={option.text}
+                            type="button"
+                            role="radio"
+                            aria-checked={view.settings.auto[kind] === option.value}
+                            disabled={off && option.value}
+                            onClick={() => void setPermission(kind, option.value)}
+                            className={`whitespace-nowrap rounded-full px-2.5 py-1 font-medium disabled:cursor-not-allowed disabled:opacity-50 ${view.settings.auto[kind] === option.value ? "bg-emerald-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                          >
+                            {option.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs leading-5 text-slate-600">
+                A sent email can&rsquo;t be taken back, so it&rsquo;s sent only when the address is known and nothing in it is left for you to fill in; otherwise it waits for you. Everything it sends is listed under While you were away, and Mate-E then watches for the reply.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">What it may write for you</h3>
               <div className="mt-3 space-y-2">
                 {PREPARE_LABELS.map(({ name, label }) => (
@@ -429,7 +471,7 @@ export default function AutopilotCard() {
                 </span>
               </label>
               <p className="mt-3 text-xs leading-5 text-slate-600">
-                Replies and emails wait in your inbox: none goes out until you press Send. Documents are saved as drafts on the goal, and each one uses one of your plan&rsquo;s background jobs for the day.
+                Replies and emails wait in your inbox until you press Send, unless you let it send them above. Documents are saved as drafts on the goal, and each one uses one of your plan&rsquo;s background jobs for the day.
               </p>
             </div>
 

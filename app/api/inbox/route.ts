@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { followedUpElsewhere, inboxView, InboxError, sendFollowUp } from "@/lib/inbox";
 import { OutboxError } from "@/lib/outbox";
@@ -21,7 +21,7 @@ export async function GET() {
   }
 }
 
-// POST /api/inbox — { op: "send", stepId, subject, body, to? }: send a follow-up Autopilot wrote (only when the user presses Send).
+// POST /api/inbox — { op: "send", stepId, subject, body, to? }: send a follow-up Autopilot wrote (when the user presses Send; Autopilot sends one itself only with the user's permission, see lib/autopilotWork.ts sendIfAllowed).
 // { op: "elsewhere", stepId }: the user followed up some other way; wait for the reply again.
 export async function POST(request: Request) {
   const userId = await getRouteUserId();

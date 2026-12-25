@@ -67,7 +67,7 @@ const HOME_FAQ: FaqItem[] = [
   },
   {
     question: "Can Mate-E keep work moving without me?",
-    answer: "Yes. Autopilot checks every goal, finds what is holding it back and fixes it or asks you first. When a client hasn't replied, it writes the follow-up, finds work that can go ahead, moves sessions that need the reply and warns you about the deadline. It also writes replies when people write back, emails the person in your project memory who can help, and builds briefs and presentations for goals that need them. You choose what it may do on its own; replies and new emails always wait for you to press Send, and \u201cWhile you were away\u201d shows everything it did.",
+    answer: "Yes. Autopilot checks every goal, finds what is holding it back and fixes it or asks you first. When a client hasn't replied, it writes the follow-up, finds work that can go ahead, moves sessions that need the reply and warns you about the deadline. It also writes replies when people write back, emails the person in your project memory who can help, and builds briefs and presentations for goals that need them. You choose what it may do on its own: emails wait for you to press Send unless you allow it to send them, and \u201cWhile you were away\u201d shows everything it did.",
   },
   {
     question: "Does Mate-E work with Google Calendar and Gmail?",

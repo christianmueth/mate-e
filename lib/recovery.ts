@@ -274,9 +274,14 @@ async function prepareStep(step: QueueStep, now: Date) {
   const payload = { ...((step.payload ?? {}) as Record<string, unknown>) };
   const finish = (data: Prisma.AutopilotStepUpdateInput) => prisma.autopilotStep.update({ where: { id: step.id }, data: { claimedAt: null, ...data } });
 
-  const { preparePreparedStep } = await import("@/lib/autopilotWork");
+  const { preparePreparedStep, sendIfAllowed } = await import("@/lib/autopilotWork");
   const prepared = await preparePreparedStep({ ...step, payload }, now);
-  if (prepared) return finish(prepared);
+  if (prepared) {
+    const saved = await finish(prepared);
+    // A reply or an email to someone goes out on its own only if the user allowed that kind.
+    if (saved.status === "PROPOSED") await sendIfAllowed(step.userId, step.id);
+    return saved;
+  }
 
   if (payload.prepare === "draft") {
     const followUpId = String(payload.followUpId);
@@ -288,9 +293,11 @@ async function prepareStep(step: QueueStep, now: Date) {
     const canSend = followUp.channel === "email" && Boolean(followUp.contactEmail);
     const ready: Record<string, unknown> = { ...payload, prepare: null, draft: { subject: draft.subject, message: draft.message, inThread: draft.inThread }, canSend, contactEmail: followUp.contactEmail };
 
-    // Sent on its own only when the user allowed it, it's still overdue, and it isn't the firm third nudge.
+    // Sent on its own only when the user allowed it, it's still overdue, it isn't the firm third
+    // nudge, and nothing in it is a [placeholder] for the user to fill in.
     const settings = await getSettings(step.userId);
-    if (settings.auto.send_nudge && canSend && followUp.status === "DUE" && followUp.nudgeCount < 2) {
+    const { hasPlaceholder } = await import("@/lib/autopilotWork");
+    if (settings.auto.send_nudge && canSend && followUp.status === "DUE" && followUp.nudgeCount < 2 && !hasPlaceholder(`${draft.subject ?? ""}\n${draft.message}`)) {
       try {
         const { composeEmail } = await import("@/lib/outbox");
         await composeEmail(step.userId, { action: "send", followUpId, to: followUp.contactEmail, subject: draft.subject || `Following up`, body: draft.message, checkBackDays: 3 }, now);

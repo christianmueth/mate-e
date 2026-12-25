@@ -37,8 +37,13 @@ const LEARNING_DAYS = 56;
 // ---------------------------------------------------------------------------
 // Settings (human approval controls)
 
-/** Fixes Autopilot may make on its own when the user allows it (all off until they do). New tasks always wait for the user. */
-export const AUTO_KINDS = ["reschedule", "book_time", "new_date", "send_nudge"] as const;
+/**
+ * What Autopilot may do on its own when the user allows it (all off until they do): calendar fixes,
+ * and sending the emails it writes (follow-ups, replies, emails to people who could help). Until
+ * a sending permission is on, every email waits in the inbox for the user to press Send. New tasks
+ * always wait for the user.
+ */
+export const AUTO_KINDS = ["reschedule", "book_time", "new_date", "send_nudge", "send_reply", "send_outreach"] as const;
 export type AutoKind = (typeof AUTO_KINDS)[number];
 export type StepKind = "reschedule" | "book_time" | "new_date" | "next_steps" | "nudge" | "reply_task" | "postpone" | "repurpose" | "resumed" | "reply" | "outreach" | "document";
 
@@ -73,9 +78,9 @@ export type AutopilotSettings = {
   react: boolean;
   /** Email the user when a goal needs rescuing, so they don't have to open Mate-E to find out. */
   alerts: boolean;
-  /** Draft a reply when someone writes back (it waits in the inbox; never sent on its own). */
+  /** Draft a reply when someone writes back (it waits in the inbox unless the user allowed send_reply). */
   replies: boolean;
-  /** Draft an email to someone from project memory when a goal needs their help (waits in the inbox). */
+  /** Draft an email to someone from project memory when a goal needs their help (waits in the inbox unless the user allowed send_outreach). */
   outreach: boolean;
   /** Start the document an email asks for (a proposal, a brief, slides). */
   fromEmail: boolean;
@@ -469,7 +474,7 @@ export function learningNotes(learning: Learning) {
     notes.push(`You finish ${rate(learning.best)}% of ${BUCKET_LABEL[learning.best]} sessions${others.length ? `, against ${others.map((key) => `${rate(key)}% in the ${BUCKET_LABEL[key]}`).join(" and ")}` : ""}. Autopilot books the ${BUCKET_LABEL[learning.best]} first.`);
   }
   if (learning.fixes.checked >= 2) notes.push(`Of the sessions Autopilot booked or moved, you kept ${learning.fixes.kept} of ${learning.fixes.checked}.`);
-  const labels: Record<AutoKind, string> = { reschedule: "moving sessions", book_time: "booking time", new_date: "moving target dates", send_nudge: "sending follow-ups" };
+  const labels: Record<AutoKind, string> = { reschedule: "moving sessions", book_time: "booking time", new_date: "moving target dates", send_nudge: "sending follow-ups", send_reply: "sending replies", send_outreach: "sending emails to new people" };
   for (const kind of learning.demoted) notes.push(`Autopilot asks before ${labels[kind]} again, because you undid it twice.`);
   if (learning.skipped.size) notes.push(`${learning.skipped.size} suggestion${learning.skipped.size === 1 ? " you skipped is" : "s you skipped are"} on hold for now.`);
   return notes;

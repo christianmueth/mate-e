@@ -53,6 +53,7 @@ const GMAIL_USES = [
   "Use that thread to draft your nudge or reply, for you to edit and send.",
   "Suggest people as you type in a \u201cTo\u201d box, from the names and addresses on your recent email (never the message text).",
   "Send a follow-up or a drafted email from your Gmail after you review it and press Send, or at a time you pick. You can cancel a scheduled email until it goes out.",
+  "Only if you allow it in Autopilot settings, send the follow-ups, replies or emails Autopilot writes on its own, and list each one under \u201cWhile you were away\u201d. Every kind is off until you turn it on.",
 ];
 
 const ABOUT_FAQ: FaqItem[] = [
@@ -62,7 +63,7 @@ const ABOUT_FAQ: FaqItem[] = [
   },
   {
     question: "Does Mate-E send emails or change my work without asking?",
-    answer: "It never sends an email you have not reviewed. When the assistant adds a task or books time, it shows you what it did, with an Undo button. When it suggests an edit to a document, you see the result before anything is saved.",
+    answer: "Not unless you allow it. Every email waits for you to press Send, unless you give Autopilot permission in its settings to send a kind itself (follow-ups, replies, or emails to people who could help); each is off until you turn it on, and everything it sends is listed for you. When the assistant adds a task or books time, it shows you what it did, with an Undo button. When it suggests an edit to a document, you see the result before anything is saved.",
   },
   {
     question: "What files can I add?",

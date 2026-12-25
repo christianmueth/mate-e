@@ -16,7 +16,7 @@ const POINTS = [
   },
   {
     title: "You stay in control",
-    text: "Replies and new emails wait for your OK in one inbox, and \u201cWhile you were away\u201d shows everything it did, with an Undo for every change.",
+    text: "Emails wait for your OK in one inbox unless you allow it to send them itself, and \u201cWhile you were away\u201d shows everything it did, with an Undo for every calendar change.",
   },
 ];
 
@@ -120,7 +120,7 @@ export default function AutopilotShowcase({ variant }: { variant: "compact" | "f
       {full ? (
         <Reveal>
           <p className="mx-auto mt-8 max-w-3xl text-balance rounded-2xl bg-emerald-100/50 px-5 py-4 text-center text-sm leading-6 text-emerald-950">
-            <strong>You set the rules.</strong> Choose whether Autopilot may move sessions, book time, change target dates or send follow-ups on its own, and turn each kind of writing on or off. Replies and new emails always wait for you to press Send, anything you haven&rsquo;t allowed waits in your inbox, and every calendar change can be undone.
+            <strong>You set the rules.</strong> Choose whether Autopilot may move sessions, book time or change target dates on its own, whether it may send the follow-ups, replies and emails it writes, and turn each kind of writing on or off. Sending is off until you allow it, so every email waits for you to press Send; anything you haven&rsquo;t allowed waits in your inbox, and every calendar change can be undone.
           </p>
         </Reveal>
       ) : null}

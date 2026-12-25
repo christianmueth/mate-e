@@ -14,7 +14,8 @@ import { checkBackAfter, classifyReply, expectedDate, isAutoReply, todayLabel, t
  *   or an automatic reply. Answers close the follow-up; the user confirms the goal is done;
  * - summarizes the email thread with that person, on request;
  * - sends a drafted email when the user presses Send (or at the time they scheduled; see
- *   lib/outbox.ts). Nothing is sent without the user asking. It can't create or edit Gmail drafts.
+ *   lib/outbox.ts), or an email Autopilot wrote, only if the user allowed that kind in Autopilot
+ *   settings (all off by default). Nothing else is sent without the user asking. It can't create or edit Gmail drafts.
  * Reading stores no mail content: only the thread id and when the reply came.
  *
  * Reading is a Google "restricted" scope: until the app passes Google's

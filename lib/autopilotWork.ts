@@ -12,7 +12,9 @@ import { shortDate, STATUS_ORDER, type AssessedGoal, type AutopilotSettings, typ
  *     user's schedule (with each daily check, or at most once a week);
  *   - what a goal newly needs as the work develops: when its running summary (lib/goalBrief.ts) finds
  *     a new deliverable after a reply, an event, a file or a conversation, it is started right away.
- * Emails always wait in the approval inbox: nothing here is sent without the user pressing Send.
+ * Emails wait in the approval inbox for the user to press Send, unless the user gave Autopilot
+ * permission to send that kind itself (send_reply, send_outreach; off until they do): then
+ * sendIfAllowed sends it and "While you were away" lists it.
  * Documents are written by a background research job (lib/agents.ts) and saved as drafts on the goal.
  * Each kind can be turned off in the Autopilot panel.
  */
@@ -477,6 +479,50 @@ export async function queueNeedWork(userId: string, goalId: string, need: { what
     return true;
   } catch (error) {
     console.warn("[autopilot] couldn't queue work for a new need:", error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sending on its own, only with the user's permission
+
+/** A [placeholder] the writer left for a fact it didn't know: such an email always waits for the user. */
+export function hasPlaceholder(text: string) {
+  return /\[[^\]\n]{1,80}\]/.test(text);
+}
+
+/**
+ * A reply or an email to someone that Autopilot just wrote: send it through Gmail when the user
+ * allowed that kind (send_reply / send_outreach), the address is known, Gmail is connected and the
+ * email has no [placeholder] left. Otherwise, or if sending fails, it stays in the inbox for the
+ * user. Returns whether it was sent. Never throws.
+ */
+export async function sendIfAllowed(userId: string, stepId: string) {
+  try {
+    const step = await prisma.autopilotStep.findFirst({ where: { id: stepId, userId, status: "PROPOSED", kind: { in: ["reply", "outreach"] } }, select: { id: true, kind: true, payload: true } });
+    if (!step) return false;
+    const settings = await (await import("@/lib/autopilot")).getSettings(userId);
+    if (!settings.auto[step.kind === "reply" ? "send_reply" : "send_outreach"]) return false;
+    const payload = { ...((step.payload ?? {}) as Record<string, unknown>) };
+    const draft = (payload.draft ?? {}) as { subject?: unknown; message?: unknown };
+    const to = typeof payload.contactEmail === "string" ? payload.contactEmail : "";
+    const subject = typeof draft.subject === "string" ? draft.subject : "";
+    const message = typeof draft.message === "string" ? draft.message : "";
+    if (!payload.canSend || !to || !message || hasPlaceholder(`${subject}\n${message}`) || !(await gmailReady(userId))) return false;
+    try {
+      const { sendFollowUp } = await import("@/lib/inbox");
+      await sendFollowUp(userId, step.id, { subject, body: message, to });
+    } catch (error) {
+      const sendError = error instanceof Error ? error.message.slice(0, 200) : "Couldn't send it.";
+      await prisma.autopilotStep.update({ where: { id: step.id }, data: { payload: { ...payload, sendError } as Prisma.InputJsonValue } });
+      return false;
+    }
+    const name = typeof payload.contactName === "string" && payload.contactName ? payload.contactName : to;
+    const title = `${step.kind === "reply" ? "Sent your reply to" : "Emailed"} ${name}${subject ? `: \u201c${subject}\u201d` : ""}`.slice(0, 200);
+    await prisma.autopilotStep.update({ where: { id: step.id }, data: { auto: true, title, payload: { ...payload, sent: true } as Prisma.InputJsonValue } });
+    return true;
+  } catch (error) {
+    console.warn("[autopilot] couldn't send on its own:", error instanceof Error ? error.message : error);
     return false;
   }
 }

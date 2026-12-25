@@ -63,7 +63,8 @@ function changed() {
  * (and, with "remind me if they don't reply", starts waiting on the person). Below: new replies,
  * follow-ups due now with a direct nudge in the tone the user picks, who they're still waiting on,
  * and suggestions from sent mail. Each row has one main button; the rest sit in a "⋯" menu.
- * With Gmail connected, emails go out from the user's address only when they press Send.
+ * With Gmail connected, emails go out from the user's address when they press Send (or, only if they
+ * allowed it in Autopilot settings, when Autopilot sends one it wrote).
  */
 export default function FollowUpsCard() {
   const [items, setItems] = useState<FollowUp[] | null>(null);
