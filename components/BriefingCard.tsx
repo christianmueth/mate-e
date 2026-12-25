@@ -92,6 +92,8 @@ export default function BriefingCard() {
   const [busy, setBusy] = useState<string | null>(null);
   const [handled, setHandled] = useState<Record<string, ActKind>>({});
   const [selected, setSelected] = useState<string | null>(null);
+  // The briefing item whose "Add to calendar" time picker is open.
+  const [picking, setPicking] = useState<string | null>(null);
   const fromEmail = useRef(false);
 
   const load = useCallback(async () => {
@@ -154,7 +156,9 @@ export default function BriefingCard() {
       const action = params.get("act");
       // Clear the link first so a reload can't repeat the action.
       window.history.replaceState(null, "", window.location.pathname);
-      if (taskId && (action === "done" || action === "snooze" || action === "calendar" || action === "reschedule")) await act(runId, taskId, action);
+      // Add to calendar opens the time picker, so the time is the user's choice.
+      if (taskId && action === "calendar") setPicking(taskId);
+      else if (taskId && (action === "done" || action === "snooze" || action === "reschedule")) await act(runId, taskId, action);
     })();
     const onChange = () => void load();
     window.addEventListener(SCHEDULES_CHANGED_EVENT, onChange);
@@ -241,10 +245,27 @@ export default function BriefingCard() {
                         <div className="flex flex-wrap gap-1.5">
                           <ActButton label="Done" busy={busy === `${item.taskId}:done`} onClick={() => void act(briefingRun.id, item.taskId, "done")} />
                           <ActButton label="Snooze to tomorrow" busy={busy === `${item.taskId}:snooze`} onClick={() => void act(briefingRun.id, item.taskId, "snooze")} />
-                          <ActButton label="Add to calendar" busy={busy === `${item.taskId}:calendar`} onClick={() => void act(briefingRun.id, item.taskId, "calendar")} />
+                          <ActButton label="Add to calendar" busy={false} onClick={() => setPicking(picking === item.taskId ? null : item.taskId)} />
                         </div>
                       )}
                     </div>
+                    {!state && picking === item.taskId ? (
+                      <CalendarPicker
+                        runId={briefingRun.id}
+                        item={item}
+                        timeZone={tz}
+                        onCancel={() => setPicking(null)}
+                        onAdded={() => {
+                          setPicking(null);
+                          setHandled((current) => ({ ...current, [item.taskId]: "calendar" }));
+                        }}
+                        onUndone={() => setHandled((current) => {
+                          const next = { ...current };
+                          delete next[item.taskId];
+                          return next;
+                        })}
+                      />
+                    ) : null}
                   </li>
                 );
               })}
@@ -556,6 +577,169 @@ function WeeklyReviewRun({ run, onDismiss }: { run: RunView; onDismiss: () => vo
         {long ? <CardCarousel pages={pages} label="Weekly review" accent="indigo" /> : <div className="space-y-4">{pages.map((page) => <div key={page.id}>{page.content}</div>)}</div>}
       </div>
     </section>
+  );
+}
+
+const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240];
+
+function lengthLabel(minutes: number) {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+/** Date (YYYY-MM-DD) and time (HH:MM) of an instant in a time zone, for the date and time inputs. */
+function localParts(date: Date, timeZone: string) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  return { date: day, time: clock };
+}
+
+/** 12-hour label for "HH:MM" plus minutes, e.g. "10:45 AM" (and "next day" past midnight). */
+function endLabel(time: string, minutes: number) {
+  const [h, m] = time.split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return "";
+  const total = h * 60 + m + minutes;
+  const clock = total % 1440;
+  const hour = Math.floor(clock / 60);
+  const label = `${hour % 12 || 12}:${String(clock % 60).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+  return total >= 1440 ? `${label} the next day` : label;
+}
+
+type Conflict = { conflicts: Array<{ title: string }>; alternatives: Array<{ start: string; end: string }> };
+
+/**
+ * Add a briefing item to the calendar at a time the user picks: filled in with the suggested
+ * time (or the next quarter hour once that has passed), with the date, start and length editable.
+ */
+function CalendarPicker({ runId, item, timeZone, onCancel, onAdded, onUndone }: {
+  runId: string;
+  item: BriefingItem;
+  timeZone: string;
+  onCancel: () => void;
+  onAdded: () => void;
+  onUndone: () => void;
+}) {
+  const [initial] = useState(() => {
+    const now = Date.now();
+    const start = item.slotStart ? new Date(item.slotStart) : null;
+    const end = item.slotEnd ? new Date(item.slotEnd) : null;
+    const minutes = start && end ? Math.max(5, Math.round((end.getTime() - start.getTime()) / 60_000)) : 45;
+    const suggested = Boolean(start && start.getTime() > now);
+    const from = suggested && start ? start : new Date(Math.ceil(now / 900_000) * 900_000);
+    return { ...localParts(from, timeZone), minutes, suggested };
+  });
+  const [date, setDate] = useState(initial.date);
+  const [time, setTime] = useState(initial.time);
+  const [minutes, setMinutes] = useState(initial.minutes);
+  const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const lengths = LENGTHS.includes(minutes) ? LENGTHS : [...LENGTHS, minutes].sort((a, b) => a - b);
+  const clock = (iso: string) => new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const zoneNote = timeZone !== browserTimeZone() ? ` (${timeZone.replace(/_/g, " ")} time)` : "";
+
+  async function save(allowConflict: boolean, values = { date, time, minutes }) {
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/briefings/${runId}/act`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: item.taskId, action: "calendar", ...values, allowConflict }),
+      });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; message?: string; error?: string; undo?: unknown; conflict?: Conflict } | null;
+      if (response.status === 409 && data?.conflict) {
+        setConflict(data.conflict);
+        return;
+      }
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "That didn't work.");
+      window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+      onAdded();
+      toast.success(data.message || "Added to your calendar.", data.undo ? {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void fetch(`/api/briefings/${runId}/act`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "undo", undo: data.undo }),
+            }).then(() => {
+              onUndone();
+              window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
+            });
+          },
+        },
+      } : undefined);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "That didn't work.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function pickAlternative(slot: { start: string; end: string }) {
+    const parts = localParts(new Date(slot.start), timeZone);
+    const length = Math.max(5, Math.round((new Date(slot.end).getTime() - new Date(slot.start).getTime()) / 60_000));
+    setDate(parts.date);
+    setTime(parts.time);
+    setMinutes(length);
+    setConflict(null);
+    void save(false, { date: parts.date, time: parts.time, minutes: length });
+  }
+
+  const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900";
+  return (
+    <form
+      className="mt-3 rounded-xl border border-teal-200 bg-teal-50/50 p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setConflict(null);
+        void save(false);
+      }}
+    >
+      <p className="text-xs text-slate-600">
+        {initial.suggested ? "Filled in with the suggested time. Change anything you like." : item.slotStart ? "The suggested time has passed. Pick a new one." : "Pick a time."}
+      </p>
+      <div className="mt-2 flex flex-wrap items-start gap-2">
+        <label className="text-xs font-medium text-slate-700">
+          Day
+          <input type="date" required value={date} onChange={(event) => { setDate(event.target.value); setConflict(null); }} className={`${field} mt-1 block`} />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          Starts
+          <input type="time" required step={300} value={time} onChange={(event) => { setTime(event.target.value); setConflict(null); }} className={`${field} mt-1 block`} />
+        </label>
+        <label className="text-xs font-medium text-slate-700">
+          For
+          <select value={minutes} onChange={(event) => { setMinutes(Number(event.target.value)); setConflict(null); }} className={`${field} mt-1 block h-[2.375rem]`}>
+            {lengths.map((value) => <option key={value} value={value}>{lengthLabel(value)}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">{time ? `Ends at ${endLabel(time, minutes)}${zoneNote}` : ""}</p>
+      {conflict ? (
+        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-950" role="alert">
+          <p>This overlaps {conflict.conflicts.map((entry) => `"${entry.title}"`).join(", ")}.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {conflict.alternatives.map((slot) => (
+              <ActButton key={slot.start} label={`Use ${clock(slot.start)} instead`} busy={saving} onClick={() => pickAlternative(slot)} />
+            ))}
+            <ActButton label="Add anyway" busy={saving} onClick={() => void save(true)} />
+          </div>
+        </div>
+      ) : null}
+      {error ? <p className="mt-2 text-xs text-red-700" role="alert">{error}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="submit" disabled={saving} className="rounded-full bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+          {saving ? "Adding…" : "Add to calendar"}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

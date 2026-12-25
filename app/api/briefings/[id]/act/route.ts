@@ -8,6 +8,7 @@ import { getRouteUserId, unauthorizedResponse } from "@/lib/routeUser";
 import { syncGoogleSoon } from "@/lib/googleCalendarSync";
 import { completeTask, getTask, TaskError } from "@/lib/tasks";
 import { readOutcomes } from "@/lib/goalProgress";
+import { conflictResponse } from "@/lib/eventConflicts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,7 +62,27 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ ok: true, message: `Moved to tomorrow: ${task.title}`, undo: { kind: "due", taskId: task.id, dueAt: task.dueAt?.toISOString() ?? null } });
     }
 
-    // calendar: book the suggested slot, or the next free one if it has passed or is taken.
+    // calendar with a chosen time: { date: "YYYY-MM-DD", time: "HH:MM", minutes } in the briefing's
+    // zone. Booked exactly as chosen; an overlap comes back as a 409 unless allowConflict is set.
+    if (body.date !== undefined || body.time !== undefined || body.minutes !== undefined) {
+      const date = typeof body.date === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(body.date) : null;
+      const clock = typeof body.time === "string" ? /^(\d{2}):(\d{2})$/.exec(body.time) : null;
+      const length = Number(body.minutes);
+      if (!date || !clock || Number(clock[1]) > 23 || Number(clock[2]) > 59) return NextResponse.json({ ok: false, error: "Pick a date and a start time." }, { status: 400 });
+      if (!Number.isInteger(length) || length < 5 || length > 720) return NextResponse.json({ ok: false, error: "Pick a length between 5 minutes and 12 hours." }, { status: 400 });
+      const chosenStart = zonedTimeToUtc(Number(date[1]), Number(date[2]), Number(date[3]), Number(clock[1]), Number(clock[2]), timeZone);
+      if (Number.isNaN(chosenStart.getTime())) return NextResponse.json({ ok: false, error: "Pick a date and a start time." }, { status: 400 });
+      if (chosenStart.getTime() < Date.now() - 5 * 60_000) return NextResponse.json({ ok: false, error: "That time has already passed. Pick a later one." }, { status: 400 });
+      if (chosenStart.getTime() > Date.now() + 366 * 86_400_000) return NextResponse.json({ ok: false, error: "Pick a time within the next year." }, { status: 400 });
+      const chosenEnd = new Date(chosenStart.getTime() + length * 60_000);
+      if (body.allowConflict !== true) {
+        const clash = await conflictResponse(userId, timeZone, chosenStart, chosenEnd);
+        if (clash) return clash;
+      }
+      return book(userId, task, chosenStart, chosenEnd, timeZone);
+    }
+
+    // calendar from an old link: book the suggested slot, or the next free one if it has passed or is taken.
     const item = (data.items ?? []).find((entry) => entry.taskId === task.id);
     const minutes = Math.min(120, Math.max(30, task.estimateMinutes ?? 45));
     const now = new Date();
@@ -80,18 +101,23 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       start = slot.start;
       end = slot.end;
     }
-    const event = await prisma.calendarEvent.create({
-      data: { userId, projectId: task.projectId, taskId: task.id, title: task.title, startsAt: start, endsAt: end, timezone: timeZone },
-      select: { id: true },
-    });
-    const label = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(start);
-    syncGoogleSoon(userId);
-    return NextResponse.json({ ok: true, message: `Added to your calendar: ${label}`, undo: { kind: "event", eventId: event.id } });
+    return book(userId, task, start, end, timeZone);
   } catch (error) {
     if (error instanceof TaskError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
     console.error("[Briefings] action failed:", error);
     return NextResponse.json({ ok: false, error: "That didn't work. Try again." }, { status: 500 });
   }
+}
+
+async function book(userId: string, task: { id: string; projectId: string; title: string }, start: Date, end: Date, timeZone: string) {
+  const event = await prisma.calendarEvent.create({
+    data: { userId, projectId: task.projectId, taskId: task.id, title: task.title, startsAt: start, endsAt: end, timezone: timeZone },
+    select: { id: true },
+  });
+  const day = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "short", day: "numeric" }).format(start);
+  const clock = (date: Date) => new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(date);
+  syncGoogleSoon(userId);
+  return NextResponse.json({ ok: true, message: `Added to your calendar: ${day}, ${clock(start)}–${clock(end)}`, undo: { kind: "event", eventId: event.id } });
 }
 
 async function undo(userId: string, raw: unknown) {
