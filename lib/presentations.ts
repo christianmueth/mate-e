@@ -49,8 +49,11 @@ Make it bold and unmistakably about THIS topic, so two decks on different subjec
 
 /** What makes a deck good; shared by the writer and the reviewer. */
 const QUALITY_RULES = `What a good deck is:
-- One argument, slide by slide: each slide makes ONE point no other slide makes, and answers the question the slide before it raises (for example: the hook, the problem and what it costs, why now, the idea, how it works, the proof, the plan, the ask). Never two slides on the same idea, never a closing that repeats the opening, no agenda, recap or "thank you" slides unless asked.
+- One argument, slide by slide: each slide makes ONE point no other slide makes, and answers the question the slide before it raises (for example: the hook, who is behind it, the problem and what it costs, why now, the idea, how it works, the proof, the plan, the ask). Never two slides on the same idea, never a closing that repeats the opening, no agenda, recap or "thank you" slides unless asked.
 - Substance on every slide: facts, figures, names, examples, consequences from the material, the files or the research. A bullet that is a label ("Improved efficiency", "Strong team") or could appear in anyone's deck is a failure; write the specific thing the sources give (a figure, a name, a result), never one you made up to sound specific.
+- A pitch, or any deck about a product or service, sells what it does for the audience, not a list of its features: open with a problem or moment the audience recognizes, then show what changes for them (the work they stop doing, the time and attention they get back, what they can now do), each benefit proven by the features behind it. Group features by the job they do for someone; at most one slide may list features, and never restate a website or brochure section by section. Benefits follow plainly from what the sources say the product does; never invent results, figures, users or testimonials to prove them.
+- Give the deck an angle of its own: one through-line (a scenario followed from start to finish, a before and after, a day in the audience's life, a contrast) that ties the slides together and that no other deck on the subject would have.
+- People early: a slide about the founder, the team or the speaker comes right after the opening (slide 2 or 3), so the audience knows who is talking before the argument; never at the end.
 - Titles state the point as a claim ("Clubs lose 1 in 5 tickets to resale fraud"), never a topic ("The problem").
 - Rhythm: vary the layouts (stats, cards, two_column, steps, chart, quote, pictures); never more than two plain "bullets" slides in a row.
 - Speaker notes sound like a person presenting: the story or evidence behind the slide. Slides connect through their content; never hollow transitions like "Now let's look at", "Moving on" or "Next, we'll explore".
@@ -89,7 +92,7 @@ ${QUALITY_RULES}
 Go through the draft against that standard and fix, in this order:
 0. Truth, first: check every fact on every slide and in the notes against the material, project, files and research findings. Rewrite or remove anything they don't state: invented figures, dates, names, customers, results, quotes, examples and anecdotes. Fix each item in "Unconfirmed in the draft" (below, when given) by using the source's exact figure, or by removing it. Never add a fact of your own.
 1. Repetition: merge or cut slides that make the same point; replace them with a point the material supports that the deck is missing.
-2. Flow: reorder slides and sharpen titles so the deck reads as one argument; delete hollow transitions in the notes.
+2. Flow and angle: reorder slides and sharpen titles so the deck reads as one argument with one through-line; move a founder, team or speaker slide to right after the opening; turn feature lists into what each feature does for the audience (merge feature-catalog slides into at most one); delete hollow transitions in the notes.
 3. Thin or generic slides: give each the specific facts, figures, names and examples from the material, files or research, or a richer layout, or merge it.
 4. Pictures: keep every picture the user attached; put their slideshow's pictures on the slides about what they show; give unused pictures to slides that would be stronger with one. Each picture once.
 5. Rhythm: no more than two plain "bullets" slides in a row.
@@ -98,7 +101,7 @@ Keep what is already strong, the length asked for, and every [n] citation with t
 const PLANNER_RULES = `You plan a presentation before it is written. Read the user's material, their project and the pictures available, then reply with JSON only:
 {"audience": "who will see it", "goal": "what they should think or do afterwards", "storyline": "the one idea the deck argues, in a sentence", "tone": "a few words, e.g. confident and warm, or crisp and analytical",
  "outline": [{"title": "the slide's point as a short claim", "layout": "title, cards, bullets, two_column, stats, chart, steps, quote, image or closing", "covers": "one or two short sentences: the facts, figures, names and examples it uses, only ones stated in the material or project (never guessed), or what web research should look for", "picture": "the picture that would help: a user's or slideshow picture (by its label), a photo or illustration of something specific, or none"}]}
-The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise 8 to 14 slides. Give at least half the slides a picture.`;
+The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. Decide the angle first (the storyline): what the audience gets, told through one through-line, not a tour of features. For a pitch or a product, an arc such as: the hook, who is behind it (founder or team, slide 2 or 3), the problem and its cost, what changes for the audience (benefits, each proven by features), how it works, proof, why now and the plan, the ask. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise 8 to 14 slides. Give at least half the slides a picture.`;
 
 /** The quick first step, so research and pictures can start while the outline is still being written. */
 const ASSET_RULES = `You prepare a presentation's research, pictures and look before it is written. Read the user's material and project, then reply with JSON only:
@@ -111,7 +114,7 @@ Visuals: 6 to 8 when the user gave no pictures, 3 to 5 when they did, each about
 /** The last step: every line checked against the sources, numbers or not. */
 const VERIFY_RULES = `You are a strict fact checker. You get a presentation's lines, each with an id, and the only sources it may use: the user's request and material (including any website text), background about their project and files, and web research findings.
 For every line decide whether the sources support it.
-- Supported: stated in the sources; a fair summary, paraphrase or rounding of what they state; the user's own request, plan or ask; or plain framing with no factual claim ("How a night works").
+- Supported: stated in the sources; a fair summary, paraphrase or rounding of what they state; what a stated feature plainly means for the person using it ("drafts your emails" → "less time writing email"), with no new figure, result, user or comparison; the user's own request, plan or ask; or plain framing with no factual claim ("How a night works").
 - Unsupported: any fact, figure, date, name, feature, technology, customer, partner, result, comparison, category or description of what something is or does that the sources don't state; anything said about the subject that belongs to a different product, company or project in the background; invented examples, anecdotes or quotes in the notes.
 Reply with JSON only: {"fixes": [{"id": "<line id>", "replace": "<the line rewritten to say only what the sources support, in the same style and about the same length; or \\"\\" to remove it>", "why": "<a few words>"}]}
 List only the lines that need a fix ({"fixes": []} when all are supported). Keep the "a | b" form for stat and item lines. Never add a fact that isn't in the sources.`;
@@ -464,6 +467,7 @@ export async function buildPresentation(input: {
     else console.warn("[Presentations] line check didn't come through:", checked.ok ? "unreadable" : checked.reason);
   }
   const unconfirmed = picturesOnly ? 0 : removeUnsupported(presentation, sourceText) + rewritten;
+  bringPeopleForward(presentation);
 
   // Pictures made or chosen for this deck that are still unused go where they help.
   placeUnusedPictures(presentation, [...fromFile, ...found.map((item) => item.image)]);
@@ -507,6 +511,10 @@ export async function buildPresentation(input: {
   ].filter(Boolean);
   if (pictureParts.length) made.push(`Pictures: ${pictureParts.join(", ")}.`);
   if (visualsTried && !found.length) made.push(`Looked for ${plural(visualsTried, "picture")} on the web and with AI, but none could be found or made this time.`);
+  if (visualsTried && !count(drawings)) {
+    const { illustrationProblem } = await import("@/lib/slideImages");
+    if (illustrationProblem()) made.push(`AI illustrations couldn't be made (the image service answered: ${illustrationProblem()}).`);
+  }
   if (!picturesOnly) made.push(unconfirmed ? `Checked every figure and quote against your material and the research, and rewrote or removed ${plural(unconfirmed, "line")} that couldn't be confirmed.` : "Checked every figure and quote against your material and the research.");
   if (input.fileNote) made.push(input.fileNote);
   presentation.made = made.slice(0, 6);
@@ -527,6 +535,22 @@ export async function addCoverPicture(presentation: Presentation, subject: strin
   if (image) first.image = image;
   return presentation;
 }
+/** A founder, team or speaker slide belongs near the start (after the opening), not at the end. */
+const PEOPLE_TITLE = /\b(meet (the|our|your) (founders?|team|makers?|builders?)|our (founders?|team)\b|the founders?\b|founded by|(,|-|–|:)\s*founders?\b|founders?\s*(:|&|and)|who (we are|i am|is behind|built)|about (me|us)\b|the (people|team|person|mind|minds) behind)/i;
+export function bringPeopleForward(presentation: Presentation) {
+  const slides = presentation.slides;
+  const at = slides.findIndex((slide, index) => index > 0 && PEOPLE_TITLE.test(slide.title));
+  // Already early (in the first third, or by slide 3): leave it.
+  if (at < 0 || at <= Math.max(2, Math.floor(slides.length / 3))) return false;
+  const [people] = slides.splice(at, 1);
+  // A closing slide moved to the start becomes an ordinary one.
+  if (people.layout === "closing") people.layout = people.image ? "image" : people.bullets.length ? "bullets" : "section";
+  // After the title slide and the hook that follows it.
+  const target = slides[0]?.layout === "title" ? Math.min(2, slides.length) : 1;
+  slides.splice(target, 0, people);
+  return true;
+}
+
 /**
  * Puts the photos and illustrations found for a deck that the model left out where they help:
  * first on slides with nothing but a title, then on the title slide, then beside short bullet
