@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { adoptedBlobToken, checkBlobTokens } from "@/lib/blobToken";
 import { findPhoto, illustrationProblem, imageGenerationAvailable, storeProblem } from "@/lib/slideImages";
 
 export const runtime = "nodejs";
@@ -46,6 +47,17 @@ export async function GET() {
   // 4. AI pictures: set up or not (none is made here).
   steps.push({ step: "AI pictures set up", ok: imageGenerationAvailable(), detail: imageGenerationAvailable() ? `yes${illustrationProblem() ? `; the last one failed: ${illustrationProblem()}` : ""}` : "no (needs OpenAI's own API key, and PRESENTATION_IMAGES not set to off)" });
   steps.push({ step: "Blob store connected", ok: Boolean(process.env.BLOB_READ_WRITE_TOKEN), detail: process.env.BLOB_READ_WRITE_TOKEN ? "yes" : "no: pictures are kept in the app's database instead" });
+
+  // 5. Each Blob key on this server, by name only, tried against its store.
+  const keys = await checkBlobTokens();
+  const adopted = adoptedBlobToken();
+  steps.push({
+    step: "Blob store keys",
+    ok: keys.some((key) => key.ok),
+    detail: keys.length
+      ? keys.map((key) => `${key.name}: ${key.detail}`).join("; ") + (adopted ? ` (the app is using ${adopted} because BLOB_READ_WRITE_TOKEN was refused)` : "")
+      : "none found",
+  });
 
   return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps }, { headers: { "Cache-Control": "no-store" } });
 }
