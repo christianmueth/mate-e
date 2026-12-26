@@ -299,13 +299,39 @@ export async function findPhoto(query: string, timeoutMs = 15_000, options: { ex
   return shorter !== query.trim() && deadline - Date.now() > 4_000 ? commonsPhoto(shorter, deadline - Date.now(), skip) : null;
 }
 
+/** Titles and descriptions of things that aren't photos of a subject: maps, diagrams, logos, documents... */
+const NOT_A_PHOTO = /\b(maps?|diagrams?|logos?|flags?|coat of arms|emblems?|charts?|graphs?|floor ?plans?|blueprints?|scans?|scanned|documents?|screenshots?|posters?|infographics?|icons?|svg|signatures?|postage stamps?|banknotes?|coins?|clip ?art|engravings?|lithographs?|manuscripts?|newspapers?|book covers?)\b/i;
+
+/**
+ * How well a found photo's title, tags and description match the search: the share of its words
+ * (4 letters or more) they contain. -1 for something that isn't a photo of a subject.
+ */
+export function photoScore(query: string, text: string) {
+  const about = text.toLowerCase();
+  const asked = query.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  if (NOT_A_PHOTO.test(about) && !asked.some((word) => word.length > 2 && NOT_A_PHOTO.test(word))) return -1;
+  const words = asked.filter((word) => word.length >= 4);
+  if (!words.length) return 1;
+  const stem = (word: string) => word.replace(/(ies|es|s)$/, "");
+  return words.filter((word) => about.includes(stem(word))).length / words.length;
+}
+
+/** Search results best first: the closest matches, wide ones before tall; non-photos left out (the picture check judges the rest). */
+function rankPhotos<T>(query: string, items: T[], describe: (item: T) => string, wide: (item: T) => boolean) {
+  return items
+    .map((item, at) => ({ item, at, score: photoScore(query, describe(item)) }))
+    .filter((entry) => entry.score >= 0)
+    .sort((a, b) => b.score - a.score || Number(wide(b.item)) - Number(wide(a.item)) || a.at - b.at)
+    .map((entry) => entry.item);
+}
+
 /** A found photo, with the address it came from (not kept in the deck). */
 export type FoundPhoto = SlideImage & { source?: string };
 
 /** Openverse limits anonymous searches; after it says "too many", it is skipped for a while. */
 let openverseBusyUntil = 0;
 
-type OpenverseResult = { url?: string; title?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number; height?: number; filetype?: string };
+type OpenverseResult = { url?: string; title?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number; height?: number; filetype?: string; tags?: Array<{ name?: string }> };
 
 async function openversePhoto(query: string, timeoutMs: number, skip: Set<string>): Promise<FoundPhoto | null> {
   const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
@@ -319,8 +345,8 @@ async function openversePhoto(query: string, timeoutMs: number, skip: Set<string
     if (response.status === 429 || response.status === 403) openverseBusyUntil = Date.now() + 10 * 60_000;
     if (!response.ok) return null;
     const data = (await response.json()) as { results?: OpenverseResult[] };
-    // Landscape photos first: they suit slides best.
-    const results = (data.results ?? []).sort((a, b) => Number((b.width ?? 0) >= (b.height ?? 1) * 1.2) - Number((a.width ?? 0) >= (a.height ?? 1) * 1.2));
+    // The closest matches first (title and tags), wide ones before tall: they suit slides best.
+    const results = rankPhotos(search, data.results ?? [], (item) => `${item.title ?? ""} ${(item.tags ?? []).map((tag) => tag.name ?? "").join(" ")}`, (item) => (item.width ?? 0) >= (item.height ?? 1) * 1.2);
     for (const item of results.slice(0, 8)) {
       if (!item.url || skip.has(item.url) || !/^https:\/\//.test(item.url) || (item.width ?? 0) < 900 || (item.filetype && !/^(jpe?g|png)$/i.test(item.filetype))) continue;
       const file = await fetch(item.url, { headers, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
@@ -359,7 +385,17 @@ async function commonsPhoto(query: string, timeoutMs: number, skip: Set<string> 
       data = await ask();
     }
     if (!data || data.error) return null;
-    const pages = Object.values(data.query?.pages ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    // The closest matches first (title, description and categories), wide ones before tall.
+    const ordered = Object.values(data.query?.pages ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+    const pages = rankPhotos(
+      search,
+      ordered,
+      (page) => {
+        const meta = page.imageinfo?.[0]?.extmetadata ?? {};
+        return `${page.title ?? ""} ${plain(meta.ObjectName?.value)} ${plain(meta.ImageDescription?.value).slice(0, 400)} ${plain(meta.Categories?.value)}`;
+      },
+      (page) => (page.imageinfo?.[0]?.width ?? 0) >= (page.imageinfo?.[0]?.height ?? 1) * 1.2,
+    );
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       const meta = info?.extmetadata ?? {};

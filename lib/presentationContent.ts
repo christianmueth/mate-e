@@ -468,6 +468,47 @@ export type SlideElement =
 const M = 0.8;
 const CONTENT_W = SLIDE_W - M * 2;
 
+/** At most this little of a found photo may be cut off when it fills a panel: about a fifth of its width or height. */
+export const MIN_SHOWN = 0.78;
+/** A photo filling the whole slide (behind a title) may lose a little more. */
+const MIN_SHOWN_FULL = 0.72;
+
+/** Found photos and AI illustrations (they carry a credit) may lose a little at the edges; the user's own pictures never. */
+export function canCrop(image: SlideImage) {
+  return Boolean(image.credit);
+}
+
+/** How much of a picture stays in view when it fills a box of this shape, along the side that gets cut (1 = all of it). */
+export function shownWhenFilling(image: SlideImage, box: { w: number; h: number }) {
+  const picture = image.height / image.width;
+  const frame = box.h / box.w;
+  return picture > frame ? frame / picture : picture / frame;
+}
+
+/**
+ * Slides with room for a picture: openings, sections, the closing, quotes, short points and small
+ * sets of figures. Charts, two columns, crowded cards or steps and Sources need the whole slide.
+ */
+export function pictureFits(slide: Slide) {
+  if (/^(sources?|references?)\b/i.test(slide.title.trim())) return false;
+  switch (slide.layout) {
+    case "chart":
+    case "two_column":
+      return false;
+    case "stats":
+      return slide.stats.length <= 2;
+    case "cards":
+      return slide.steps.length <= 2;
+    case "steps":
+      return slide.steps.length <= 3;
+    case "bullets":
+    case "image":
+      return slide.bullets.length <= 4;
+    default:
+      return true;
+  }
+}
+
 type Measure = { factor: number; gap?: number; bullet?: boolean };
 
 /** The largest size (points) at which these paragraphs fit the box, from the font's average width. */
@@ -533,6 +574,25 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     shape({ x: box.x, y: box.y + box.h - 0.42, w: box.w, h: 0.42 }, "000000", "rect", 0.45);
     one({ x: box.x + 0.15, y: box.y + box.h - 0.38, w: box.w - 0.3, h: 0.34 }, image.credit, "FFFFFF", 9, 7, { valign: "middle" });
   };
+  /** The largest box with the picture's own shape inside `area`, centred: the whole picture, nothing cut off. */
+  const within = (image: SlideImage, area: Box): Box => {
+    const scale = Math.min(area.w / image.width, area.h / image.height);
+    const w = image.width * scale;
+    const h = image.height * scale;
+    return { x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h };
+  };
+  /**
+   * A picture in a panel: it fills the panel when little of it is lost (found photos and AI
+   * illustrations only), otherwise it sits whole inside `inset`. The user's own pictures
+   * (screenshots, diagrams, photos of documents) are never cut. Returns where it went.
+   */
+  const place = (image: SlideImage, panel: Box, inset: Box, least = MIN_SHOWN) => {
+    const box = canCrop(image) && shownWhenFilling(image, panel) >= least ? panel : within(image, inset);
+    picture(image, box);
+    return box;
+  };
+  /** A panel as tall as the slide, as wide as the picture's shape needs (within limits). */
+  const panelWidth = (image: SlideImage, min: number, max: number) => Math.min(max, Math.max(min, SLIDE_H / (image.height / image.width)));
 
   // Title, section and closing slides, arranged by the style's frame.
   if (opening) {
@@ -550,6 +610,27 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       }
     };
 
+    // A wide photo would lose most of itself in a side panel: it fills the slide instead, the words
+    // on a shade over its left side.
+    const fullSlide = { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H };
+    if (slide.image && canCrop(slide.image) && shownWhenFilling(slide.image, fullSlide) >= MIN_SHOWN_FULL && shownWhenFilling(slide.image, { w: SLIDE_W - 7.35, h: SLIDE_H }) < MIN_SHOWN) {
+      picture(slide.image, fullSlide);
+      shape(fullSlide, t.dark, "rect", 0.2);
+      for (const [w, opacity] of [[9.4, 0.3], [7.8, 0.3], [6.2, 0.25]] as const) shape({ x: 0, y: 0, w, h: SLIDE_H }, t.dark, "rect", opacity);
+      const w = 6.6;
+      const top = withList ? 0.95 : 2.05;
+      shape({ x: M, y: top, w: 1.1, h: 0.09 }, glow.accent);
+      one({ x: M, y: top + 0.3, w, h: withList ? 1.15 : 2.4 }, slide.title, t.onDark, big, 22, { edit: "title", heading: true, valign: "top" });
+      listOrSubtitle(M, top + (withList ? 1.55 : 2.9), w, t.onDark, t.onDarkMuted, glow.accent);
+      if (slide.image.credit) one({ x: SLIDE_W - 6.3, y: 6.95, w: 5.9, h: 0.35 }, slide.image.credit, t.onDarkMuted, 10, 8, { valign: "middle", align: "left" });
+      return { background: t.dark, elements };
+    }
+    /** The picture on the right of an opening slide: filling its side, or whole within it. */
+    const openingPicture = (image: SlideImage, x: number) => {
+      const panel = { x, y: 0, w: SLIDE_W - x, h: SLIDE_H };
+      return place(image, panel, { x: x + 0.45, y: 0.6, w: SLIDE_W - x - 0.9, h: SLIDE_H - 1.2 });
+    };
+
     // Band: the title on a wide band of the accent color.
     if (frame === "band" && !slide.image && !withList) {
       const ink = onColor(t.accent, t.dark);
@@ -564,7 +645,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     if (frame === "split") {
       const ink = onColor(t.accent, t.dark);
       const half = 6.4;
-      if (slide.image) { picture(slide.image, { x: half, y: 0, w: SLIDE_W - half, h: SLIDE_H }); creditOver(slide.image, { x: half, y: 0, w: SLIDE_W - half, h: SLIDE_H }); }
+      if (slide.image) creditOver(slide.image, openingPicture(slide.image, half));
       else darkMotif({ ...t, ...glow }, shape);
       shape({ x: 0, y: 0, w: half, h: SLIDE_H }, t.accent);
       const top = withList ? 0.95 : 2.0;
@@ -577,7 +658,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     if (frame === "magazine") {
       const pictureX = 7.35;
       const w = slide.image ? pictureX - M - 0.5 : 11.2;
-      if (slide.image) { picture(slide.image, { x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H }); creditOver(slide.image, { x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H }); }
+      if (slide.image) creditOver(slide.image, openingPicture(slide.image, pictureX));
       shape({ x: M, y: 0.75, w: slide.image ? w : SLIDE_W - 2 * M, h: 0.025 }, t.ink);
       if (slide.layout !== "title") one({ x: M, y: 0.9, w: 4, h: 0.4 }, slide.layout === "closing" ? "Next" : `Part ${index + 1}`, readable(t.accent, t.bg, 4.5), 12, 9, { heading: true, valign: "top" });
       const top = withList ? 1.55 : 2.0;
@@ -597,8 +678,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     // Classic (and sidebar): words on the left, the pattern or a picture on the right.
     const pictureX = 7.35;
     if (slide.image) {
-      picture(slide.image, { x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H });
-      shape({ x: pictureX - 0.06, y: 0, w: 0.06, h: SLIDE_H }, glow.accent);
+      const box = openingPicture(slide.image, pictureX);
+      if (box.x === pictureX) shape({ x: pictureX - 0.06, y: 0, w: 0.06, h: SLIDE_H }, glow.accent);
       if (slide.image.credit) one({ x: M, y: 6.95, w: pictureX - M - 0.3, h: 0.35 }, slide.image.credit, t.onDarkMuted, 10, 8, { valign: "middle" });
     } else {
       darkMotif({ ...t, ...glow }, shape);
@@ -614,7 +695,20 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     return { background: t.dark, elements };
   }
 
-  // A found photo or illustration with nothing but a title fills the slide, the title over it.
+  // A found photo or illustration with nothing but a title fills the slide, the title over it...
+  if (slide.layout === "image" && slide.image?.credit && !slide.bullets.length && shownWhenFilling(slide.image, { w: SLIDE_W, h: SLIDE_H }) < MIN_SHOWN_FULL) {
+    // ...unless it's tall: then it stands on the right, as wide as its shape needs, the title beside it.
+    const panelW = panelWidth(slide.image, 3.6, 6.4);
+    const box = place(slide.image, { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H }, { x: SLIDE_W - 6.4, y: 0.5, w: 6.0, h: SLIDE_H - 1 });
+    creditOver(slide.image, box);
+    lightMotif(t, shape);
+    const w = box.x - M - 0.6;
+    shape({ x: M, y: 2.2, w: 1.1, h: 0.09 }, t.accent);
+    one({ x: M, y: 2.55, w, h: 2.8 }, slide.title, t.ink, 46, 22, { edit: "title", heading: true, valign: "top" });
+    if (slide.subtitle) one({ x: M, y: 5.5, w, h: 0.9 }, slide.subtitle, t.muted, 18, 11, { edit: "subtitle" });
+    pageNumber(t.muted, box.x - 1.2);
+    return { background: darkSlide ? t.bg : t.surface, elements };
+  }
   if (slide.layout === "image" && slide.image?.credit && !slide.bullets.length) {
     picture(slide.image, { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H });
     // A shade that deepens toward the bottom, where the title sits.
@@ -639,8 +733,9 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
 
   // A quote beside a picture.
   if (slide.layout === "quote" && slide.image) {
-    picture(slide.image, { x: 0, y: 0, w: 5.2, h: SLIDE_H });
-    const x = 5.9;
+    const panelW = panelWidth(slide.image, 3.6, 5.2);
+    const box = place(slide.image, { x: 0, y: 0, w: panelW, h: SLIDE_H }, { x: 0.5, y: 0.6, w: 4.6, h: SLIDE_H - 1.2 });
+    const x = Math.max(4.3, box.x + box.w + 0.7);
     const w = SLIDE_W - x - M;
     if (slide.title) one({ x, y: 0.7, w, h: 0.9 }, slide.title, t.ink, 28, 16, { edit: "title", heading: true, valign: "middle" });
     shape({ x, y: 2.1, w: 0.09, h: 3.2 }, t.accent);
@@ -655,31 +750,38 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   // picture on a slide that isn't a picture slide fills a panel on the right (or the sidebar).
   // A found photo or illustration beside bullets fills the panel too; the user's own pictures are shown whole.
   const side = slide.image && (slide.layout !== "image" || slide.image.credit) ? slide.image : null;
-  const panelW = 4.4;
+  // Beside the content, a picture fills a full-height panel when that suits its shape (the title
+  // stays clear of it); otherwise it sits whole in a column on the right, under the title.
+  const sidePanelW = side ? panelWidth(side, 3.6, 5.2) : 0;
+  const asPanel = Boolean(side && canCrop(side) && shownWhenFilling(side, { w: sidePanelW, h: SLIDE_H }) >= MIN_SHOWN);
+  const panelW = asPanel ? sidePanelW : 0;
   let L = M;
   let right = SLIDE_W - M;
   let y = 1.75;
-  if (frame === "sidebar") {
+  // The sidebar frame's colored bar holds the title on slides without a picture; with one, the
+  // picture takes the right side and a thin bar keeps the look.
+  if (frame === "sidebar" && !side) {
     const barW = 3.7;
     const bar = darkSlide ? mixColor(t.bg, t.ink, 0.1) : t.dark;
     shape({ x: 0, y: 0, w: barW, h: SLIDE_H }, bar);
     shape({ x: 0.45, y: 0.85, w: 0.8, h: 0.08 }, onDarkAccent(base).accent);
     one({ x: 0.45, y: 1.1, w: barW - 0.85, h: 2.7 }, slide.title, readable(base.onDark, bar, 7), 30, 16, { edit: "title", heading: true, valign: "top" });
     if (slide.subtitle && slide.layout !== "quote") one({ x: 0.45, y: 3.9, w: barW - 0.85, h: 1.0 }, slide.subtitle, readable(base.onDarkMuted, bar, 4.5), 16, 10, { edit: "subtitle" });
-    if (side) { picture(side, { x: 0, y: 5.0, w: barW, h: SLIDE_H - 5.0 }); creditOver(side, { x: 0, y: 5.0, w: barW, h: SLIDE_H - 5.0 }); }
     L = barW + 0.55;
     y = 0.8;
   } else {
-    if (side) {
-      picture(side, { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H });
-      creditOver(side, { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H });
+    if (frame === "sidebar") shape({ x: 0, y: 0, w: 0.22, h: SLIDE_H }, darkSlide ? mixColor(t.bg, t.ink, 0.1) : t.dark);
+    if (side && asPanel) {
+      const box = { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H };
+      picture(side, box);
+      creditOver(side, box);
       right = SLIDE_W - panelW - 0.5;
     }
     const titleW = right - L;
     if (frame === "band") {
       const bandColor = darkSlide ? mixColor(t.bg, t.ink, 0.12) : t.dark;
-      shape({ x: 0, y: 0, w: side ? SLIDE_W - panelW : SLIDE_W, h: 1.5 }, bandColor);
-      shape({ x: 0, y: 1.5, w: side ? SLIDE_W - panelW : SLIDE_W, h: 0.07 }, t.accent);
+      shape({ x: 0, y: 0, w: SLIDE_W - panelW, h: 1.5 }, bandColor);
+      shape({ x: 0, y: 1.5, w: SLIDE_W - panelW, h: 0.07 }, t.accent);
       one({ x: L, y: 0.28, w: titleW, h: 0.95 }, slide.title, readable(base.onDark, bandColor, 7), 32, 18, { edit: "title", heading: true, valign: "middle" });
       y = 1.95;
     } else if (frame === "magazine") {
@@ -701,7 +803,19 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       y += 0.55;
     }
   }
-  const cw = right - L;
+  // Not a panel: the whole picture in a column on the right, as wide as its shape allows.
+  let contentRight = right;
+  if (side && !asPanel) {
+    const shapeOf = side.height / side.width;
+    // Steps and cards need room for their text beside the label, so their picture column is narrower.
+    const roomy = slide.layout === "steps" || slide.layout === "cards" ? 0.8 : 1;
+    const columnW = (shapeOf < 0.8 ? 5.4 : shapeOf < 1.2 ? 4.6 : 3.8) * roomy;
+    const box = within(side, { x: right - columnW, y: y + 0.05, w: columnW, h: 6.75 - y - 0.05 });
+    picture(side, box);
+    creditOver(side, box);
+    contentRight = box.x - 0.45;
+  }
+  const cw = contentRight - L;
   const h = 6.75 - y;
 
   if (slide.layout === "two_column") {

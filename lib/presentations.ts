@@ -3,7 +3,7 @@ import { callLLMResult, type MessageContent } from "@/lib/aiClient";
 import { CHART_FORMAT } from "@/lib/charts";
 import type { AssistantTurn, CaptureRevision } from "@/lib/captureAssistant";
 import { assignCaptureSlug, MAX_CAPTURE_TITLE, type CaptureSummary } from "@/lib/captures";
-import { deckStyle, normalizePresentation, normalizeStyle, parsePresentation, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type Slide, type SlideImage } from "@/lib/presentationContent";
+import { deckStyle, normalizePresentation, normalizeStyle, parsePresentation, pictureFits, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type Slide, type SlideImage } from "@/lib/presentationContent";
 import type { Source } from "@/lib/webResearch";
 import { applyLineFixes, deckLines, factIssues, removeUnsupported, type LineFix } from "@/lib/factCheck";
 
@@ -75,9 +75,12 @@ Follow the outline: its order, its points and its pictures (you may improve a ti
 
 ${QUALITY_RULES}
 
-Pictures:
-- Put every picture the user attached in the deck. Use the pictures from their slideshow or file on the slides about what they show, and every photo or illustration found for this deck; skip only a logo, icon or decoration. Use each picture once.
-- Make it visual: a picture on about every other slide. A photo or illustration found for the opening belongs on the title slide.
+Pictures (each is listed with what it shows or was found for):
+- A picture goes on a slide only when it shows what that slide is about, so the audience connects the two at a glance. Never as decoration, and never a picture found for one point on a slide about another.
+- Where pictures work: the title slide (the strongest, most representative picture), section openers, the closing, quotes, and "image" slides that make one point in a few words (0 to 3 bullets). Small stats or cards slides (2 at most) can take one too.
+- Never on chart, two_column or Sources slides, or on slides with 4 or more bullets, stats, cards or steps: they need the whole slide.
+- Put every picture the user attached in the deck, and the pictures from their slideshow or file on the slides about what they show (skip logos, icons and decoration). Use each picture once.
+- A found photo or illustration that fits no slide's point is left out. About a third to a half of the slides with a picture is right; spread them out rather than bunching them.
 
 Length: what was asked. Otherwise 8 to 14 slides (more when building on a longer slideshow), fewer only when the material is genuinely short; never pad. At most 25.
 When the material, files or research have data (a table, a spreadsheet, a series of figures) and a visual would help, show it with "chart" slides built from those exact numbers. Never chart made-up numbers.`;
@@ -94,22 +97,22 @@ Go through the draft against that standard and fix, in this order:
 1. Repetition: merge or cut slides that make the same point; replace them with a point the material supports that the deck is missing.
 2. Flow and angle: reorder slides and sharpen titles so the deck reads as one argument with one through-line; move a founder, team or speaker slide to right after the opening; turn feature lists into what each feature does for the audience (merge feature-catalog slides into at most one); delete hollow transitions in the notes.
 3. Thin or generic slides: give each the specific facts, figures, names and examples from the material, files or research, or a richer layout, or merge it.
-4. Pictures: keep every picture the user attached; put their slideshow's pictures on the slides about what they show; give unused pictures to slides that would be stronger with one. Each picture once.
+4. Pictures: keep every picture the user attached and put their slideshow's pictures on the slides about what they show. Move a picture that doesn't match its slide's point to the slide it does match, or drop it; take pictures off chart, two_column and crowded slides; give an unused picture to a slide only when it shows that slide's point. Each picture once.
 5. Rhythm: no more than two plain "bullets" slides in a row.
 Keep what is already strong, the length asked for, and every [n] citation with the line it supports.`;
 
 const PLANNER_RULES = `You plan a presentation before it is written. Read the user's material, their project and the pictures available, then reply with JSON only:
 {"audience": "who will see it", "goal": "what they should think or do afterwards", "storyline": "the one idea the deck argues, in a sentence", "tone": "a few words, e.g. confident and warm, or crisp and analytical",
- "outline": [{"title": "the slide's point as a short claim", "layout": "title, cards, bullets, two_column, stats, chart, steps, quote, image or closing", "covers": "one or two short sentences: the facts, figures, names and examples it uses, only ones stated in the material or project (never guessed), or what web research should look for", "picture": "the picture that would help: a user's or slideshow picture (by its label), a photo or illustration of something specific, or none"}]}
-The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. Decide the angle first (the storyline): what the audience gets, told through one through-line, not a tour of features. For a pitch or a product, an arc such as: the hook, who is behind it (founder or team, slide 2 or 3), the problem and its cost, what changes for the audience (benefits, each proven by features), how it works, proof, why now and the plan, the ask. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise 8 to 14 slides. Give at least half the slides a picture.`;
+ "outline": [{"title": "the slide's point as a short claim", "layout": "title, cards, bullets, two_column, stats, chart, steps, quote, image or closing", "covers": "one or two short sentences: the facts, figures, names and examples it uses, only ones stated in the material or project (never guessed), or what web research should look for", "picture": "the picture that shows this slide's point: a user's or slideshow picture (by its label), a photo of a specific real thing, or none (always none for chart, two_column and crowded slides)"}]}
+The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. Decide the angle first (the storyline): what the audience gets, told through one through-line, not a tour of features. For a pitch or a product, an arc such as: the hook, who is behind it (founder or team, slide 2 or 3), the problem and its cost, what changes for the audience (benefits, each proven by features), how it works, proof, why now and the plan, the ask. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise 8 to 14 slides. Give a picture to the title slide and to the slides it helps most (about a third to a half), each showing that slide's point.`;
 
 /** The quick first step, so research and pictures can start while the outline is still being written. */
 const ASSET_RULES = `You prepare a presentation's research, pictures and look before it is written. Read the user's material and project, then reply with JSON only:
 {"research": ["1 to 3 specific questions for a web search whose answers make the deck stronger and more credible: current market figures, benchmarks, comparable companies or examples, prices, regulations, history. [] only when the subject is purely personal or internal, with nothing public to check"],
- "visuals": [{"for": "the part of the story it shows, in a few words", "query": "2 to 5 words naming a real thing someone could photograph (a place, a building, a product type, people at work, an object, a scene)", "prompt": "one concrete sentence describing an illustration of it"}],
+ "visuals": [{"for": "the slide or point it shows, in a few words", "query": "2 to 5 plain words naming what is literally in the photo: a real place, building, product type, object or scene (e.g. \"warehouse nightclub crowd\", \"interior designer mood board\"), never an abstract idea", "prompt": "one concrete sentence describing an illustration of it"}],
  ${STYLE_FORMAT}}
 Research is about the presentation's subject as the user's request and material describe it (the project background may be about other work); ask for facts that make it credible, never what a named product or website is (its text is given when there is one).
-Visuals: 6 to 8 when the user gave no pictures, 3 to 5 when they did, each about a different thing the deck covers, so most slides can have one. Never a specific private person, a logo or a screenshot.`;
+Visuals: 5 to 7 when the user gave no pictures, 2 to 4 when they did: one for the opening (what the deck is about, shown as a scene) and one for each of the most visual points, each different. Literal, photographable subjects only: no metaphors (growth arrows, handshakes, light bulbs, puzzle pieces, rockets), no concepts (efficiency, success, innovation), never a specific private person, a logo, a screenshot or words.`;
 
 /** The last step: every line checked against the sources, numbers or not. */
 const VERIFY_RULES = `You are a strict fact checker. You get a presentation's lines, each with an id, and the only sources it may use: the user's request and material (including any website text), background about their project and files, and web research findings.
@@ -324,6 +327,7 @@ export async function buildPresentation(input: {
   const gatherMs = Math.min(55_000, left() - (review ? 160_000 : 50_000));
   let questions: string[] = [];
   let visualsTried = 0;
+  let picturesDropped = 0;
   if (assets && gatherMs > 10_000 && input.userId) {
     const userId = input.userId;
     const { researchWeb } = await import("@/lib/webResearch");
@@ -367,6 +371,17 @@ export async function buildPresentation(input: {
       findings.push(`Q: ${questions[at]}\n${answer.answer}\nSources for this answer: ${numbered.join("; ") || "none listed"}`);
     });
     for (const picture of pictures) if (picture) found.push(picture);
+    // The photos are looked at (while the outline is still being written): ones that don't show
+    // what they were found for are dropped before the writer sees them.
+    const photos = found.filter((item) => item.image.credit?.startsWith("Photo"));
+    if (photos.length && left() > 100_000) {
+      const { kept, dropped } = await checkPictures(photos, run, Math.min(20_000, left() - 90_000));
+      if (dropped) {
+        picturesDropped = dropped;
+        const keptUrls = new Set(kept.map((item) => item.image.url));
+        found.splice(0, found.length, ...found.filter((item) => !item.image.credit?.startsWith("Photo") || keptUrls.has(item.image.url)));
+      }
+    }
   }
 
   // 3. The slides, once the outline is in (it was being written while research and pictures came in).
@@ -469,8 +484,9 @@ export async function buildPresentation(input: {
   const unconfirmed = picturesOnly ? 0 : removeUnsupported(presentation, sourceText) + rewritten;
   bringPeopleForward(presentation);
 
-  // Pictures made or chosen for this deck that are still unused go where they help.
-  placeUnusedPictures(presentation, [...fromFile, ...found.map((item) => item.image)]);
+  // Pictures off slides without room for them, then unused ones onto the slides they show (or left out).
+  moveMisplacedPictures(presentation, new Set(attached.map((image) => image.url)));
+  placeUnusedPictures(presentation, [...fromFile.map((image) => ({ image, topic: image.alt })), ...found.map((item) => ({ image: item.image, topic: item.label }))]);
   insertSlideshowPictures(presentation, fromFile);
   // Every picture the user gave is in the deck, even if the model didn't place it.
   const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])));
@@ -510,6 +526,7 @@ export async function buildPresentation(input: {
     count(drawings) ? plural(count(drawings), "AI illustration") : "",
   ].filter(Boolean);
   if (pictureParts.length) made.push(`Pictures: ${pictureParts.join(", ")}.`);
+  if (picturesDropped) made.push(`Left out ${plural(picturesDropped, "photo")} that didn't clearly show ${picturesDropped === 1 ? "its" : "their"} subject.`);
   if (visualsTried && !found.length) made.push(`Looked for ${plural(visualsTried, "picture")} on the web and with AI, but none could be found or made this time.`);
   if (visualsTried && !count(drawings)) {
     const { illustrationProblem } = await import("@/lib/slideImages");
@@ -528,7 +545,7 @@ export async function buildPresentation(input: {
 
 const PICTURE_RULES = `You choose pictures for a finished presentation. You get its slides: number, layout, title and text. Reply with JSON only:
 {"visuals": [{"slide": <slide number>, "query": "2 to 5 words naming a real thing someone could photograph (a place, a building, a product type, people at work, an object, a scene)", "prompt": "one concrete sentence describing an illustration of it"}], "imageStyle": "how illustrations for this deck should look (palette, mood, medium), from its subject and colors"}
-Pick the slides a picture would help most: the title slide first, then about every other slide, each picture about what its own slide says and each different. Skip chart slides, Sources slides and slides marked (has a picture). 4 to 8 visuals. Never a specific private person, a logo, a screenshot or words.`;
+Pick the slides a picture would help most: the title slide first, then section openers, quotes, the closing and slides that make one point in a few words, about a third to a half of the deck, each picture showing what its own slide says and each different. Never chart, two_column, Sources or crowded slides (4 or more bullets, stats, cards or steps), or slides marked (has a picture). 3 to 8 visuals. The query names what is literally in the photo (a real place, object, product type or scene), never a metaphor or an abstract idea, never a specific private person, a logo, a screenshot or words.`;
 
 /** Words of a slide's title worth searching photos for, when no plan came through. */
 function titleQuery(title: string) {
@@ -585,29 +602,35 @@ export async function illustratePresentation(presentation: Presentation, options
   }
   // Without a plan, the title slide and every other content slide, searched by their titles.
   if (!visuals.length) {
-    visuals = slides.flatMap((slide, at) => (slide.image || isSources(slide) || slide.layout === "chart" || (at > 0 && at % 2 === 1) || !titleQuery(slide.title) ? [] : [{ slide: at + 1, query: titleQuery(slide.title), prompt: `An editorial illustration of: ${slide.title}` }]));
+    visuals = slides.flatMap((slide, at) => (slide.image || !pictureFits(slide) || (at > 0 && at % 2 === 1) || !titleQuery(slide.title) ? [] : [{ slide: at + 1, query: titleQuery(slide.title), prompt: `An editorial illustration of: ${slide.title}` }]));
   }
-  visuals = visuals.filter((item, at, all) => !slides[item.slide - 1].image && all.findIndex((other) => other.slide === item.slide) === at).slice(0, 8);
+  visuals = visuals.filter((item, at, all) => !slides[item.slide - 1].image && pictureFits(slides[item.slide - 1]) && all.findIndex((other) => other.slide === item.slide) === at).slice(0, 8);
 
   const { findPhoto, generateIllustration, illustrationProblem } = await import("@/lib/slideImages");
   let illustrationsLeft = maxIllustrations();
-  const placed: Array<{ slide: number; image: SlideImage }> = [];
+  const placed: Array<{ slide: number; image: SlideImage; label: string }> = [];
   const tasks = visuals.map(async (visual) => {
     const photo = visual.query ? await findPhoto(visual.query, Math.min(16_000, Math.max(5_000, left() - 5_000))).catch(() => null) : null;
     const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0 && left() > 25_000;
     if (canDraw) illustrationsLeft--;
     const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId: options.userId, projectId: options.projectId, timeoutMs: left() - 3_000, style: imageStyle || undefined }).catch(() => null) : null);
-    if (image) placed.push({ slide: visual.slide, image });
+    if (image) placed.push({ slide: visual.slide, image, label: `${visual.query || visual.prompt} (for the slide "${slides[visual.slide - 1].title}")` });
   });
   await Promise.race([Promise.all(tasks), new Promise((resolve) => setTimeout(resolve, Math.max(0, left() - 2_000)))]);
+  // Photos that don't show what they were found for are dropped.
+  const photosFound = placed.filter((item) => item.image.credit?.startsWith("Photo"));
+  if (photosFound.length && left() > 10_000) {
+    const { kept } = await checkPictures(photosFound, run, Math.min(20_000, left() - 3_000));
+    const keptUrls = new Set(kept.map((item) => item.image.url));
+    placed.splice(0, placed.length, ...placed.filter((item) => !item.image.credit?.startsWith("Photo") || keptUrls.has(item.image.url)));
+  }
 
-  // Each picture on its slide when the slide has room for it; the rest where they fit best.
-  const leftover: SlideImage[] = [];
-  for (const { slide: number, image } of [...placed].sort((a, b) => a.slide - b.slide)) {
+  // Each picture on its slide when the slide has room for it; the rest on a slide about the same thing, or left out.
+  const leftover: TopicPicture[] = [];
+  for (const { slide: number, image, label } of [...placed].sort((a, b) => a.slide - b.slide)) {
     const slide = slides[number - 1];
-    const crowded = (["cards", "stats"].includes(slide.layout) && (slide.layout === "cards" ? slide.steps.length : slide.stats.length) > 3) || (slide.layout === "bullets" && slide.bullets.length > 5) || (slide.layout === "steps" && slide.steps.length > 4);
-    if (slide.image || crowded) {
-      leftover.push(image);
+    if (slide.image || !pictureFits(slide)) {
+      leftover.push({ image, topic: label });
       continue;
     }
     slide.image = image;
@@ -640,33 +663,91 @@ export function bringPeopleForward(presentation: Presentation) {
   return true;
 }
 
-/**
- * Puts the photos and illustrations found for a deck that the model left out where they help:
- * first on slides with nothing but a title, then on the title slide, then beside short bullet
- * lists, spread through the deck. They were made for it (illustrations cost money), so none is wasted.
- */
-export function placeUnusedPictures(presentation: Presentation, pictures: SlideImage[]) {
-  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])));
-  const unused = pictures.filter((image) => !used.has(image.url));
-  if (!unused.length) return;
-  const slides = presentation.slides;
-  const titleOnly = slides.filter((slide, at) => at > 0 && slide.layout === "bullets" && !slide.bullets.length && !slide.subtitle && !slide.image);
-  const opening = slides[0]?.layout === "title" && !slides[0].image ? [slides[0]] : [];
-  const lists = slides.filter((slide, at) => at > 0 && slide.layout === "bullets" && slide.bullets.length > 0 && slide.bullets.length <= 4 && !slide.image);
-  // Every other short list, so pictures are spread out rather than bunched at the start.
-  const spread = [...lists.filter((_, at) => at % 2 === 1), ...lists.filter((_, at) => at % 2 === 0)];
-  // Then the richer layouts, which show a picture in a side panel (when they aren't too full).
-  const rich = slides.filter((slide, at) => at > 0 && !slide.image && (["steps", "two_column", "chart"].includes(slide.layout) || (["cards", "stats"].includes(slide.layout) && (slide.layout === "cards" ? slide.steps.length : slide.stats.length) <= 3)));
-  const richSpread = [...rich.filter((_, at) => at % 2 === 0), ...rich.filter((_, at) => at % 2 === 1)];
-  const others = slides.filter((slide, at) => at > 0 && ["closing", "section", "quote"].includes(slide.layout) && !slide.image);
-  for (const slide of [...titleOnly, ...opening, ...spread, ...richSpread, ...others]) {
-    const image = unused.shift();
-    if (!image) break;
-    slide.image = image;
-    if (slide.layout === "bullets") slide.layout = "image";
-  }
+/** Common words that say nothing about what a picture shows. */
+const PLAIN_WORDS = new Set(["about", "after", "also", "been", "before", "being", "from", "have", "into", "just", "make", "more", "most", "much", "only", "over", "picture", "photo", "illustration", "image", "slide", "slideshow", "their", "them", "then", "there", "these", "they", "this", "that", "what", "when", "where", "which", "while", "will", "with", "your", "yours", "ours", "than", "each", "every", "some", "very", "found", "shows", "deck"]);
+
+/** The words of a text worth matching a picture on: 4 letters or more, roughly singular. */
+export function topicWords(text: string) {
+  const words = text.toLowerCase().normalize("NFKD").match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  return new Set(words.filter((word) => !PLAIN_WORDS.has(word)).map((word) => word.replace(/(ies|es|s)$/, "").replace(/(ing|ed)$/, "")).filter((word) => word.length >= 3));
 }
 
+/** A picture, with what it was found or made for. */
+export type TopicPicture = { image: SlideImage; topic: string };
+
+/**
+ * Puts pictures the model left out on the slide they belong to: a slide with room for one
+ * (pictureFits) whose words share the picture's subject, preferring slides that aren't next to
+ * another picture. One found for the opening goes on the title slide. A picture that matches no
+ * slide is left out: a picture about something else would confuse more than it adds.
+ */
+export function placeUnusedPictures(presentation: Presentation, pictures: Array<SlideImage | TopicPicture>) {
+  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])));
+  const items = pictures.map((item) => ("image" in item ? item : { image: item, topic: item.alt })).filter((item) => !used.has(item.image.url));
+  const slides = presentation.slides;
+  let placed = 0;
+  for (const { image, topic } of items) {
+    const wanted = topicWords(`${topic} ${image.alt}`);
+    let best = -1;
+    let bestScore = 0;
+    slides.forEach((slide, at) => {
+      if (slide.image || !pictureFits(slide)) return;
+      const have = topicWords(`${slide.title} ${slide.subtitle} ${slideLines(slide).join(" ")}`);
+      let score = [...wanted].filter((word) => have.has(word)).length;
+      if (!score) return;
+      if (slides[at - 1]?.image || slides[at + 1]?.image) score -= 0.5;
+      if (score > bestScore) [best, bestScore] = [at, score];
+    });
+    if (best < 0 && /\b(opening|title slide|cover|the deck|introduction)\b/i.test(topic) && slides[0] && !slides[0].image && pictureFits(slides[0])) best = 0;
+    if (best < 0) continue;
+    slides[best].image = image;
+    if (slides[best].layout === "bullets") slides[best].layout = "image";
+    used.add(image.url);
+    placed++;
+  }
+  return placed;
+}
+
+/**
+ * Pictures on slides without room for one (a chart, two columns, a crowded list) come off and go
+ * to a slide about the same thing, or are left out. The user's own attached pictures (`keep`) stay.
+ * Returns how many came off.
+ */
+export function moveMisplacedPictures(presentation: Presentation, keep: Set<string> = new Set()) {
+  const pool: TopicPicture[] = [];
+  for (const slide of presentation.slides) {
+    if (!slide.image || keep.has(slide.image.url) || pictureFits(slide)) continue;
+    pool.push({ image: slide.image, topic: `${slide.image.alt} ${slide.title}` });
+    slide.image = null;
+    if (slide.layout === "image") slide.layout = "bullets";
+  }
+  if (pool.length) placeUnusedPictures(presentation, pool);
+  return pool.length;
+}
+
+const PICTURE_CHECK_RULES = `You check photos found for a presentation before they go on its slides. Each picture is numbered and says what it is meant to show.
+Keep a picture only when a viewer would see at a glance that it shows that subject (or something they would immediately connect to it), and it would look professional on a slide: a clear, well-lit photo or clean illustration.
+Drop: a different subject; maps, diagrams, charts, floor plans, documents, scans, screenshots, signs, posters or anything that is mostly text; logos, flags and seals; blurry, tiny, dark or oddly cropped photos; old archival photos when the subject is current; photos whose main subject is an identifiable person when the subject isn't about people.
+Reply with JSON only: {"keep": [the numbers to keep], "why": {"<number>": "a few words, for each one dropped"}}`;
+
+/**
+ * Found photos looked at before they are used: ones that don't show what they were found for, or
+ * wouldn't look right on a slide, are dropped. Without an answer in time, all are kept.
+ */
+export async function checkPictures<T extends { image: SlideImage; label: string }>(items: T[], run: Run, timeoutMs: number): Promise<{ kept: T[]; dropped: number }> {
+  if (!items.length || timeoutMs < 6_000) return { kept: items, dropped: 0 };
+  const content: MessageContent = [
+    { type: "text", text: `Pictures:\n${items.map((item, at) => `${at + 1}. meant to show: ${item.label}`).join("\n")}` },
+    ...items.map((item) => ({ type: "image_url" as const, image_url: { url: item.image.url, detail: "low" as const } })),
+  ];
+  const answer = await callWriter([{ role: "system", content: PICTURE_CHECK_RULES }, { role: "user", content }], 600, 0, { responseFormat: { type: "json_object" }, timeoutMs, run: { ...run, feature: `${run.feature}_picture_check` } }).catch(() => null);
+  const data = answer?.ok ? parseObject(answer.content) : null;
+  if (!data || !Array.isArray(data.keep)) return { kept: items, dropped: 0 };
+  const keep = new Set(data.keep.map((value) => Number(value)));
+  const kept = items.filter((_, at) => keep.has(at + 1));
+  if (kept.length < items.length) console.info("[Presentations] pictures dropped by the check:", JSON.stringify(data.why ?? {}).slice(0, 400));
+  return { kept, dropped: items.length - kept.length };
+}
 /**
  * A picture from the user's own slideshow that still has no place gets a slide of its own, titled
  * as its original slide was, after the slide that talks most about the same thing.
