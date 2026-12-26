@@ -222,7 +222,7 @@ export async function readSlideshow(buffer: Buffer, maxPictures = 10): Promise<{
 
 /** Where pictures are stored: the Blob store (tests swap `put` for a stand-in). */
 export const pictureStore = {
-  put: async (pathname: string, bytes: Buffer, options: { access: "public"; contentType: string; addRandomSuffix: boolean }) => (await import("@vercel/blob")).put(pathname, bytes, options),
+  put: async (pathname: string, bytes: Buffer, options: { access: "public"; contentType: string; addRandomSuffix: boolean }) => (await import("@vercel/blob")).put(pathname, bytes, { ...options, token: (await import("@/lib/blobToken")).blobToken() }),
 };
 
 /** Why the last picture couldn't go into the Blob store ("" when it could), for the deck's note and the picture check. */

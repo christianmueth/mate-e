@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
+import { blobToken } from "@/lib/blobToken";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -21,6 +22,7 @@ export async function POST(req: Request) {
       access: "public",
       contentType: file.type || "video/mp4",
       addRandomSuffix: true,
+      token: blobToken(),
     });
     
     console.log("[Blob] Upload complete:", blob.url);

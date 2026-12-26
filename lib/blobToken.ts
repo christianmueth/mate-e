@@ -21,6 +21,14 @@ export function cleanBlobToken(value: string | undefined) {
   return line ? unwrap(line[1]) : clean;
 }
 
+/**
+ * The key to hand every Blob call (put, del, handleUpload): BLOB_READ_WRITE_TOKEN cleaned of
+ * quotes, spaces and a NAME= part. Undefined when unset, so the library's own error shows.
+ */
+export function blobToken(): string | undefined {
+  return cleanBlobToken(process.env.BLOB_READ_WRITE_TOKEN) || undefined;
+}
+
 /** Names (never values) of every Blob key on this server, BLOB_READ_WRITE_TOKEN first. */
 export function blobTokenNames() {
   return Object.keys(process.env)

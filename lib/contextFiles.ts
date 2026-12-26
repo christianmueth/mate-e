@@ -131,7 +131,8 @@ async function deleteUpload(url: string) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return;
   try {
     const { del } = await import("@vercel/blob");
-    await del(url);
+    const { blobToken } = await import("@/lib/blobToken");
+    await del(url, { token: blobToken() });
   } catch (error) {
     console.warn("[ContextFiles] couldn't delete an upload:", error instanceof Error ? error.message : error);
   }

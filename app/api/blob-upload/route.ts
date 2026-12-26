@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { blobToken } from "@/lib/blobToken";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
     const jsonResponse = await handleUpload({
       request,
       body,
+      token: blobToken(),
       onBeforeGenerateToken: async (pathname: string) => {
         // ⚠️ Authenticate and authorize users before generating the token.
         const authResult = await auth();

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { put } from "@vercel/blob";
+import { blobToken } from "@/lib/blobToken";
 import { transcribeAudioUrlWithRunpod } from "@/lib/asrClient";
 
 export const runtime = "nodejs";
@@ -78,6 +79,7 @@ export async function POST(req: Request) {
           access: "public",
           contentType: file.type || "application/octet-stream",
           addRandomSuffix: true,
+          token: blobToken(),
         });
 
         url = blob.url;

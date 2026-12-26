@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma, safeUpsertUser } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
 import { put } from "@vercel/blob";
+import { blobToken } from "@/lib/blobToken";
 import { transcribeAudioUrlWithRunpod } from "@/lib/asrClient";
 import { transcribeYoutubeUrlWithRunpod } from "@/lib/runpodYoutubeClient";
 import { transcribeYoutubeViaAsrWorker } from "@/lib/youtubeAsrWorkerClient";
@@ -973,6 +974,7 @@ async function transcribeBuffer(buf: Buffer, filename: string, contentType: stri
         access: "public",
         contentType: contentType || "application/octet-stream",
         addRandomSuffix: true,
+        token: blobToken(),
       });
     } catch (e: any) {
       const msg = String(e?.message || e || "BLOB_UPLOAD_FAILED");
@@ -2066,6 +2068,7 @@ export async function POST(req: Request) {
               access: "public",
               contentType: video.type || "application/octet-stream",
               addRandomSuffix: true,
+              token: blobToken(),
             });
             mediaUrl = blob.url;
           }

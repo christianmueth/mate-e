@@ -149,7 +149,8 @@ export async function deleteUserData(userId: string): Promise<DeletionReport> {
       const urls = await userBlobUrls(userId);
       if (urls.length) {
         const { del } = await import("@vercel/blob");
-        for (let index = 0; index < urls.length; index += 100) await del(urls.slice(index, index + 100));
+        const { blobToken } = await import("@/lib/blobToken");
+        for (let index = 0; index < urls.length; index += 100) await del(urls.slice(index, index + 100), { token: blobToken() });
         report.blobsDeleted = urls.length;
       }
     } catch (error) {
