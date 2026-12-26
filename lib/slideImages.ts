@@ -181,10 +181,13 @@ export function imageGenerationAvailable() {
   return base === "https://api.openai.com/v1" || Boolean(process.env.OPENAI_IMAGE_BASE_URL);
 }
 
-const ILLUSTRATION_STYLE = "Clean, modern editorial illustration for a business presentation slide. Flat shapes, soft light, a calm limited palette, generous empty space. No words, letters, numbers, logos, watermarks or recognizable real people.";
+/** The look when the deck has none of its own. */
+const ILLUSTRATION_STYLE = "Clean, modern editorial illustration for a presentation slide. Flat shapes, soft light, a calm limited palette, generous empty space.";
+const ILLUSTRATION_RULES = "No words, letters, numbers, logos, watermarks or recognizable real people.";
 
 /** An illustration for a slide, generated from a short description. Null when it can't be made. */
-export async function generateIllustration(prompt: string, options: { userId?: string | null; projectId?: string | null; timeoutMs?: number } = {}): Promise<SlideImage | null> {
+/** `style` is the deck's own look for its pictures (e.g. "neon wireframe on black, cyan and magenta glow"). */
+export async function generateIllustration(prompt: string, options: { userId?: string | null; projectId?: string | null; timeoutMs?: number; style?: string } = {}): Promise<SlideImage | null> {
   const description = prompt.replace(/\s+/g, " ").trim().slice(0, 600);
   if (!description || !imageGenerationAvailable()) return null;
   const base = (process.env.OPENAI_IMAGE_BASE_URL || process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
@@ -193,7 +196,7 @@ export async function generateIllustration(prompt: string, options: { userId?: s
     const response = await fetch(`${base}/images/generations`, {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY!.trim()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, prompt: `${ILLUSTRATION_STYLE}\n\nSubject: ${description}`, size: "1536x1024", quality: "medium", n: 1 }),
+      body: JSON.stringify({ model, prompt: `${options.style ? `Illustration for a presentation slide. Style: ${options.style.slice(0, 300)}. Strong composition with some empty space.` : ILLUSTRATION_STYLE} ${ILLUSTRATION_RULES}\n\nSubject: ${description}`, size: "1536x1024", quality: "medium", n: 1 }),
       signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
     });
     const data = (await response.json().catch(() => ({}))) as { data?: Array<{ b64_json?: string }>; usage?: { input_tokens?: number; output_tokens?: number } };

@@ -1,6 +1,6 @@
 import PptxGenJS from "pptxgenjs";
 import { chartColors, chartSummary, type ChartSpec } from "@/lib/charts";
-import { slideElements, SLIDE_H, SLIDE_W, type Presentation } from "@/lib/presentationContent";
+import { deckStyle, FONTS, slideElements, SLIDE_H, SLIDE_W, type Presentation } from "@/lib/presentationContent";
 
 /** The PowerPoint file of a presentation: real text boxes and shapes, so it can be edited there. */
 
@@ -86,20 +86,22 @@ export async function presentationToPptx(title: string, presentation: Presentati
   pptx.author = "Mate-E";
   pptx.company = "Mate-E";
   pptx.title = title;
-  pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
+  const style = deckStyle(presentation);
+  pptx.theme = { headFontFace: FONTS[style.headingFont].ppt, bodyFontFace: FONTS[style.font].ppt };
 
   const urls = [...new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])))];
   const images = new Map(await Promise.all(urls.map(async (url) => [url, await imageData(url)] as const)));
 
   presentation.slides.forEach((slide, index) => {
     const page = pptx.addSlide();
-    const { background, elements } = slideElements(slide, presentation.theme, index);
+    const { background, elements } = slideElements(slide, style, index);
     page.background = { color: background };
     for (const element of elements) {
       const { x, y, w, h } = element;
       if (element.kind === "shape") {
         const type = element.shape === "circle" ? pptx.ShapeType.ellipse : element.shape === "round" ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
-        page.addShape(type, { x, y, w, h, fill: { color: element.fill }, line: { color: element.fill, width: 0 }, ...(element.shape === "round" ? { rectRadius: 0.16 } : {}) });
+        const transparency = element.opacity !== undefined ? Math.round((1 - element.opacity) * 100) : 0;
+        page.addShape(type, { x, y, w, h, fill: { color: element.fill, transparency }, line: { color: element.fill, width: 0, transparency }, ...(element.shape === "round" ? { rectRadius: 0.16 } : {}) });
       } else if (element.kind === "chart") {
         addChart(pptx, page, element.chart, { x, y, w, h }, { dark: element.dark, ink: element.ink, muted: element.muted });
       } else if (element.kind === "image") {
@@ -113,6 +115,7 @@ export async function presentationToPptx(title: string, presentation: Presentati
             text: para.text,
             options: {
               fontSize: para.size,
+              fontFace: FONTS[para.font].ppt,
               color: para.color,
               bold: Boolean(para.bold),
               italic: Boolean(para.italic),
@@ -121,7 +124,7 @@ export async function presentationToPptx(title: string, presentation: Presentati
               ...(para.bullet ? { bullet: { indent: Math.round(para.size * 1.1) } } : {}),
             },
           })),
-          { x, y, w, h, margin: 0, fontFace: FONT, align: element.align, valign: element.valign, wrap: true },
+          { x, y, w, h, margin: 0, fontFace: element.paras[0]?.font ? FONTS[element.paras[0].font].ppt : FONT, align: element.align, valign: element.valign, wrap: true },
         );
       }
     }

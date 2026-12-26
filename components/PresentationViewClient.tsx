@@ -11,7 +11,7 @@ import SectionIcon from "@/components/SectionIcon";
 import CaptureLibrary, { SOURCE_LABEL } from "@/components/CaptureLibrary";
 import SlideEditor from "@/components/SlideEditor";
 import SlideView from "@/components/SlideView";
-import { emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, THEMES, type Presentation, type Slide, type ThemeId } from "@/lib/presentationContent";
+import { deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, THEMES, type Presentation, type Slide, type ThemeId } from "@/lib/presentationContent";
 import { presentationHref } from "@/lib/routes";
 
 type Item = { id: string; slug: string; title: string; source: string | null; createdAt: string; presentation: Presentation };
@@ -137,7 +137,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     setDraft(null);
   }
 
-  async function setTheme(theme: ThemeId) {
+  async function setTheme(theme: ThemeId | "custom") {
     if (theme === shown.theme || saving) return;
     if (draft) {
       setDraft({ ...draft, presentation: { ...draft.presentation, theme } });
@@ -247,21 +247,28 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
               {` · ${count} slide${count === 1 ? "" : "s"}`}
               {item.source && SOURCE_LABEL[item.source] ? ` · from ${SOURCE_LABEL[item.source]}` : ""}
             </p>
-            <div role="radiogroup" aria-label="Slide colors" className="flex gap-1.5">
-              {(Object.keys(THEMES) as ThemeId[]).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={shown.theme === id}
-                  aria-label={THEMES[id].label}
-                  title={THEMES[id].label}
-                  disabled={!editing && (saving || hasPreview)}
-                  onClick={() => void setTheme(id)}
-                  className={`h-7 w-7 rounded-full border-2 ${shown.theme === id ? "border-slate-950" : "border-slate-200"}`}
-                  style={{ background: `linear-gradient(135deg, #${THEMES[id].dark} 50%, #${THEMES[id].accent} 50%)` }}
-                />
-              ))}
+            <div role="radiogroup" aria-label="Slide look" className="flex flex-wrap items-center gap-1.5">
+              {/* The look designed for this deck first, then the presets. */}
+              {([...(shown.style ? ["custom" as const] : []), ...(Object.keys(THEMES) as ThemeId[])]).map((id) => {
+                const look = id === "custom" ? shown.style! : THEMES[id];
+                const label = id === "custom" ? `${look.label} (made for this deck)` : look.label;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={shown.theme === id}
+                    aria-label={label}
+                    title={label}
+                    disabled={!editing && (saving || hasPreview)}
+                    onClick={() => void setTheme(id)}
+                    className={`relative h-7 w-7 rounded-full border-2 ${shown.theme === id ? "border-slate-950" : "border-slate-200"} ${id === "custom" ? "mr-1.5" : ""}`}
+                    style={{ background: `linear-gradient(135deg, #${look.dark} 50%, #${look.accent} 50%, #${look.accent} 75%, #${look.accent2} 75%)` }}
+                  >
+                    {id === "custom" ? <span aria-hidden="true" className="absolute -right-1 -top-1 rounded-full bg-white px-0.5 text-[9px] leading-none text-slate-700 shadow">★</span> : null}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -275,7 +282,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
             }}
             className="mt-6 overflow-hidden rounded-xl border border-teal-100 shadow-[0_16px_44px_rgba(15,118,110,0.16)] outline-none focus-visible:ring-4 focus-visible:ring-teal-200"
           >
-            <SlideView slide={slide} theme={shown.theme} index={at} />
+            <SlideView slide={slide} theme={deckStyle(shown)} index={at} />
           </div>
           <div className="mt-3 flex items-center justify-between gap-3">
             <button type="button" onClick={() => go(at - 1)} disabled={at === 0} className={chip}>← Previous</button>
@@ -286,7 +293,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
             {shown.slides.map((entry, index) => (
               <li key={index} className="w-32 shrink-0">
                 <button type="button" onClick={() => go(index)} aria-label={`Go to slide ${index + 1}: ${entry.title || "Untitled"}`} aria-current={index === at ? "true" : undefined} className={`block w-full overflow-hidden rounded-lg border-2 ${index === at ? "border-teal-500" : "border-slate-200"}`}>
-                  <SlideView slide={entry} theme={shown.theme} index={index} thumbnail />
+                  <SlideView slide={entry} theme={deckStyle(shown)} index={index} thumbnail />
                 </button>
               </li>
             ))}

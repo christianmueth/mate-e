@@ -1,12 +1,12 @@
 import { chartSvg } from "@/lib/charts";
-import { slideElements, SLIDE_H, SLIDE_W, type Slide, type ThemeId } from "@/lib/presentationContent";
+import { FONTS, slideElements, SLIDE_H, SLIDE_W, type DeckStyle, type Slide, type ThemeId } from "@/lib/presentationContent";
 
 const pct = (value: number, of: number) => `${(value / of) * 100}%`;
 /** Points to a share of the slide's width, so text scales with it at any size. */
 const pt = (points: number) => `${(points / 72 / SLIDE_W) * 100}cqw`;
 
-/** One slide, drawn from the same layout as the PowerPoint file. Fills the width it is given. */
-export default function SlideView({ slide, theme, index, thumbnail = false }: { slide: Slide; theme: ThemeId; index: number; thumbnail?: boolean }) {
+/** One slide, drawn from the same layout as the PowerPoint file. Fills the width it is given. `theme` is a preset or the deck's style (deckStyle). */
+export default function SlideView({ slide, theme, index, thumbnail = false }: { slide: Slide; theme: ThemeId | DeckStyle; index: number; thumbnail?: boolean }) {
   const { background, elements } = slideElements(slide, theme, index);
   return (
     <div
@@ -17,7 +17,7 @@ export default function SlideView({ slide, theme, index, thumbnail = false }: { 
       {elements.map((element, at) => {
         const box = { left: pct(element.x, SLIDE_W), top: pct(element.y, SLIDE_H), width: pct(element.w, SLIDE_W), height: pct(element.h, SLIDE_H) };
         if (element.kind === "shape") {
-          return <div key={at} className="absolute" style={{ ...box, background: `#${element.fill}`, borderRadius: element.shape === "circle" ? "50%" : element.shape === "round" ? pt(0.16 * 72) : 0 }} />;
+          return <div key={at} className="absolute" style={{ ...box, background: `#${element.fill}`, opacity: element.opacity, borderRadius: element.shape === "circle" ? "50%" : element.shape === "round" ? pt(0.16 * 72) : 0 }} />;
         }
         if (element.kind === "chart") {
           // Drawn in points, so its text keeps the same size relative to the slide as in PowerPoint.
@@ -36,6 +36,7 @@ export default function SlideView({ slide, theme, index, thumbnail = false }: { 
                 className="[overflow-wrap:anywhere]"
                 style={{
                   fontSize: pt(para.size),
+                  fontFamily: FONTS[para.font].css,
                   lineHeight: 1.17,
                   color: `#${para.color}`,
                   fontWeight: para.bold ? 700 : 400,

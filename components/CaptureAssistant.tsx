@@ -9,7 +9,7 @@ import { HTML_MARKER, htmlBody } from "@/lib/captureContent";
 import { sanitizeCaptureHtml } from "@/lib/sanitizeHtml";
 import { CAPTURE_KINDS, type CaptureKind } from "@/components/CaptureLibrary";
 import SlideView from "@/components/SlideView";
-import { parsePresentation } from "@/lib/presentationContent";
+import { deckStyle, parsePresentation } from "@/lib/presentationContent";
 
 /**
  * Edit-with-Mate-E panel on the capture page. The person picks which capture to edit
@@ -39,6 +39,7 @@ const QUICK_EDITS: Record<CaptureKind, string[]> = {
     "Add an agenda slide",
     "Write fuller speaker notes",
     "Give it a stronger opening",
+    "Restyle it to fit the topic",
   ],
 };
 
@@ -390,7 +391,7 @@ function ProposalCard({
             <p className="text-sm font-semibold text-slate-950">{proposal.title}</p>
             {kind === "presentation" ? (
               <div className="mt-2 grid gap-2">
-                {slides?.slides.map((slide, index) => <div key={index} className="overflow-hidden rounded-lg border border-slate-200"><SlideView slide={slide} theme={slides.theme} index={index} /></div>)}
+                {slides?.slides.map((slide, index) => <div key={index} className="overflow-hidden rounded-lg border border-slate-200"><SlideView slide={slide} theme={deckStyle(slides)} index={index} /></div>)}
               </div>
             ) : (
               <div
