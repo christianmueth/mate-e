@@ -102,7 +102,14 @@ export async function saveContextFiles(userId: string, projectId: string, goalId
       if (!response.ok) throw new ContextFileError(`${name} didn't upload. Try attaching it again.`);
       const length = Number(response.headers.get("content-length") || 0);
       if (length > MAX_DATA_FILE_BYTES) throw new ContextFileError("Files can be up to 15MB.");
-      text = (await fileText(Buffer.from(await response.arrayBuffer()), name)).slice(0, MAX_STORED_CHARS);
+      const buffer = Buffer.from(await response.arrayBuffer());
+      // A slideshow is kept slide by slide (with its notes), and the pictures in a slideshow,
+      // Word file or PDF are copied first, so a presentation can use them after the file is gone.
+      const pictures = /\.(pptx|docx|pdf)$/i.test(name) && buffer.length <= MAX_DATA_FILE_BYTES
+        ? await import("@/lib/slideImages").then((module) => module.picturesForText(buffer, name)).catch(() => null)
+        : null;
+      const body = pictures?.text || (await fileText(buffer, name));
+      text = body.trim() || pictures?.block ? `${body.slice(0, MAX_STORED_CHARS - (pictures?.block.length ?? 0))}${pictures?.block ?? ""}` : "";
     } finally {
       // The text is all Mate-E keeps: the uploaded file goes right away.
       await deleteUpload(upload.url);

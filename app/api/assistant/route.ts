@@ -13,7 +13,8 @@ import { markGoalChanged } from "@/lib/goalBrief";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+// A presentation made in the chat is built the full way (research, pictures, fact check): a few minutes.
+export const maxDuration = 300;
 
 // Assistant turns are stored as ReasoningRun rows with mode "tutor_chat", so they share
 // the existing history with the Do page guidance. lib/assistant/chats.ts groups them into chats.

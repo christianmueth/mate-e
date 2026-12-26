@@ -112,7 +112,7 @@ export function factIssues(presentation: Presentation, sourceText: string): Fact
 }
 
 /** Whether a slide still says something after lines were taken off it. */
-function hasContent(slide: Slide) {
+export function hasContent(slide: Slide) {
   switch (slide.layout) {
     case "title": case "section": return Boolean(slide.title);
     case "stats": return slide.stats.length > 0;
@@ -166,4 +166,62 @@ export function removeUnsupported(presentation: Presentation, sourceText: string
     return index === 0 || hasContent(slide);
   });
   return removed;
+}
+
+// --- Claims, line by line ------------------------------------------------------------------------
+
+export type DeckLine = { id: string; text: string };
+export type LineFix = { id: string; replace: string };
+
+/** Every line of a deck with an id ("s3.b2" is slide 3's second bullet), for a line-by-line check. */
+export function deckLines(presentation: Presentation): DeckLine[] {
+  return presentation.slides.flatMap((slide, index) => {
+    const s = `s${index + 1}`;
+    return [
+      { id: `${s}.title`, text: slide.title },
+      { id: `${s}.subtitle`, text: slide.subtitle },
+      ...slide.bullets.map((text, at) => ({ id: `${s}.b${at + 1}`, text })),
+      ...slide.columns.flatMap((column, c) => [{ id: `${s}.col${c + 1}.h`, text: column.heading }, ...column.bullets.map((text, at) => ({ id: `${s}.col${c + 1}.b${at + 1}`, text }))]),
+      ...slide.stats.map((stat, at) => ({ id: `${s}.stat${at + 1}`, text: `${stat.value} | ${stat.label}` })),
+      ...slide.steps.map((step, at) => ({ id: `${s}.item${at + 1}`, text: `${step.label} | ${step.detail}` })),
+      { id: `${s}.quote`, text: slide.quote ? `"${slide.quote}" (${slide.attribution})` : "" },
+      { id: `${s}.notes`, text: slide.notes },
+    ].filter((line) => line.text.trim());
+  });
+}
+
+/**
+ * Applies a checker's fixes: each line rewritten, or removed when the fix is empty. A content
+ * slide whose title had to go is dropped, and so is a slide left with nothing on it. Returns how
+ * many lines changed.
+ */
+export function applyLineFixes(presentation: Presentation, fixes: LineFix[]) {
+  const byId = new Map(fixes.filter((fix) => typeof fix?.id === "string").map((fix) => [fix.id, typeof fix.replace === "string" ? fix.replace.replace(/\s+/g, " ").trim().slice(0, 400) : ""]));
+  if (!byId.size) return 0;
+  let changed = 0;
+  const pair = (text: string) => { const [a, ...b] = text.split("|"); return [a.trim(), b.join("|").trim()] as const; };
+  presentation.slides = presentation.slides.filter((slide, index) => {
+    const s = `s${index + 1}`;
+    const fix = (id: string) => (byId.has(id) ? (changed++, byId.get(id)!) : null);
+    const title = fix(`${s}.title`);
+    if (title !== null) {
+      if (title) slide.title = title;
+      else if (index > 0) return false;
+    }
+    const subtitle = fix(`${s}.subtitle`);
+    if (subtitle !== null) slide.subtitle = subtitle;
+    slide.bullets = slide.bullets.flatMap((text, at) => { const next = fix(`${s}.b${at + 1}`); return next === null ? [text] : next ? [next] : []; });
+    slide.columns = slide.columns.map((column, c) => {
+      const heading = fix(`${s}.col${c + 1}.h`);
+      return { heading: heading || column.heading, bullets: column.bullets.flatMap((text, at) => { const next = fix(`${s}.col${c + 1}.b${at + 1}`); return next === null ? [text] : next ? [next] : []; }) };
+    });
+    slide.stats = slide.stats.flatMap((stat, at) => { const next = fix(`${s}.stat${at + 1}`); if (next === null) return [stat]; const [value, label] = pair(next); return value ? [{ value: value.slice(0, 24), label }] : []; });
+    slide.steps = slide.steps.flatMap((step, at) => { const next = fix(`${s}.item${at + 1}`); if (next === null) return [step]; const [label, detail] = pair(next); return label ? [{ label, detail }] : []; });
+    const quote = fix(`${s}.quote`);
+    if (quote !== null && quote !== `"${slide.quote}" (${slide.attribution})`) { slide.quote = ""; slide.attribution = ""; }
+    const notes = fix(`${s}.notes`);
+    if (notes !== null) slide.notes = notes;
+    return index === 0 || hasContent(slide);
+  });
+  return changed;
 }

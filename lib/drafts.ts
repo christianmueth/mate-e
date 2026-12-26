@@ -116,9 +116,9 @@ export async function draftDocument(
   if (input.template === "presentation") {
     try {
       // The goal's files and project context; research and pictures happen in buildPresentation.
-      const { files } = await presentationContext(userId, goal.projectId, { goalId: goal.id, timeZone: input.timeZone }).catch(() => ({ files: "" }));
+      const { files, pictures } = await presentationContext(userId, goal.projectId, { goalId: goal.id, timeZone: input.timeZone }).catch(() => ({ files: "", pictures: [] }));
       const built = await buildPresentation({
-        material: prompt, context: context.text, files, fallbackTitle: goal.title, feature: "draft_document", trigger: input.trigger, userId, projectId: goal.projectId,
+        material: prompt, context: context.text, files, fileImages: pictures, fallbackTitle: goal.title, feature: "draft_document", trigger: input.trigger, userId, projectId: goal.projectId,
         timeoutMs: input.timeBudgetMs ?? (input.trigger && input.trigger !== "chat" ? 110_000 : 250_000),
       });
       const { title, presentation } = built;

@@ -233,7 +233,7 @@ export async function storeSlideImage(image: Found, alt: string, credit = ""): P
   }
 }
 
-const plain = (html: unknown) => (typeof html === "string" ? html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/\s+/g, " ").trim() : "");
+const plain = (html: unknown) => (typeof html === "string" ? html.replace(/<[^>]+>/g, " ").replace(/&#x([0-9a-f]{1,6});/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16))).replace(/&#(\d{1,7});/g, (_, code: string) => String.fromCodePoint(Number(code))).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim() : "");
 
 type CommonsPage = { title?: string; imageinfo?: Array<{ thumburl?: string; mime?: string; width?: number; height?: number; extmetadata?: Record<string, { value?: unknown }> }> };
 
@@ -377,6 +377,114 @@ export async function generateIllustration(prompt: string, options: { userId?: s
     return found ? storeSlideImage(found, description.slice(0, 120), "Illustration made with AI") : null;
   } catch (error) {
     console.warn("[SlideImages] illustration failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+// --- Pictures kept with a file's text ------------------------------------------------------------
+
+const PICTURE_LINE = /^- (.{1,160}?): (https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/uploads\/images\/\S+) \((\d{2,5})x(\d{2,5})\)$/gm;
+
+/**
+ * The pictures inside a file the user attached in the chat, copied to the Blob store and listed
+ * at the end of its kept text (the file itself is deleted), so a presentation made from that
+ * file later can still use them. "" when it has none.
+ */
+export async function picturesForText(buffer: Buffer, name: string): Promise<{ text: string | null; block: string }> {
+  const lower = name.toLowerCase();
+  let text: string | null = null;
+  let stored: SlideImage[] = [];
+  if (lower.endsWith(".pptx")) {
+    const slideshow = await readSlideshow(buffer, 10);
+    if (slideshow) {
+      text = slideshow.text;
+      stored = (await Promise.all(slideshow.pictures.map((picture) => storeSlideImage(picture, `From slide ${picture.slide} of ${name}${picture.slideTitle ? ` ("${picture.slideTitle.slice(0, 60)}")` : ""}`)))).filter((image): image is SlideImage => Boolean(image));
+    }
+  } else if (lower.endsWith(".docx") || lower.endsWith(".pdf")) {
+    const inside = await imagesInFile(buffer, name, 6);
+    stored = (await Promise.all(inside.map((image, at) => storeSlideImage(image, `Picture ${at + 1} from ${name}`)))).filter((image): image is SlideImage => Boolean(image));
+  }
+  const block = stored.length ? `\n\nPictures in this file (kept for presentations):\n${stored.map((image) => `- ${image.alt.replace(/[\r\n:]+/g, " ")}: ${image.url} (${image.width}x${image.height})`).join("\n")}` : "";
+  return { text, block };
+}
+
+/** Kept file text without its picture list (the pictures travel separately). */
+export function withoutPictureList(text: string) {
+  return text.replace(/\n*Pictures in this file \(kept for presentations\):\n(?:- .*\n?)*/g, "").trimEnd();
+}
+
+/** The pictures listed in kept file text (see picturesForText). */
+export function picturesFromText(text: string): SlideImage[] {
+  const seen = new Set<string>();
+  return [...text.matchAll(PICTURE_LINE)].flatMap((match) => {
+    if (seen.has(match[2])) return [];
+    seen.add(match[2]);
+    return [{ url: match[2], width: Number(match[3]), height: Number(match[4]), alt: match[1] }];
+  });
+}
+
+// --- Websites named in the material ----------------------------------------------------------------
+
+const SITE = /\b(?:https?:\/\/)?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|org|net|io|ai|co|app|dev|so|xyz|tech|me|info|biz|us|uk|de|eu|fr|nl|es|it|ca|au|ch|at|se|no|dk|fi|ie|nz|in|jp))(\/[^\s)<>"']*)?/gi;
+
+/** The websites a user's material names (at most `limit`), as https addresses. */
+export function websitesIn(text: string, limit = 2): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(SITE)) {
+    const host = match[1].toLowerCase();
+    if (/^(www\.)?(example|localhost)\./.test(host) || host.endsWith(".public.blob.vercel-storage.com")) continue;
+    const address = `https://${host}${(match[2] ?? "").replace(/[.,;:!?]+$/, "")}`;
+    if (!found.some((item) => new URL(item).host === host)) found.push(address);
+    if (found.length >= limit) break;
+  }
+  return found;
+}
+
+/** A public host name, never a private address. */
+function publicHost(host: string) {
+  return !/^(localhost|.*\.local|.*\.internal)$/i.test(host) && !/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && !host.includes(":") && host.includes(".");
+}
+
+/**
+ * The text of a website the user named, and its preview picture (stored with a credit), so slides
+ * about it say what it really says. Null when it can't be read.
+ */
+export async function readWebsite(address: string, timeoutMs = 10_000): Promise<{ url: string; title: string; text: string; image: SlideImage | null } | null> {
+  const deadline = Date.now() + timeoutMs;
+  const headers = { "User-Agent": "Mozilla/5.0 (compatible; Mate-E/1.0; +https://mate-e.com)", Accept: "text/html" };
+  try {
+    let url = new URL(address);
+    let response: Response | null = null;
+    // Follow redirects by hand, so every hop is a public website.
+    for (let hop = 0; hop < 4; hop++) {
+      if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+      if (!publicHost(url.hostname)) return null;
+      response = await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(Math.max(1_000, deadline - Date.now())) });
+      const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+      if (!next) break;
+      url = new URL(next, url);
+    }
+    if (!response?.ok || !/text\/html/i.test(response.headers.get("content-type") ?? "")) return null;
+    const html = (await response.text()).slice(0, 1_500_000);
+    const meta = (name: string) => html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*content=["']([^"']+)["']`, "i"))?.[1] ?? html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${name}["']`, "i"))?.[1] ?? "";
+    const title = plain(meta("og:title") || html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || url.hostname).slice(0, 160);
+    const description = plain(meta("og:description") || meta("description"));
+    const body = plain(html.replace(/<(script|style|noscript|svg|template)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|div|li|h[1-6]|section|br|tr)>/gi, ". "))
+      .replace(/(\.\s*){2,}/g, ". ").slice(0, 12_000);
+    let image: SlideImage | null = null;
+    const imageAddress = meta("og:image") || meta("twitter:image");
+    if (imageAddress && Date.now() < deadline - 1_000) {
+      const imageUrl = new URL(imageAddress, url);
+      if ((imageUrl.protocol === "https:" || imageUrl.protocol === "http:") && publicHost(imageUrl.hostname)) {
+        const file = await fetch(imageUrl, { headers: { "User-Agent": headers["User-Agent"] }, signal: AbortSignal.timeout(Math.max(1_000, deadline - Date.now())) }).catch(() => null);
+        const found = file?.ok && Number(file.headers.get("content-length") ?? 0) <= MAX_IMAGE_BYTES ? usable(Buffer.from(await file.arrayBuffer())) : null;
+        if (found) image = await storeSlideImage(found, `${title} (${url.hostname})`, `Image: ${url.hostname}`);
+      }
+    }
+    const text = [description, body].filter(Boolean).join("\n");
+    return text.length > 40 || image ? { url: url.toString(), title, text, image } : null;
+  } catch (error) {
+    console.warn("[SlideImages] couldn't read", address, error instanceof Error ? error.message : error);
     return null;
   }
 }
