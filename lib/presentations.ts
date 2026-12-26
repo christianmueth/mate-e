@@ -346,7 +346,7 @@ export async function buildPresentation(input: {
     const gatherStart = Date.now();
     const tasks = visuals.map(async (visual): Promise<LabelledImage | null> => {
       // Photos are free: look for one even when an illustration was planned, then draw if none fits.
-      const photo = visual.query ? await findPhoto(visual.query, Math.min(16_000, gatherMs)).catch(() => null) : null;
+      const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, gatherMs), { choose: photoChooser(`${visual.for || "the deck as a whole"} (looking for: ${visual.query})`, run) }).catch(() => null) : null;
       const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0;
       if (canDraw) illustrationsLeft--;
       const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId, projectId: input.projectId, timeoutMs: drawMs - (Date.now() - gatherStart), style: imageStyle }).catch(() => null) : null);
@@ -375,13 +375,13 @@ export async function buildPresentation(input: {
     for (const picture of pictures) if (picture && !found.some((item) => pictureKey(item.image) === pictureKey(picture.image))) found.push(picture);
     // The photos are looked at (while the outline is still being written): ones that don't show
     // what they were found for are dropped before the writer sees them.
-    const photos = found.filter((item) => item.image.credit?.startsWith("Photo"));
+    const photos = found.filter((item) => item.image.credit?.startsWith("Photo") && !(item.image as { chosen?: boolean }).chosen);
     if (photos.length && left() > 100_000) {
       const { kept, dropped } = await checkPictures(photos, run, Math.min(20_000, left() - 90_000));
       if (dropped) {
         picturesDropped = dropped;
         const keptUrls = new Set(kept.map((item) => item.image.url));
-        found.splice(0, found.length, ...found.filter((item) => !item.image.credit?.startsWith("Photo") || keptUrls.has(item.image.url)));
+        found.splice(0, found.length, ...found.filter((item) => !photos.includes(item) || keptUrls.has(item.image.url)));
       }
     }
   }
@@ -402,7 +402,7 @@ export async function buildPresentation(input: {
         return words.size > 0 && !have.some((set) => [...words].filter((word) => set.has(word)).length >= Math.ceil(words.size / 2));
       })
       .slice(0, Math.max(0, 12 - found.length - attached.length));
-    outlinePhotos = wanted.map((slide) => findPhoto(slide.query, 16_000, { exclude }).then((image) => (image ? { image, label: `a photo for the slide "${slide.title}": ${image.alt}`, mustUse: false } : null)).catch(() => null));
+    outlinePhotos = wanted.map((slide) => findPhoto(slide.query, 26_000, { exclude, choose: photoChooser(`"${slide.title}": ${slide.covers} (looking for: ${slide.query})`, run) }).then((image) => (image ? { image, label: `a photo for the slide "${slide.title}": ${image.alt}`, mustUse: false } : null)).catch(() => null));
   }
   const labelled: LabelledImage[] = [
     ...attached.map((image) => ({ image, label: `attached by the user${image.alt ? `: ${image.alt}` : ""}`, mustUse: true })),
@@ -645,7 +645,8 @@ export async function illustratePresentation(presentation: Presentation, options
   let illustrationsLeft = maxIllustrations();
   const placed: Array<{ slide: number; image: SlideImage; label: string }> = [];
   const tasks = visuals.map(async (visual) => {
-    const photo = visual.query ? await findPhoto(visual.query, Math.min(16_000, Math.max(5_000, left() - 5_000))).catch(() => null) : null;
+    const target = slides[visual.slide - 1];
+    const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, Math.max(5_000, left() - 5_000)), { choose: photoChooser(`"${target.title}": ${slideLines(target).join(" / ").slice(0, 300)} (looking for: ${visual.query})`, run) }).catch(() => null) : null;
     const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0 && left() > 25_000;
     if (canDraw) illustrationsLeft--;
     const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId: options.userId, projectId: options.projectId, timeoutMs: left() - 3_000, style: imageStyle || undefined }).catch(() => null) : null);
@@ -653,7 +654,7 @@ export async function illustratePresentation(presentation: Presentation, options
   });
   await Promise.race([Promise.all(tasks), new Promise((resolve) => setTimeout(resolve, Math.max(0, left() - 2_000)))]);
   // Photos that don't show what they were found for are dropped.
-  const photosFound = placed.filter((item) => item.image.credit?.startsWith("Photo"));
+  const photosFound = placed.filter((item) => item.image.credit?.startsWith("Photo") && !(item.image as { chosen?: boolean }).chosen);
   if (photosFound.length && left() > 10_000) {
     const { kept } = await checkPictures(photosFound, run, Math.min(20_000, left() - 3_000));
     const keptUrls = new Set(kept.map((item) => item.image.url));
@@ -766,6 +767,31 @@ export function moveMisplacedPictures(presentation: Presentation, keep: Set<stri
   }
   if (pool.length) placeUnusedPictures(presentation, pool);
   return pool.length;
+}
+
+const CHOOSE_RULES = `You pick the photo for one slide of a presentation. You get what the slide is about and a few numbered candidate photos (with their titles).
+Pick the one a viewer would immediately connect with this slide's specific subject: it shows the thing, place, activity or people the slide talks about. Among those, prefer a clear, well-lit, professional, current-looking photo with one obvious subject; a wide (landscape) one suits slides best.
+Never pick: a different subject that merely shares a word, a photo that is mostly text, signs or a document, a map, diagram, chart, logo or screenshot, a blurry, dark, tiny-looking or oddly cropped photo, an old archival photo when the subject is current, or a photo whose main subject is an identifiable person when the slide isn't about that person.
+Answer 0 when none clearly shows the slide's subject: an illustration will be made instead, which is better than a loose match.
+Reply with JSON only: {"best": <number, or 0>, "why": "a few words"}`;
+
+/** A chooser that looks at a search's candidate photos beside what the slide is about, and picks one (or none). */
+function photoChooser(about: string, run: Run) {
+  return async (candidates: Array<{ preview: string; title: string }>, timeoutMs: number) => {
+    const content: MessageContent = [
+      { type: "text", text: `The slide: ${about.slice(0, 600)}\n\nCandidates, numbered from 1 (attached in this order):\n${candidates.map((item, at) => `${at + 1}. ${item.title.slice(0, 120)}`).join("\n")}` },
+      ...candidates.map((item) => ({ type: "image_url" as const, image_url: { url: item.preview, detail: "low" as const } })),
+    ];
+    const answer = await callWriter([{ role: "system", content: CHOOSE_RULES }, { role: "user", content }], 150, 0, { responseFormat: { type: "json_object" }, timeoutMs: Math.min(15_000, timeoutMs), run: { ...run, feature: `${run.feature}_choose` } }).catch(() => null);
+    const data = answer?.ok ? parseObject(answer.content) : null;
+    if (!data) return null;
+    const best = Math.round(Number(data.best));
+    if (best === 0) {
+      console.info("[Presentations] no candidate photo fits:", about.slice(0, 80), "|", String(data.why ?? "").slice(0, 120));
+      return -1;
+    }
+    return best >= 1 && best <= candidates.length ? best - 1 : null;
+  };
 }
 
 const PICTURE_CHECK_RULES = `You check photos found for a presentation before they go on its slides. Each picture is numbered and says what it is meant to show.

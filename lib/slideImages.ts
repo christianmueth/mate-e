@@ -283,20 +283,54 @@ type CommonsPage = { title?: string; imageinfo?: Array<{ thumburl?: string; mime
  * A freely licensed photo of something real (a place, a product, a building, a kind of object)
  * from Wikimedia Commons, stored with its credit. Null when nothing suitable turns up.
  */
+/** A photo a search found, before it is downloaded: a small preview to look at, and where to get it. */
+export type PhotoCandidate = { preview: string; title: string; download: string; credit: string; source: string; width: number; height: number };
+
 /**
- * A freely licensed photo for a slide: first from Openverse (millions of openly licensed photos,
- * from Flickr, Wikimedia and museums), then from Wikimedia Commons. Credited; null when none suits.
+ * Looks at the candidates and picks the one that shows the slide best: its index, -1 when none
+ * does, or null when it couldn't decide (then the best-ranked one is used).
  */
-/** `exclude`: the `source` of photos already shown, so "another photo" finds a different one. */
-export async function findPhoto(query: string, timeoutMs = 15_000, options: { exclude?: string[] } = {}): Promise<FoundPhoto | null> {
+export type PhotoChooser = (candidates: PhotoCandidate[], timeoutMs: number) => Promise<number | null>;
+
+/**
+ * A freely licensed photo for a slide, from Openverse (millions of openly licensed photos, from
+ * Flickr, Wikimedia and museums) and Wikimedia Commons. Credited; null when none suits.
+ * `exclude`: the `source` of photos already shown, so "another photo" finds a different one.
+ * `choose`: looks at several candidates and picks the one that shows the slide; without it, the
+ * best-ranked match is taken.
+ */
+export async function findPhoto(query: string, timeoutMs = 15_000, options: { exclude?: string[]; choose?: PhotoChooser } = {}): Promise<FoundPhoto | null> {
   const deadline = Date.now() + timeoutMs;
-  const each = Math.max(5_000, Math.floor(timeoutMs / 2));
   const skip = new Set(options.exclude ?? []);
-  const first = (openverseBusyUntil < Date.now() ? await openversePhoto(query, each, skip) : null) ?? (await commonsPhoto(query, Math.max(5_000, deadline - Date.now()), skip));
-  if (first) return first;
+  const wanted = options.choose ? 6 : 3;
+  const each = Math.max(5_000, Math.floor(timeoutMs / (options.choose ? 3 : 2)));
+  let candidates = openverseBusyUntil < Date.now() ? await openverseCandidates(query, each, skip) : [];
+  if (candidates.length < wanted && deadline - Date.now() > 4_000) candidates = [...candidates, ...(await commonsCandidates(query, Math.max(4_000, Math.min(each, deadline - Date.now())), skip))];
   // A long search often finds nothing: once more with its first two words ("busy cafe laptop" → "busy cafe").
   const shorter = query.trim().split(/\s+/).slice(0, 2).join(" ");
-  return shorter !== query.trim() && deadline - Date.now() > 4_000 ? commonsPhoto(shorter, deadline - Date.now(), skip) : null;
+  if (!candidates.length && shorter !== query.trim() && deadline - Date.now() > 4_000) candidates = await commonsCandidates(shorter, deadline - Date.now(), skip);
+  candidates = candidates.slice(0, wanted);
+  if (!candidates.length) return null;
+  let order = candidates;
+  let chosen = false;
+  if (options.choose && deadline - Date.now() > 5_000) {
+    const pick = await options.choose(candidates, Math.max(4_000, deadline - Date.now() - 3_000)).catch(() => null);
+    if (pick === -1) return null;
+    if (pick !== null && candidates[pick]) {
+      order = [candidates[pick]];
+      chosen = true;
+    }
+  }
+  for (const candidate of order) {
+    if (Date.now() > deadline + 5_000) break;
+    const file = await fetch(candidate.download, { headers: { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" }, signal: AbortSignal.timeout(Math.max(4_000, deadline - Date.now() + 5_000)) }).catch(() => null);
+    if (!file?.ok || Number(file.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) continue;
+    const found = usable(Buffer.from(await file.arrayBuffer()));
+    if (!found) continue;
+    const stored = await storeSlideImage(found, candidate.title || query, candidate.credit);
+    return stored ? { ...stored, source: candidate.source, ...(chosen ? { chosen: true } : {}) } : null;
+  }
+  return null;
 }
 
 /** Titles and descriptions of things that aren't photos of a subject: maps, diagrams, logos, documents... */
@@ -325,17 +359,17 @@ function rankPhotos<T>(query: string, items: T[], describe: (item: T) => string,
     .map((entry) => entry.item);
 }
 
-/** A found photo, with the address it came from (not kept in the deck). */
-export type FoundPhoto = SlideImage & { source?: string };
+/** A found photo, with the address it came from (not kept in the deck); `chosen` when it was picked by looking at it. */
+export type FoundPhoto = SlideImage & { source?: string; chosen?: boolean };
 
 /** Openverse limits anonymous searches; after it says "too many", it is skipped for a while. */
 let openverseBusyUntil = 0;
 
-type OpenverseResult = { url?: string; title?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number; height?: number; filetype?: string; tags?: Array<{ name?: string }> };
+type OpenverseResult = { url?: string; thumbnail?: string; title?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number; height?: number; filetype?: string; tags?: Array<{ name?: string }> };
 
-async function openversePhoto(query: string, timeoutMs: number, skip: Set<string>): Promise<FoundPhoto | null> {
+async function openverseCandidates(query: string, timeoutMs: number, skip: Set<string>): Promise<PhotoCandidate[]> {
   const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
-  if (!search) return null;
+  if (!search) return [];
   const headers = { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" };
   try {
     const api = new URL("https://api.openverse.org/v1/images/");
@@ -343,30 +377,35 @@ async function openversePhoto(query: string, timeoutMs: number, skip: Set<string
     for (const [key, value] of Object.entries({ q: search, license: "by,cc0,pdm", page_size: "20", mature: "false" })) api.searchParams.set(key, value);
     const response = await fetch(api, { headers, signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 429 || response.status === 403) openverseBusyUntil = Date.now() + 10 * 60_000;
-    if (!response.ok) return null;
+    if (!response.ok) return [];
     const data = (await response.json()) as { results?: OpenverseResult[] };
     // The closest matches first (title and tags), wide ones before tall: they suit slides best.
     const results = rankPhotos(search, data.results ?? [], (item) => `${item.title ?? ""} ${(item.tags ?? []).map((tag) => tag.name ?? "").join(" ")}`, (item) => (item.width ?? 0) >= (item.height ?? 1) * 1.2);
-    for (const item of results.slice(0, 8)) {
-      if (!item.url || skip.has(item.url) || !/^https:\/\//.test(item.url) || (item.width ?? 0) < 900 || (item.filetype && !/^(jpe?g|png)$/i.test(item.filetype))) continue;
-      const file = await fetch(item.url, { headers, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
-      if (!file?.ok || Number(file.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) continue;
-      const found = usable(Buffer.from(await file.arrayBuffer()));
-      if (!found) continue;
-      const license = item.license === "pdm" ? "Public domain" : `${(item.license ?? "").toUpperCase().replace(/^BY$/, "CC BY")}${item.license === "cc0" ? "" : ` ${item.license_version ?? ""}`}`.trim();
-      const where = item.source ? ` via ${item.source.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : " via Openverse";
-      const stored = await storeSlideImage(found, plain(item.title) || search, `Photo: ${item.creator ? `${plain(item.creator).slice(0, 60)}, ` : ""}${license}${where}`);
-      return stored ? { ...stored, source: item.url } : null;
-    }
+    return results
+      .filter((item) => item.url && !skip.has(item.url) && /^https:\/\//.test(item.url) && (item.width ?? 0) >= 900 && (!item.filetype || /^(jpe?g|png)$/i.test(item.filetype)))
+      .slice(0, 6)
+      .map((item) => {
+        const license = item.license === "pdm" ? "Public domain" : `${(item.license ?? "").toUpperCase().replace(/^BY$/, "CC BY")}${item.license === "cc0" ? "" : ` ${item.license_version ?? ""}`}`.trim();
+        const where = item.source ? ` via ${item.source.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : " via Openverse";
+        return {
+          preview: item.thumbnail && /^https:\/\//.test(item.thumbnail) ? item.thumbnail : item.url!,
+          title: plain(item.title) || search,
+          download: item.url!,
+          credit: `Photo: ${item.creator ? `${plain(item.creator).slice(0, 60)}, ` : ""}${license}${where}`,
+          source: item.url!,
+          width: item.width ?? 1600,
+          height: item.height ?? 900,
+        };
+      });
   } catch (error) {
     console.warn("[SlideImages] Openverse search failed:", error instanceof Error ? error.message : error);
+    return [];
   }
-  return null;
 }
 
-async function commonsPhoto(query: string, timeoutMs: number, skip: Set<string> = new Set()): Promise<FoundPhoto | null> {
+async function commonsCandidates(query: string, timeoutMs: number, skip: Set<string> = new Set()): Promise<PhotoCandidate[]> {
   const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
-  if (!search) return null;
+  if (!search) return [];
   const headers = { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" };
   try {
     const api = new URL("https://commons.wikimedia.org/w/api.php");
@@ -384,7 +423,7 @@ async function commonsPhoto(query: string, timeoutMs: number, skip: Set<string> 
       await new Promise((resolve) => setTimeout(resolve, 1_500));
       data = await ask();
     }
-    if (!data || data.error) return null;
+    if (!data || data.error) return [];
     // The closest matches first (title, description and categories), wide ones before tall.
     const ordered = Object.values(data.query?.pages ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
     const pages = rankPhotos(
@@ -396,6 +435,7 @@ async function commonsPhoto(query: string, timeoutMs: number, skip: Set<string> 
       },
       (page) => (page.imageinfo?.[0]?.width ?? 0) >= (page.imageinfo?.[0]?.height ?? 1) * 1.2,
     );
+    const found: PhotoCandidate[] = [];
     for (const page of pages) {
       const info = page.imageinfo?.[0];
       const meta = info?.extmetadata ?? {};
@@ -405,21 +445,26 @@ async function commonsPhoto(query: string, timeoutMs: number, skip: Set<string> 
       // CC0, public domain, CC BY or CC BY-SA (shown unchanged, with credit and license); not
       // non-commercial or no-derivatives.
       if (!/^(CC0|Public domain|PD\b|CC BY(-SA)?(?![-\w]))/i.test(license)) continue;
-      const file = await fetch(info.thumburl, { headers, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
-      if (!file?.ok) continue;
-      const found = usable(Buffer.from(await file.arrayBuffer()));
-      if (!found) continue;
       const artist = plain(meta.Artist?.value).slice(0, 80);
       const title = plain(meta.ObjectName?.value) || (page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "");
-      const stored = await storeSlideImage(found, title || search, `Photo: ${artist ? `${artist}, ` : ""}${license}, via Wikimedia Commons`);
-      return stored ? { ...stored, source: info.thumburl } : null;
+      found.push({
+        // A standard Wikimedia thumbnail width (they discourage unusual ones).
+        preview: info.thumburl.replace(/\/1280px-/, "/500px-"),
+        title: title || search,
+        download: info.thumburl,
+        credit: `Photo: ${artist ? `${artist}, ` : ""}${license}, via Wikimedia Commons`,
+        source: info.thumburl,
+        width: info.width ?? 1600,
+        height: info.height ?? 900,
+      });
+      if (found.length >= 6) break;
     }
+    return found;
   } catch (error) {
     console.warn("[SlideImages] photo search failed:", error instanceof Error ? error.message : error);
+    return [];
   }
-  return null;
 }
-
 /** Image generation needs OpenAI's own API, like web research; PRESENTATION_IMAGES=off turns it off. */
 export function imageGenerationAvailable() {
   if (process.env.PRESENTATION_IMAGES === "off" || !process.env.OPENAI_API_KEY?.trim()) return false;
