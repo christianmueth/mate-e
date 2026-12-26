@@ -5,6 +5,7 @@ import type { AssistantTurn, CaptureRevision } from "@/lib/captureAssistant";
 import { assignCaptureSlug, MAX_CAPTURE_TITLE, type CaptureSummary } from "@/lib/captures";
 import { normalizePresentation, normalizeStyle, parsePresentation, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type SlideImage } from "@/lib/presentationContent";
 import type { Source } from "@/lib/webResearch";
+import { factIssues, removeUnsupported } from "@/lib/factCheck";
 
 /**
  * Capture presentations. Stored like capture briefings: a Deck with one marker card, whose
@@ -49,13 +50,13 @@ Make it bold and unmistakably about THIS topic, so two decks on different subjec
 /** What makes a deck good; shared by the writer and the reviewer. */
 const QUALITY_RULES = `What a good deck is:
 - One argument, slide by slide: each slide makes ONE point no other slide makes, and answers the question the slide before it raises (for example: the hook, the problem and what it costs, why now, the idea, how it works, the proof, the plan, the ask). Never two slides on the same idea, never a closing that repeats the opening, no agenda, recap or "thank you" slides unless asked.
-- Substance on every slide: facts, figures, names, examples, consequences from the material, the files or the research. A bullet that is a label ("Improved efficiency", "Strong team") or could appear in anyone's deck is a failure; write the specific thing ("Onboarding drops from 3 weeks to 4 days at Brightline").
+- Substance on every slide: facts, figures, names, examples, consequences from the material, the files or the research. A bullet that is a label ("Improved efficiency", "Strong team") or could appear in anyone's deck is a failure; write the specific thing the sources give (a figure, a name, a result), never one you made up to sound specific.
 - Titles state the point as a claim ("Clubs lose 1 in 5 tickets to resale fraud"), never a topic ("The problem").
 - Rhythm: vary the layouts (stats, cards, two_column, steps, chart, quote, pictures); never more than two plain "bullets" slides in a row.
 - Speaker notes sound like a person presenting: the story or evidence behind the slide. Slides connect through their content; never hollow transitions like "Now let's look at", "Moving on" or "Next, we'll explore".
 - A confident, human voice in the plan's tone, with concrete verbs and nouns. No buzzwords (leverage, synergy, seamless, robust, cutting-edge, innovative, unlock, empower, game-changer, revolutionize, in today's fast-paced world).
 - When the material is an existing slideshow ("Slide 1: ...", "Slide 2: ..."), it is the user's sample to build on: keep its structure where it works, carry over every substantive fact, figure, name, table and example, reuse its pictures on the slides about the same things, and make the new deck fuller and sharper than it: at least as many content slides, never thinner.
-- Never invent names, figures, quotes, dates or prices. Facts come from the material, the project, the files or the cited research (cite as [n] at the end of the line that uses it); write a [placeholder] where one is needed.
+- Truth comes first, above every other rule. Every fact on a slide or in the notes (each figure, percentage, amount, date, year, name, customer, partner, result, ranking, quote and claim about the world) must be stated in the material, the project, the files or the research findings; cite research as [n] at the end of the line that uses it. Copy figures exactly as the source gives them (you may round, never adjust or combine them into a new figure unless the arithmetic is shown). Never fill a gap with a plausible guess, an "industry average", an example customer, a projection or a testimonial nobody gave. When the outline asks for a fact the sources don't have, leave it out and make the slide's point with what they do say; use a [placeholder] only where the slide can't work without it (such as the amount of an ask). Speaker notes follow the same rule: no invented anecdotes or examples. A shorter true deck beats a fuller one with one made-up line.
 - Don't list the web research's sources on a slide: a Sources slide is added for you from the [n] citations. If the material has its own sources or references, put them on one slide titled "Sources".
 - Plain text only: no Markdown, HTML or emoji. Write in the material's language.`;
 
@@ -85,6 +86,7 @@ ${IMAGE_FORMAT}
 ${QUALITY_RULES}
 
 Go through the draft against that standard and fix, in this order:
+0. Truth, first: check every fact on every slide and in the notes against the material, project, files and research findings. Rewrite or remove anything they don't state: invented figures, dates, names, customers, results, quotes, examples and anecdotes. Fix each item in "Unconfirmed in the draft" (below, when given) by using the source's exact figure, or by removing it. Never add a fact of your own.
 1. Repetition: merge or cut slides that make the same point; replace them with a point the material supports that the deck is missing.
 2. Flow: reorder slides and sharpen titles so the deck reads as one argument; delete hollow transitions in the notes.
 3. Thin or generic slides: give each the specific facts, figures, names and examples from the material, files or research, or a richer layout, or merge it.
@@ -94,7 +96,7 @@ Keep what is already strong, the length asked for, and every [n] citation with t
 
 const PLANNER_RULES = `You plan a presentation before it is written. Read the user's material, their project and the pictures available, then reply with JSON only:
 {"audience": "who will see it", "goal": "what they should think or do afterwards", "storyline": "the one idea the deck argues, in a sentence", "tone": "a few words, e.g. confident and warm, or crisp and analytical",
- "outline": [{"title": "the slide's point as a short claim", "layout": "title, cards, bullets, two_column, stats, chart, steps, quote, image or closing", "covers": "one or two short sentences: the facts, figures, names and examples it uses from the material, or what web research should find", "picture": "the picture that would help: a user's or slideshow picture (by its label), a photo or illustration of something specific, or none"}]}
+ "outline": [{"title": "the slide's point as a short claim", "layout": "title, cards, bullets, two_column, stats, chart, steps, quote, image or closing", "covers": "one or two short sentences: the facts, figures, names and examples it uses, only ones stated in the material or project (never guessed), or what web research should look for", "picture": "the picture that would help: a user's or slideshow picture (by its label), a photo or illustration of something specific, or none"}]}
 The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise 8 to 14 slides. Give at least half the slides a picture.`;
 
 /** The quick first step, so research and pictures can start while the outline is still being written. */
@@ -369,7 +371,7 @@ export async function buildPresentation(input: {
   const result = await callWriter(
     [{ role: "system", content: BUILDER_RULES }, ...contextMessage, { role: "user", content }],
     12_000,
-    0.6,
+    0.4,
     { responseFormat: { type: "json_object" }, timeoutMs: Math.max(30_000, left() - (review ? 70_000 : 2_000)), run },
   );
   if (!result.ok) throw new PresentationError("Mate-E couldn't build the presentation right now. Try again in a moment.", 503);
@@ -378,6 +380,12 @@ export async function buildPresentation(input: {
   let presentation = normalizePresentation(data ? { ...data, ...look } : null, images);
   if (!data || !presentation) throw new PresentationError("The presentation didn't come through. Try again.", 502);
   let title = data.title;
+  // Everything the deck may state as fact: the material, the project and its files, the research
+  // (and today's date). Figures and quotes on the slides are checked against it.
+  const today = new Date();
+  const sourceText = [input.material, context, ...findings, sources.map((source) => source.title).join("\n"), today.toISOString().slice(0, 10), String(today.getFullYear()), String(today.getFullYear() + 1)].join("\n");
+  const issues = factIssues(presentation, sourceText);
+  const issueList = issues.length ? `Unconfirmed in the draft (not in the material, project, files or research; use the source's figure or remove each):\n${issues.slice(0, 40).map((issue) => `- slide ${issue.slide}: ${issue.figures.join(", ")} in "${issue.text}"`).join("\n")}` : "";
 
   // 4. The editor's pass, when there's time: it returns the whole improved deck, or the draft stays.
   const late = await collectLate(review ? Math.min(25_000, left() - 60_000) : Math.min(20_000, left() - 3_000));
@@ -392,10 +400,10 @@ export async function buildPresentation(input: {
       [
         { role: "system", content: REVIEW_RULES },
         ...contextMessage,
-        { role: "user", content: [planText, reviewPictures, `Material:\n\n${input.material.slice(0, 30_000) || "(only the pictures)"}`, research, `Draft deck:\n${draft}`].filter(Boolean).join("\n\n") },
+        { role: "user", content: [planText, reviewPictures, `Material:\n\n${input.material.slice(0, 30_000) || "(only the pictures)"}`, research, `Draft deck:\n${draft}`, issueList].filter(Boolean).join("\n\n") },
       ],
       12_000,
-      0.4,
+      0.3,
       { responseFormat: { type: "json_object" }, timeoutMs: left() - 3_000, run: { ...run, feature: `${run.feature}_review` } },
     );
     const revised = checked.ok ? parseObject(checked.content) : null;
@@ -412,6 +420,12 @@ export async function buildPresentation(input: {
   const sourceSlide = (slide: { title: string }, at: number) => at > 0 && /^(sources?|references?|bibliography|works cited|citations?|further reading)\b/i.test(slide.title.trim());
   const theirs = presentation.slides.filter(sourceSlide).flatMap((slide) => slideLines(slide));
   presentation.slides = presentation.slides.filter((slide, at) => !sourceSlide(slide, at));
+
+  // Whatever figure or quotation still can't be found in the sources comes off the slides. When the
+  // user gave only pictures, their facts are in the pictures (which can't be checked as text), so
+  // they are left to the instructions above.
+  const picturesOnly = attached.length > 0 && input.material.trim().length < 200;
+  const unconfirmed = picturesOnly ? 0 : removeUnsupported(presentation, sourceText);
 
   // Pictures made or chosen for this deck that are still unused go where they help.
   placeUnusedPictures(presentation, [...fromFile, ...found.map((item) => item.image)]);
@@ -455,9 +469,10 @@ export async function buildPresentation(input: {
   ].filter(Boolean);
   if (pictureParts.length) made.push(`Pictures: ${pictureParts.join(", ")}.`);
   if (visualsTried && !found.length) made.push(`Looked for ${plural(visualsTried, "picture")} on the web and with AI, but none could be found or made this time.`);
+  if (!picturesOnly) made.push(unconfirmed ? `Checked every figure and quote against your material and the research, and removed ${plural(unconfirmed, "item")} that couldn't be confirmed.` : "Checked every figure and quote against your material and the research.");
   if (input.fileNote) made.push(input.fileNote);
   presentation.made = made.slice(0, 6);
-  console.info("[Presentations] built:", JSON.stringify({ outline: Boolean(plan), assets: Boolean(assets), questions: questions.length, sources: sources.length, visualsTried, found: found.length, fromFile: fromFile.length, slides: presentation.slides.length, seconds: Math.round((Date.now() - started) / 1000) }));
+  console.info("[Presentations] built:", JSON.stringify({ outline: Boolean(plan), assets: Boolean(assets), questions: questions.length, sources: sources.length, visualsTried, found: found.length, fromFile: fromFile.length, unconfirmedInDraft: issues.length, removed: unconfirmed, slides: presentation.slides.length, seconds: Math.round((Date.now() - started) / 1000) }));
   return { title: cleanTitle(title, input.fallbackTitle || presentation.slides[0].title), presentation, sources };
 }
 
@@ -627,7 +642,7 @@ When they name a preset, set "theme" to it and leave "style" out. Otherwise keep
 
 Rules:
 - Return ALL slides, not only the ones you changed. Change only what the instruction asks for and keep everything else word for word, including notes.
-- Never invent facts, figures, quotes or dates; write a [placeholder] instead and say so in "summary".
+- Only state facts already in the deck or given by the user in this conversation. Never invent figures, dates, names, customers, results, quotes, examples or anecdotes (also in speaker notes); write a [placeholder] instead and say so in "summary". Truth comes before every other request.
 - Asked for a chart or graph, use the numbers already in the deck. If there are none to chart, say so in "reply" instead of making them up.
 - Plain text only. Write in the presentation's language.`;
 
@@ -670,11 +685,16 @@ export async function revisePresentation(input: { title: string; presentation: P
     const reply = [data.reply, data.summary].find((value): value is string => typeof value === "string" && Boolean(value.trim()));
     return { ok: true, changed: false, reply: reply?.trim() || "I didn't find anything to change. Try describing the edit you want." };
   }
+  // An edit may only state what the deck already said or what the user wrote: any other figure or
+  // quotation comes off the slides, and the summary says so.
+  const known = [JSON.stringify(input.presentation.slides), input.title, instruction, ...history.filter((turn) => turn.role === "user").map((turn) => turn.content)].join("\n");
+  const removed = removeUnsupported(revised, known);
+  const summary = typeof data.summary === "string" && data.summary.trim() ? data.summary.trim().slice(0, 600) : "Here's the revised presentation.";
   return {
     ok: true,
     changed: true,
     title: cleanTitle(data.title, input.title),
     notes: JSON.stringify(revised),
-    summary: typeof data.summary === "string" && data.summary.trim() ? data.summary.trim().slice(0, 600) : "Here's the revised presentation.",
+    summary: removed ? `${summary} (Mate-E left out ${removed} figure${removed === 1 ? "" : "s"} it couldn't confirm from the deck or your message.)` : summary,
   };
 }
