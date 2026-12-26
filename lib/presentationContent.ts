@@ -504,14 +504,14 @@ export function pictureFits(slide: Slide) {
     case "two_column":
       return false;
     case "stats":
-      return slide.stats.length <= 2;
     case "cards":
-      return slide.steps.length <= 2;
+      // Three side by side need the whole width.
+      return (slide.layout === "stats" ? slide.stats.length : slide.steps.length) <= 2;
     case "steps":
-      return slide.steps.length <= 3;
+      return slide.steps.length <= 4;
     case "bullets":
     case "image":
-      return slide.bullets.length <= 4;
+      return slide.bullets.length <= 5;
     default:
       return true;
   }
