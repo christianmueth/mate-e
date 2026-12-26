@@ -401,15 +401,53 @@ export function changeLayout(slide: Slide, layout: SlideLayout): Slide {
 // ---------------------------------------------------------------------------
 // Layout: a 13.333 x 7.5 inch widescreen slide
 
+/**
+ * A slide with one field changed, as typed on the slide: `field` is a text box's `edit.field`;
+ * `value` is its text (lists: one line per item; empty lines dropped). Unknown fields change nothing.
+ */
+export function applyTextEdit(slide: Slide, field: string, value: string): Slide {
+  const single = value.replace(/\s+/g, " ").trim();
+  const items = value.split(/\r?\n/).map((item) => item.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const [name, at, part] = field.split(".");
+  const index = Number(at);
+  switch (name) {
+    case "title":
+      return { ...slide, title: single.slice(0, 160) };
+    case "subtitle":
+      // A title slide without a subtitle shows its bullets in that line: typing there replaces them.
+      return { ...slide, subtitle: single.slice(0, 300), ...(!slide.subtitle && ["title", "section"].includes(slide.layout) ? { bullets: [] } : {}) };
+    case "bullets":
+      return { ...slide, bullets: items.slice(0, 12).map((item) => item.slice(0, 300)) };
+    case "quote":
+      return { ...slide, quote: single.slice(0, 400) };
+    case "attribution":
+      return { ...slide, attribution: single.slice(0, 120) };
+    case "columns":
+      if (!slide.columns[index]) return slide;
+      return { ...slide, columns: slide.columns.map((column, i) => (i !== index ? column : part === "heading" ? { ...column, heading: single.slice(0, 80) } : { ...column, bullets: items.slice(0, 10) })) };
+    case "stats":
+      if (!slide.stats[index]) return slide;
+      return { ...slide, stats: slide.stats.map((item, i) => (i !== index ? item : part === "value" ? { ...item, value: single.slice(0, 24) } : { ...item, label: single.slice(0, 160) })) };
+    case "steps":
+      if (!slide.steps[index]) return slide;
+      return { ...slide, steps: slide.steps.map((item, i) => (i !== index ? item : part === "label" ? { ...item, label: single.slice(0, 120) } : { ...item, detail: single.slice(0, 300) })) };
+    default:
+      return slide;
+  }
+}
+
 export const SLIDE_W = 13.333;
 export const SLIDE_H = 7.5;
 
 type Box = { x: number; y: number; w: number; h: number };
+/** A slide field shown by a text box: "title", "subtitle", "bullets", "quote", "attribution", "columns.0.heading", "columns.0.bullets", "stats.1.value", "steps.2.detail"… */
+export type TextEdit = { field: string; raw: string | string[]; upper?: boolean };
 export type Para = { text: string; size: number; color: string; font: FontId; bold?: boolean; italic?: boolean; bullet?: string };
 export type SlideElement =
   /** `opacity` (0 to 1) lets a picture show through, as on a full-slide photo. */
   | (Box & { kind: "shape"; fill: string; shape: "rect" | "round" | "circle"; opacity?: number })
-  | (Box & { kind: "text"; paras: Para[]; align: "left" | "center"; valign: "top" | "middle"; gap: number })
+  /** `edit` names the slide field the text shows (as typed, before capitals), so it can be edited on the slide. */
+  | (Box & { kind: "text"; paras: Para[]; align: "left" | "center"; valign: "top" | "middle"; gap: number; edit?: TextEdit })
   /** "cover" fills the box and crops the picture's edges; "contain" (the box already has its shape) shows all of it. */
   | (Box & { kind: "image"; src: string; alt: string; fit: "contain" | "cover"; /** The picture's own height / width. */ aspect: number })
   | (Box & { kind: "chart"; chart: ChartSpec; dark: boolean; surface: string; ink: string; muted: string });
@@ -455,21 +493,24 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   const round = t.corners === "square" ? "rect" : "round";
   const shape = (box: Box, fill: string, kind: "rect" | "round" | "circle" = "rect", opacity?: number) =>
     elements.push({ kind: "shape", ...box, fill, shape: kind === "round" ? round : kind, ...(opacity !== undefined ? { opacity } : {}) });
-  const text = (box: Box, paras: Para[], options: { align?: "left" | "center"; valign?: "top" | "middle"; gap?: number } = {}) => {
+  const text = (box: Box, paras: Para[], options: { align?: "left" | "center"; valign?: "top" | "middle"; gap?: number; edit?: TextEdit } = {}) => {
     const filled = paras.filter((para) => para.text);
-    if (filled.length) elements.push({ kind: "text", ...box, paras: filled, align: options.align ?? "left", valign: options.valign ?? "top", gap: options.gap ?? 0 });
+    if (filled.length) elements.push({ kind: "text", ...box, paras: filled, align: options.align ?? "left", valign: options.valign ?? "top", gap: options.gap ?? 0, ...(options.edit ? { edit: options.edit } : {}) });
   };
+  /** The edit for a field that holds one line of text. */
+  const field = (name: string, raw: string, upper = false): TextEdit => ({ field: name, raw, ...(upper ? { upper } : {}) });
   /** One paragraph sized to its box; `heading` uses the heading font (and capitals, when the style has them). */
-  const one = (box: Box, value: string, color: string, max: number, min: number, options: { heading?: boolean; bold?: boolean; italic?: boolean; align?: "left" | "center"; valign?: "top" | "middle" } = {}) => {
+  const one = (box: Box, value: string, color: string, max: number, min: number, options: { heading?: boolean; bold?: boolean; italic?: boolean; align?: "left" | "center"; valign?: "top" | "middle"; edit?: string } = {}) => {
     const shown = options.heading && t.upper ? value.toUpperCase() : value;
     const bold = options.heading ? t.headingFont !== "impact" : options.bold;
     const factor = options.heading ? headFactor : bold ? body.wb : body.w;
-    text(box, [{ text: shown, size: fit([shown], box.w, box.h, max, min, { factor }), color, font: options.heading ? t.headingFont : t.font, bold, italic: options.italic }], options);
+    const edit = options.edit ? field(options.edit, value, Boolean(options.heading && t.upper)) : undefined;
+    text(box, [{ text: shown, size: fit([shown], box.w, box.h, max, min, { factor }), color, font: options.heading ? t.headingFont : t.font, bold, italic: options.italic }], { ...options, edit });
   };
-  const bullets = (box: Box, items: string[], color: string, max: number, min = 11, bullet = t.accent) => {
+  const bullets = (box: Box, items: string[], color: string, max: number, min = 11, bullet = t.accent, edit = "bullets") => {
     const gap = items.length > 5 ? 7 : items.length > 3 ? 14 : 20;
     const size = fit(items, box.w, box.h, max, min, { factor: body.w, gap, bullet: true });
-    text(box, items.map((item) => ({ text: item, size, color, font: t.font, bullet })), { gap });
+    text(box, items.map((item) => ({ text: item, size, color, font: t.font, bullet })), { gap, edit: { field: edit, raw: items } });
   };
   const pageNumber = (color: string, x = SLIDE_W - M - 0.8) => text({ x, y: 6.92, w: 0.8, h: 0.3 }, [{ text: String(index + 1), size: 11, color, font: t.font }], { align: "center", valign: "middle" });
   const picture = (image: SlideImage, box: Box) => elements.push({ kind: "image", src: image.url, alt: image.alt, fit: "cover", aspect: image.height / image.width, ...box });
@@ -488,11 +529,11 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const subtitle = slide.subtitle || (withList ? "" : slide.bullets.join(" · "));
     const listOrSubtitle = (x: number, y: number, w: number, color: string, muted: string, bullet: string) => {
       if (withList) {
-        if (slide.subtitle) one({ x, y, w, h: 0.7 }, slide.subtitle, muted, 20, 12);
+        if (slide.subtitle) one({ x, y, w, h: 0.7 }, slide.subtitle, muted, 20, 12, { edit: "subtitle" });
         const top = y + (slide.subtitle ? 0.85 : 0.1);
         bullets({ x, y: top, w, h: 6.75 - top }, slide.bullets, color, 26, 9, bullet);
       } else {
-        one({ x, y, w, h: Math.min(1.5, 6.8 - y) }, subtitle, muted, 22, 12);
+        one({ x, y, w, h: Math.min(1.5, 6.8 - y) }, subtitle, muted, 22, 12, { edit: "subtitle" });
       }
     };
 
@@ -502,8 +543,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       darkMotif({ ...t, ...glow }, shape, 0.6);
       shape({ x: 0, y: 1.9, w: SLIDE_W, h: 3.5 }, t.accent);
       shape({ x: 0, y: 5.4, w: SLIDE_W, h: 0.12 }, glow.accent2);
-      one({ x: M, y: 2.2, w: 11.2, h: 1.9 }, slide.title, ink, big + 4, 22, { heading: true, valign: "middle" });
-      one({ x: M, y: 4.2, w: 11.2, h: 0.9 }, subtitle, ink, 22, 12, { valign: "top" });
+      one({ x: M, y: 2.2, w: 11.2, h: 1.9 }, slide.title, ink, big + 4, 22, { edit: "title", heading: true, valign: "middle" });
+      one({ x: M, y: 4.2, w: 11.2, h: 0.9 }, subtitle, ink, 22, 12, { edit: "subtitle", valign: "top" });
       return { background: t.dark, elements };
     }
     // Split: the left half in the accent color holds the words; the pattern or picture on the right.
@@ -515,7 +556,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       shape({ x: 0, y: 0, w: half, h: SLIDE_H }, t.accent);
       const top = withList ? 0.95 : 2.0;
       shape({ x: M, y: top, w: 1.1, h: 0.09 }, ink);
-      one({ x: M, y: top + 0.3, w: half - M - 0.6, h: withList ? 1.3 : 2.5 }, slide.title, ink, big, 22, { heading: true, valign: "top" });
+      one({ x: M, y: top + 0.3, w: half - M - 0.6, h: withList ? 1.3 : 2.5 }, slide.title, ink, big, 22, { edit: "title", heading: true, valign: "top" });
       listOrSubtitle(M, top + (withList ? 1.75 : 3.0), half - M - 0.6, ink, ink, ink);
       return { background: t.dark, elements };
     }
@@ -527,7 +568,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       shape({ x: M, y: 0.75, w: slide.image ? w : SLIDE_W - 2 * M, h: 0.025 }, t.ink);
       if (slide.layout !== "title") one({ x: M, y: 0.9, w: 4, h: 0.4 }, slide.layout === "closing" ? "Next" : `Part ${index + 1}`, readable(t.accent, t.bg, 4.5), 12, 9, { heading: true, valign: "top" });
       const top = withList ? 1.55 : 2.0;
-      one({ x: M, y: top, w, h: withList ? 1.3 : 2.8 }, slide.title, t.ink, big + 10, 24, { heading: true, valign: "top" });
+      one({ x: M, y: top, w, h: withList ? 1.3 : 2.8 }, slide.title, t.ink, big + 10, 24, { edit: "title", heading: true, valign: "top" });
       shape({ x: M, y: top + (withList ? 1.45 : 2.95), w: 1.6, h: 0.05 }, t.accent);
       listOrSubtitle(M, top + (withList ? 1.75 : 3.25), w, t.ink, t.muted, t.accent);
       return { background: t.bg, elements };
@@ -536,8 +577,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     if (frame === "centered" && !slide.image && !withList) {
       darkMotif({ ...t, ...glow }, shape, 0.6);
       shape({ x: SLIDE_W / 2 - 0.55, y: 2.0, w: 1.1, h: 0.09 }, glow.accent);
-      one({ x: 1.2, y: 2.3, w: SLIDE_W - 2.4, h: 2.3 }, slide.title, t.onDark, big + 4, 22, { heading: true, align: "center", valign: "middle" });
-      one({ x: 1.8, y: 4.8, w: SLIDE_W - 3.6, h: 1.2 }, subtitle, t.onDarkMuted, 22, 12, { align: "center" });
+      one({ x: 1.2, y: 2.3, w: SLIDE_W - 2.4, h: 2.3 }, slide.title, t.onDark, big + 4, 22, { edit: "title", heading: true, align: "center", valign: "middle" });
+      one({ x: 1.8, y: 4.8, w: SLIDE_W - 3.6, h: 1.2 }, subtitle, t.onDarkMuted, 22, 12, { edit: "subtitle", align: "center" });
       return { background: t.dark, elements };
     }
     // Classic (and sidebar): words on the left, the pattern or a picture on the right.
@@ -555,7 +596,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const top = withList ? 0.95 : narrow ? 2.05 : 2.35;
     const titleH = withList ? 1.15 : narrow ? 2.4 : 1.9;
     shape({ x: M, y: top, w: 1.1, h: 0.09 }, glow.accent);
-    one({ x: M, y: top + 0.3, w, h: titleH }, slide.title, t.onDark, big, 22, { heading: true, valign: "top" });
+    one({ x: M, y: top + 0.3, w, h: titleH }, slide.title, t.onDark, big, 22, { edit: "title", heading: true, valign: "top" });
     listOrSubtitle(M, top + (withList ? 1.55 : titleH + 0.5), narrow ? w : 9.6, t.onDark, t.onDarkMuted, glow.accent);
     return { background: t.dark, elements };
   }
@@ -567,8 +608,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     shape({ x: 0, y: 0, w: SLIDE_W, h: SLIDE_H }, t.dark, "rect", 0.15);
     for (const [y, opacity] of [[2.9, 0.2], [3.6, 0.3], [4.3, 0.5]] as const) shape({ x: 0, y, w: SLIDE_W, h: SLIDE_H - y }, t.dark, "rect", opacity);
     shape({ x: M, y: 4.45, w: 1.1, h: 0.09 }, onDarkAccent(t).accent);
-    one({ x: M, y: 4.75, w: 10.5, h: 1.35 }, slide.title, t.onDark, 40, 20, { heading: true, valign: "top" });
-    if (slide.subtitle) one({ x: M, y: 6.15, w: 10.5, h: 0.55 }, slide.subtitle, t.onDarkMuted, 18, 11);
+    one({ x: M, y: 4.75, w: 10.5, h: 1.35 }, slide.title, t.onDark, 40, 20, { edit: "title", heading: true, valign: "top" });
+    if (slide.subtitle) one({ x: M, y: 6.15, w: 10.5, h: 0.55 }, slide.subtitle, t.onDarkMuted, 18, 11, { edit: "subtitle" });
     one({ x: M, y: 6.95, w: 9, h: 0.3 }, slide.image.credit, t.onDarkMuted, 10, 8, { valign: "middle" });
     return { background: t.dark, elements };
   }
@@ -578,7 +619,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     lightMotif(t, shape);
     const centered = frame === "centered";
     shape({ x: centered ? SLIDE_W / 2 - 0.55 : M, y: 2.2, w: 1.1, h: 0.09 }, t.accent);
-    one({ x: centered ? 1.2 : M, y: 2.55, w: centered ? SLIDE_W - 2.4 : 11, h: 3.1 }, slide.title, t.ink, 58, 24, { heading: true, valign: "top", align: centered ? "center" : "left" });
+    one({ x: centered ? 1.2 : M, y: 2.55, w: centered ? SLIDE_W - 2.4 : 11, h: 3.1 }, slide.title, t.ink, 58, 24, { edit: "title", heading: true, valign: "top", align: centered ? "center" : "left" });
     pageNumber(t.muted);
     return { background: darkSlide ? t.bg : t.surface, elements };
   }
@@ -588,10 +629,10 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     picture(slide.image, { x: 0, y: 0, w: 5.2, h: SLIDE_H });
     const x = 5.9;
     const w = SLIDE_W - x - M;
-    if (slide.title) one({ x, y: 0.7, w, h: 0.9 }, slide.title, t.ink, 28, 16, { heading: true, valign: "middle" });
+    if (slide.title) one({ x, y: 0.7, w, h: 0.9 }, slide.title, t.ink, 28, 16, { edit: "title", heading: true, valign: "middle" });
     shape({ x, y: 2.1, w: 0.09, h: 3.2 }, t.accent);
-    one({ x: x + 0.45, y: 2.1, w: w - 0.45, h: 2.6 }, slide.quote, t.ink, 30, 14, { italic: true, valign: "middle" });
-    one({ x: x + 0.45, y: 4.85, w: w - 0.45, h: 0.5 }, slide.attribution, t.muted, 18, 11, { valign: "middle" });
+    one({ x: x + 0.45, y: 2.1, w: w - 0.45, h: 2.6 }, slide.quote, t.ink, 30, 14, { edit: "quote", italic: true, valign: "middle" });
+    one({ x: x + 0.45, y: 4.85, w: w - 0.45, h: 0.5 }, slide.attribution, t.muted, 18, 11, { edit: "attribution", valign: "middle" });
     if (slide.image.credit) one({ x, y: 6.95, w: w - 1, h: 0.3 }, slide.image.credit, t.muted, 10, 8, { valign: "middle" });
     pageNumber(t.muted);
     return { background: t.bg, elements };
@@ -610,8 +651,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const bar = darkSlide ? mixColor(t.bg, t.ink, 0.1) : t.dark;
     shape({ x: 0, y: 0, w: barW, h: SLIDE_H }, bar);
     shape({ x: 0.45, y: 0.85, w: 0.8, h: 0.08 }, onDarkAccent(base).accent);
-    one({ x: 0.45, y: 1.1, w: barW - 0.85, h: 2.7 }, slide.title, readable(base.onDark, bar, 7), 30, 16, { heading: true, valign: "top" });
-    if (slide.subtitle && slide.layout !== "quote") one({ x: 0.45, y: 3.9, w: barW - 0.85, h: 1.0 }, slide.subtitle, readable(base.onDarkMuted, bar, 4.5), 16, 10);
+    one({ x: 0.45, y: 1.1, w: barW - 0.85, h: 2.7 }, slide.title, readable(base.onDark, bar, 7), 30, 16, { edit: "title", heading: true, valign: "top" });
+    if (slide.subtitle && slide.layout !== "quote") one({ x: 0.45, y: 3.9, w: barW - 0.85, h: 1.0 }, slide.subtitle, readable(base.onDarkMuted, bar, 4.5), 16, 10, { edit: "subtitle" });
     if (side) { picture(side, { x: 0, y: 5.0, w: barW, h: SLIDE_H - 5.0 }); creditOver(side, { x: 0, y: 5.0, w: barW, h: SLIDE_H - 5.0 }); }
     L = barW + 0.55;
     y = 0.8;
@@ -626,24 +667,24 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       const bandColor = darkSlide ? mixColor(t.bg, t.ink, 0.12) : t.dark;
       shape({ x: 0, y: 0, w: side ? SLIDE_W - panelW : SLIDE_W, h: 1.5 }, bandColor);
       shape({ x: 0, y: 1.5, w: side ? SLIDE_W - panelW : SLIDE_W, h: 0.07 }, t.accent);
-      one({ x: L, y: 0.28, w: titleW, h: 0.95 }, slide.title, readable(base.onDark, bandColor, 7), 32, 18, { heading: true, valign: "middle" });
+      one({ x: L, y: 0.28, w: titleW, h: 0.95 }, slide.title, readable(base.onDark, bandColor, 7), 32, 18, { edit: "title", heading: true, valign: "middle" });
       y = 1.95;
     } else if (frame === "magazine") {
       one({ x: L, y: 0.35, w: 2, h: 0.35 }, String(index + 1).padStart(2, "0"), readable(t.accent, t.bg, 4.5), 14, 10, { heading: true, valign: "middle" });
-      one({ x: L, y: 0.7, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, valign: "middle" });
+      one({ x: L, y: 0.7, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { edit: "title", heading: true, valign: "middle" });
       shape({ x: L, y: 1.72, w: titleW, h: 0.02 }, t.ink);
       y = 1.95;
     } else if (frame === "centered") {
-      one({ x: L, y: 0.5, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, align: "center", valign: "middle" });
+      one({ x: L, y: 0.5, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { edit: "title", heading: true, align: "center", valign: "middle" });
       shape({ x: L + titleW / 2 - 0.45, y: 1.5, w: 0.9, h: 0.07 }, t.accent);
       y = 1.8;
     } else {
       if (frame === "split") shape({ x: 0, y: 0.55, w: 0.42, h: 0.95 }, t.accent);
       else lightMotif(t, shape);
-      one({ x: L, y: 0.55, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, valign: "middle" });
+      one({ x: L, y: 0.55, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { edit: "title", heading: true, valign: "middle" });
     }
     if (slide.subtitle && slide.layout !== "quote") {
-      one({ x: L, y: y - 0.2, w: titleW, h: 0.6 }, slide.subtitle, t.muted, 18, 11, { align: frame === "centered" ? "center" : "left" });
+      one({ x: L, y: y - 0.2, w: titleW, h: 0.6 }, slide.subtitle, t.muted, 18, 11, { edit: "subtitle", align: frame === "centered" ? "center" : "left" });
       y += 0.55;
     }
   }
@@ -664,8 +705,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     slide.columns.forEach((column, at) => {
       const x = L + at * (w + gap);
       shape({ x, y, w, h: cardH }, t.surface, "round");
-      if (headed) one({ x: x + 0.4, y: y + 0.32, w: inner, h: 0.55 }, column.heading, t.accent, 20, 12, { heading: true, valign: "middle" });
-      text({ x: x + 0.4, y: y + (headed ? 1.05 : 0.35), w: inner, h: bodyH }, column.bullets.map((item) => ({ text: item, size, color: t.ink, font: t.font, bullet: t.accent })), { gap: 12 });
+      if (headed) one({ x: x + 0.4, y: y + 0.32, w: inner, h: 0.55 }, column.heading, t.accent, 20, 12, { edit: `columns.${at}.heading`, heading: true, valign: "middle" });
+      text({ x: x + 0.4, y: y + (headed ? 1.05 : 0.35), w: inner, h: bodyH }, column.bullets.map((item) => ({ text: item, size, color: t.ink, font: t.font, bullet: t.accent })), { gap: 12, edit: { field: `columns.${at}.bullets`, raw: column.bullets } });
     });
   } else if (slide.layout === "stats") {
     const gap = 0.4;
@@ -677,8 +718,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     slide.stats.forEach((item, at) => {
       const x = L + at * (w + gap);
       shape({ x, y: top, w, h: cardH }, t.surface, "round");
-      text({ x: x + 0.25, y: top + 0.45, w: w - 0.5, h: 1.2 }, [{ text: item.value, size, color: t.accent, font: t.headingFont, bold: t.headingFont !== "impact" }], { align: "center", valign: "middle" });
-      text({ x: x + 0.25, y: top + 1.8, w: w - 0.5, h: cardH - 2.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font }], { align: "center" });
+      text({ x: x + 0.25, y: top + 0.45, w: w - 0.5, h: 1.2 }, [{ text: item.value, size, color: t.accent, font: t.headingFont, bold: t.headingFont !== "impact" }], { align: "center", valign: "middle", edit: field(`stats.${at}.value`, item.value) });
+      text({ x: x + 0.25, y: top + 1.8, w: w - 0.5, h: cardH - 2.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font }], { align: "center", edit: field(`stats.${at}.label`, item.label) });
     });
   } else if (slide.layout === "steps") {
     const gap = 0.18;
@@ -695,8 +736,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       shape({ x: L, y: top, w: cw, h: rowH }, t.surface, "round");
       shape({ x: L + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, t.accent, t.corners === "square" ? "rect" : "circle");
       text({ x: L + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, [{ text: String(at + 1), size: 16, color: readable(t.bg, t.accent, 3), font: t.headingFont, bold: true }], { align: "center", valign: "middle" });
-      text({ x, y: top + 0.05, w: item.detail ? labelW : labelW + detailW, h: rowH - 0.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font, bold: true }], { valign: "middle" });
-      text({ x: detailX, y: top + 0.05, w: detailW, h: rowH - 0.1 }, [{ text: item.detail, size: detailSize, color: t.muted, font: t.font }], { valign: "middle" });
+      text({ x, y: top + 0.05, w: item.detail ? labelW : labelW + detailW, h: rowH - 0.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font, bold: true }], { valign: "middle", edit: field(`steps.${at}.label`, item.label) });
+      text({ x: detailX, y: top + 0.05, w: detailW, h: rowH - 0.1 }, [{ text: item.detail, size: detailSize, color: t.muted, font: t.font }], { valign: "middle", edit: field(`steps.${at}.detail`, item.detail) });
     });
   } else if (slide.layout === "cards") {
     // Side by side, each with an accent edge, a heading and a few lines.
@@ -715,14 +756,14 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       const x = L + at * (w + gap);
       shape({ x, y: top, w, h: cardH }, t.surface, "round");
       shape({ x, y: top, w, h: 0.09 }, at % 2 ? t.accent2 : t.accent);
-      text({ x: x + 0.3, y: top + 0.45, w: inner, h: 0.95 }, [{ text: heads[at], size: headSize, color: t.ink, font: t.headingFont, bold: t.headingFont !== "impact" }], { valign: "top" });
-      text({ x: x + 0.3, y: top + 1.55, w: inner, h: cardH - 1.8 }, [{ text: item.detail, size: textSize, color: t.muted, font: t.font }]);
+      text({ x: x + 0.3, y: top + 0.45, w: inner, h: 0.95 }, [{ text: heads[at], size: headSize, color: t.ink, font: t.headingFont, bold: t.headingFont !== "impact" }], { valign: "top", edit: field(`steps.${at}.label`, item.label, t.upper) });
+      text({ x: x + 0.3, y: top + 1.55, w: inner, h: cardH - 1.8 }, [{ text: item.detail, size: textSize, color: t.muted, font: t.font }], { edit: field(`steps.${at}.detail`, item.detail) });
     });
   } else if (slide.layout === "quote") {
     shape({ x: L, y: 2, w: cw, h: 4.4 }, t.surface, "round");
     shape({ x: L + 0.6, y: 2.6, w: 0.09, h: 3.2 }, t.accent);
-    one({ x: L + 1.05, y: 2.6, w: cw - 1.8, h: 2.4 }, slide.quote, t.ink, 30, 14, { italic: true, valign: "middle" });
-    one({ x: L + 1.05, y: 5.2, w: cw - 1.8, h: 0.6 }, slide.attribution, t.muted, 18, 11, { valign: "middle" });
+    one({ x: L + 1.05, y: 2.6, w: cw - 1.8, h: 2.4 }, slide.quote, t.ink, 30, 14, { edit: "quote", italic: true, valign: "middle" });
+    one({ x: L + 1.05, y: 5.2, w: cw - 1.8, h: 0.6 }, slide.attribution, t.muted, 18, 11, { edit: "attribution", valign: "middle" });
   } else if (slide.layout === "chart") {
     // The chart sits on a card; a few takeaways, when there are any, go beside it.
     const side = slide.bullets.length ? 4.1 : 0;

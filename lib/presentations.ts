@@ -3,7 +3,7 @@ import { callLLMResult, type MessageContent } from "@/lib/aiClient";
 import { CHART_FORMAT } from "@/lib/charts";
 import type { AssistantTurn, CaptureRevision } from "@/lib/captureAssistant";
 import { assignCaptureSlug, MAX_CAPTURE_TITLE, type CaptureSummary } from "@/lib/captures";
-import { normalizePresentation, normalizeStyle, parsePresentation, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type SlideImage } from "@/lib/presentationContent";
+import { deckStyle, normalizePresentation, normalizeStyle, parsePresentation, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type Slide, type SlideImage } from "@/lib/presentationContent";
 import type { Source } from "@/lib/webResearch";
 import { applyLineFixes, deckLines, factIssues, removeUnsupported, type LineFix } from "@/lib/factCheck";
 
@@ -44,7 +44,7 @@ Every other slide can also take "image": <number>: on title, section and closing
 Every slide other than "title" and "section" needs real content below its title; never a slide with only a title.`;
 
 /** How a model describes a deck's look; shared by the planner and the editor. */
-const STYLE_FORMAT = `"style": a look designed for THIS deck: {"label": "a 1 to 3 word name", "bg": content slides' background, "surface": cards on it, "ink": text, "muted": secondary text, "accent": the signature color (bullets, big numbers, highlights), "accent2": a second accent, "dark": title and section slides' background, "onDark": text on it, "onDarkMuted": secondary text on it (all colors "#RRGGBB"), "headingFont" and "font": each one of arial, trebuchet, verdana, georgia, palatino, consolas, courier, impact, "motif": the pattern on title slides, one of circles, grid, equalizer, brackets (viewfinder corners), dots, band, rings, stripes, blocks (Mondrian-like panels), arcs (rings from a corner), halftone, waves, none, "frame": how slides are arranged, one of classic (title top left), centered (titles centered, pattern faded behind the title slide), sidebar (a colored panel down the left holds each slide's title), band (titles in a colored band across the top; the title slide's title on a wide band of the accent color), magazine (light title slides with a thin rule and a huge title, numbered kickers above slide titles), split (title slides half accent color), "canvas": "light" (content slides on "bg"), "dark" (on "dark") or "alternate" (every other content slide dark, for rhythm), "corners": "round" or "square", "upper": true for capital-letter headings, "imageStyle": how its illustrations should look (palette, mood, medium)}.
+export const STYLE_FORMAT = `"style": a look designed for THIS deck: {"label": "a 1 to 3 word name", "bg": content slides' background, "surface": cards on it, "ink": text, "muted": secondary text, "accent": the signature color (bullets, big numbers, highlights), "accent2": a second accent, "dark": title and section slides' background, "onDark": text on it, "onDarkMuted": secondary text on it (all colors "#RRGGBB"), "headingFont" and "font": each one of arial, trebuchet, verdana, georgia, palatino, consolas, courier, impact, "motif": the pattern on title slides, one of circles, grid, equalizer, brackets (viewfinder corners), dots, band, rings, stripes, blocks (Mondrian-like panels), arcs (rings from a corner), halftone, waves, none, "frame": how slides are arranged, one of classic (title top left), centered (titles centered, pattern faded behind the title slide), sidebar (a colored panel down the left holds each slide's title), band (titles in a colored band across the top; the title slide's title on a wide band of the accent color), magazine (light title slides with a thin rule and a huge title, numbered kickers above slide titles), split (title slides half accent color), "canvas": "light" (content slides on "bg"), "dark" (on "dark") or "alternate" (every other content slide dark, for rhythm), "corners": "round" or "square", "upper": true for capital-letter headings, "imageStyle": how its illustrations should look (palette, mood, medium)}.
 Make it bold and unmistakably about THIS topic, so two decks on different subjects never look alike; never default to white with a teal accent. Pick the frame, canvas and motif as deliberately as the colors. For example: techno, music or nightlife: near-black, neon cyan, magenta or acid green, impact or consolas capitals, equalizer, grid or halftone, band or sidebar, dark canvas, square corners. Tech, AI or engineering: deep navy or black, electric blue or violet, grid, brackets or dots, sidebar or band. Finance, law or consulting: ivory or white with deep navy, oxblood or forest, georgia or palatino, magazine or classic, band, stripes or none. Food, travel or hospitality: warm cream, terracotta, saffron, olive, georgia or trebuchet, waves, arcs or rings, centered or split. Wellness or nature: sage, stone, clay, palatino or trebuchet, waves or rings, centered, alternate canvas. Kids, education or community: bright primaries, trebuchet or verdana, blocks or dots, split, round corners. Art, fashion, luxury or architecture: black, ivory, gold or a single vivid color, palatino or georgia capitals, magazine, stripes, blocks or none. Startups and pitches: one vivid signature color on dark or light, impact or trebuchet, split or band, blocks, arcs or halftone. Use the user's or the brand's colors when the material names them. "bg" may be dark (then "ink" is light). Keep text easy to read on its background.`;
 
 /** What makes a deck good; shared by the writer and the reviewer. */
@@ -398,7 +398,7 @@ export async function buildPresentation(input: {
   );
   if (!result.ok) throw new PresentationError("Mate-E couldn't build the presentation right now. Try again in a moment.", 503);
   const data = parseObject(result.content);
-  const look = assets?.style ? { theme: "custom" as const, style: assets.style } : { theme: presetFor(`${input.fallbackTitle ?? ""} ${material}`) };
+  const look = assets?.style ? { theme: "custom" as const, style: assets.style, designed: assets.style } : { theme: presetFor(`${input.fallbackTitle ?? ""} ${material}`) };
   let presentation = normalizePresentation(data ? { ...data, ...look } : null, images);
   if (!data || !presentation) throw new PresentationError("The presentation didn't come through. Try again.", 502);
   let title = data.title;
@@ -522,19 +522,104 @@ export async function buildPresentation(input: {
   return { title: cleanTitle(title, input.fallbackTitle || presentation.slides[0].title), presentation, sources };
 }
 
-/**
- * A picture for the first slide of a deck written elsewhere (a background job writes its own
- * slides): an illustration of the deck's subject, when there is time and no picture yet.
- */
-export async function addCoverPicture(presentation: Presentation, subject: string, options: { userId: string; projectId?: string | null; timeoutMs: number }) {
-  const first = presentation.slides[0];
-  if (!first || first.layout !== "title" || presentation.slides.some((slide) => slide.image)) return presentation;
-  const { generateIllustration, imageGenerationAvailable } = await import("@/lib/slideImages");
-  if (!imageGenerationAvailable()) return presentation;
-  const image = await generateIllustration(`An editorial illustration for a presentation titled "${first.title}" about: ${subject.slice(0, 300)}`, options).catch(() => null);
-  if (image) first.image = image;
-  return presentation;
+const PICTURE_RULES = `You choose pictures for a finished presentation. You get its slides: number, layout, title and text. Reply with JSON only:
+{"visuals": [{"slide": <slide number>, "query": "2 to 5 words naming a real thing someone could photograph (a place, a building, a product type, people at work, an object, a scene)", "prompt": "one concrete sentence describing an illustration of it"}], "imageStyle": "how illustrations for this deck should look (palette, mood, medium), from its subject and colors"}
+Pick the slides a picture would help most: the title slide first, then about every other slide, each picture about what its own slide says and each different. Skip chart slides, Sources slides and slides marked (has a picture). 4 to 8 visuals. Never a specific private person, a logo, a screenshot or words.`;
+
+/** Words of a slide's title worth searching photos for, when no plan came through. */
+function titleQuery(title: string) {
+  const skip = new Set(["the", "a", "an", "and", "or", "of", "to", "for", "in", "on", "with", "your", "our", "you", "we", "is", "are", "it", "its", "how", "what", "why", "who", "that", "this", "from", "by", "at", "as", "be", "can", "will", "more", "less", "than", "into", "about"]);
+  return title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, " ").split(/\s+/).filter((word) => word.length > 2 && !skip.has(word)).slice(0, 4).join(" ");
 }
+
+/**
+ * The pictures added to `before` (as `after`) put onto `latest`, the deck as it is now: each on
+ * the same slide (found by position when the deck kept its length, otherwise by title), only where
+ * that slide still has no picture.
+ */
+export function mergePictures(latest: Presentation, before: Presentation, after: Presentation, note: string): Presentation {
+  const sameShape = latest.slides.length === before.slides.length;
+  const slides = latest.slides.map((slide, at) => {
+    if (slide.image) return slide;
+    const source = sameShape ? at : before.slides.findIndex((item) => item.title === slide.title);
+    const added = source >= 0 && !before.slides[source]?.image ? after.slides[source]?.image : null;
+    if (!added) return slide;
+    return { ...slide, image: added, layout: slide.layout === "bullets" && after.slides[source].layout === "image" ? ("image" as const) : slide.layout };
+  });
+  return { ...latest, slides, made: [...(latest.made ?? []).filter((line) => !/^(Added \d+ picture|Looked for pictures)/.test(line)), note].slice(-8) };
+}
+
+/**
+ * Pictures for a deck that has few or none (one written by a background job, or saved before
+ * pictures worked): a plan of which slides need one, then a free photo for each or an AI
+ * illustration, each put on the slide it was chosen for (the rest where they fit best). Never
+ * replaces a picture already there. Returns how many were added and a line for the deck's note.
+ */
+export async function illustratePresentation(presentation: Presentation, options: { userId: string; projectId?: string | null; timeoutMs: number; feature?: string }) {
+  const deadline = Date.now() + options.timeoutMs;
+  const left = () => deadline - Date.now();
+  const run = { feature: options.feature ?? "presentation_pictures", trigger: "chat" as const, userId: options.userId, projectId: options.projectId ?? null };
+  const slides = presentation.slides;
+  const isSources = (slide: Slide) => /^(sources?|references?)\b/i.test(slide.title.trim());
+  const outline = slides.map((slide, at) => `${at + 1}. [${slide.layout}] ${slide.title}${slide.image ? " (has a picture)" : ""}${isSources(slide) ? " (sources)" : ""}\n   ${slideLines(slide).join(" / ").slice(0, 300)}`).join("\n");
+  const look = deckStyle(presentation);
+
+  type Visual = { slide: number; query: string; prompt: string };
+  let visuals: Visual[] = [];
+  let imageStyle = presentation.style?.imageStyle ?? "";
+  if (left() > 30_000) {
+    const answer = await callLLMResult(
+      [{ role: "system", content: PICTURE_RULES }, { role: "user", content: `Colors: ${look.label}, accent #${look.accent}, dark #${look.dark}.\n\nSlides:\n${outline}`.slice(0, 20_000) }],
+      1_500,
+      0.5,
+      { responseFormat: { type: "json_object" }, timeoutMs: Math.min(25_000, left() - 20_000), run },
+    );
+    const data = answer.ok ? parseObject(answer.content) : null;
+    visuals = (Array.isArray(data?.visuals) ? data.visuals : []).map((item) => record(item)).map((item) => ({ slide: Math.round(Number(item.slide)), query: str(item.query, 80), prompt: str(item.prompt, 400) }))
+      .filter((item) => Number.isInteger(item.slide) && item.slide >= 1 && item.slide <= slides.length && (item.query || item.prompt));
+    imageStyle = imageStyle || str(data?.imageStyle, 300);
+  }
+  // Without a plan, the title slide and every other content slide, searched by their titles.
+  if (!visuals.length) {
+    visuals = slides.flatMap((slide, at) => (slide.image || isSources(slide) || slide.layout === "chart" || (at > 0 && at % 2 === 1) || !titleQuery(slide.title) ? [] : [{ slide: at + 1, query: titleQuery(slide.title), prompt: `An editorial illustration of: ${slide.title}` }]));
+  }
+  visuals = visuals.filter((item, at, all) => !slides[item.slide - 1].image && all.findIndex((other) => other.slide === item.slide) === at).slice(0, 8);
+
+  const { findPhoto, generateIllustration, illustrationProblem } = await import("@/lib/slideImages");
+  let illustrationsLeft = maxIllustrations();
+  const placed: Array<{ slide: number; image: SlideImage }> = [];
+  const tasks = visuals.map(async (visual) => {
+    const photo = visual.query ? await findPhoto(visual.query, Math.min(16_000, Math.max(5_000, left() - 5_000))).catch(() => null) : null;
+    const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0 && left() > 25_000;
+    if (canDraw) illustrationsLeft--;
+    const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId: options.userId, projectId: options.projectId, timeoutMs: left() - 3_000, style: imageStyle || undefined }).catch(() => null) : null);
+    if (image) placed.push({ slide: visual.slide, image });
+  });
+  await Promise.race([Promise.all(tasks), new Promise((resolve) => setTimeout(resolve, Math.max(0, left() - 2_000)))]);
+
+  // Each picture on its slide when the slide has room for it; the rest where they fit best.
+  const leftover: SlideImage[] = [];
+  for (const { slide: number, image } of [...placed].sort((a, b) => a.slide - b.slide)) {
+    const slide = slides[number - 1];
+    const crowded = (["cards", "stats"].includes(slide.layout) && (slide.layout === "cards" ? slide.steps.length : slide.stats.length) > 3) || (slide.layout === "bullets" && slide.bullets.length > 5) || (slide.layout === "steps" && slide.steps.length > 4);
+    if (slide.image || crowded) {
+      leftover.push(image);
+      continue;
+    }
+    slide.image = image;
+    if (slide.layout === "bullets") slide.layout = "image";
+  }
+  placeUnusedPictures(presentation, leftover);
+  const added = presentation.slides.filter((slide) => slide.image && placed.some((item) => item.image.url === slide.image!.url)).length;
+  const photos = placed.filter((item) => item.image.credit?.startsWith("Photo")).length;
+  const note = added
+    ? `Added ${added} picture${added === 1 ? "" : "s"} (${[photos ? `${photos} free-to-use photo${photos === 1 ? "" : "s"} from the web` : "", placed.length - photos ? `${placed.length - photos} AI illustration${placed.length - photos === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ")}).`
+    : `Looked for pictures for ${visuals.length} slide${visuals.length === 1 ? "" : "s"} but none could be found or made this time${illustrationProblem() ? ` (the image service answered: ${illustrationProblem()})` : ""}.`;
+  presentation.made = [...(presentation.made ?? []).filter((line) => !/^(Added \d+ picture|Looked for pictures)/.test(line)), note].slice(-8);
+  console.info("[Presentations] pictures added:", JSON.stringify({ planned: visuals.length, found: placed.length, added }));
+  return { presentation, added, note };
+}
+
 /** A founder, team or speaker slide belongs near the start (after the opening), not at the end. */
 const PEOPLE_TITLE = /\b(meet (the|our|your) (founders?|team|makers?|builders?)|our (founders?|team)\b|the founders?\b|founded by|(,|-|–|:)\s*founders?\b|founders?\s*(:|&|and)|who (we are|i am|is behind|built)|about (me|us)\b|the (people|team|person|mind|minds) behind)/i;
 export function bringPeopleForward(presentation: Presentation) {

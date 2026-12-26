@@ -219,13 +219,17 @@ export async function readSlideshow(buffer: Buffer, maxPictures = 10): Promise<{
   }
 }
 
+/** Where pictures are stored: the Blob store (tests swap `put` for a stand-in). */
+export const pictureStore = {
+  put: async (pathname: string, bytes: Buffer, options: { access: "public"; contentType: string; addRandomSuffix: boolean }) => (await import("@vercel/blob")).put(pathname, bytes, options),
+};
+
 /** Copy a picture into the Blob store, where slides can show it. Null without a Blob token. */
 export async function storeSlideImage(image: Found, alt: string, credit = ""): Promise<SlideImage | null> {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
   try {
-    const { put } = await import("@vercel/blob");
     const ext = image.type === "image/png" ? "png" : image.type === "image/webp" ? "webp" : "jpg";
-    const blob = await put(`uploads/images/deck-${Date.now()}.${ext}`, image.bytes, { access: "public", contentType: image.type, addRandomSuffix: true });
+    const blob = await pictureStore.put(`uploads/images/deck-${Date.now()}.${ext}`, image.bytes, { access: "public", contentType: image.type, addRandomSuffix: true });
     return { url: blob.url, width: image.width, height: image.height, alt: alt.slice(0, 120), credit: credit.slice(0, 200) };
   } catch (error) {
     console.warn("[SlideImages] couldn't store a picture:", error instanceof Error ? error.message : error);
@@ -245,22 +249,27 @@ type CommonsPage = { title?: string; imageinfo?: Array<{ thumburl?: string; mime
  * A freely licensed photo for a slide: first from Openverse (millions of openly licensed photos,
  * from Flickr, Wikimedia and museums), then from Wikimedia Commons. Credited; null when none suits.
  */
-export async function findPhoto(query: string, timeoutMs = 15_000): Promise<SlideImage | null> {
+/** `exclude`: the `source` of photos already shown, so "another photo" finds a different one. */
+export async function findPhoto(query: string, timeoutMs = 15_000, options: { exclude?: string[] } = {}): Promise<FoundPhoto | null> {
   const deadline = Date.now() + timeoutMs;
   const each = Math.max(5_000, Math.floor(timeoutMs / 2));
-  const first = (openverseBusyUntil < Date.now() ? await openversePhoto(query, each) : null) ?? (await commonsPhoto(query, Math.max(5_000, deadline - Date.now())));
+  const skip = new Set(options.exclude ?? []);
+  const first = (openverseBusyUntil < Date.now() ? await openversePhoto(query, each, skip) : null) ?? (await commonsPhoto(query, Math.max(5_000, deadline - Date.now()), skip));
   if (first) return first;
   // A long search often finds nothing: once more with its first two words ("busy cafe laptop" → "busy cafe").
   const shorter = query.trim().split(/\s+/).slice(0, 2).join(" ");
-  return shorter !== query.trim() && deadline - Date.now() > 4_000 ? commonsPhoto(shorter, deadline - Date.now()) : null;
+  return shorter !== query.trim() && deadline - Date.now() > 4_000 ? commonsPhoto(shorter, deadline - Date.now(), skip) : null;
 }
+
+/** A found photo, with the address it came from (not kept in the deck). */
+export type FoundPhoto = SlideImage & { source?: string };
 
 /** Openverse limits anonymous searches; after it says "too many", it is skipped for a while. */
 let openverseBusyUntil = 0;
 
 type OpenverseResult = { url?: string; title?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number; height?: number; filetype?: string };
 
-async function openversePhoto(query: string, timeoutMs: number): Promise<SlideImage | null> {
+async function openversePhoto(query: string, timeoutMs: number, skip: Set<string>): Promise<FoundPhoto | null> {
   const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
   if (!search) return null;
   const headers = { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" };
@@ -275,14 +284,15 @@ async function openversePhoto(query: string, timeoutMs: number): Promise<SlideIm
     // Landscape photos first: they suit slides best.
     const results = (data.results ?? []).sort((a, b) => Number((b.width ?? 0) >= (b.height ?? 1) * 1.2) - Number((a.width ?? 0) >= (a.height ?? 1) * 1.2));
     for (const item of results.slice(0, 8)) {
-      if (!item.url || !/^https:\/\//.test(item.url) || (item.width ?? 0) < 900 || (item.filetype && !/^(jpe?g|png)$/i.test(item.filetype))) continue;
+      if (!item.url || skip.has(item.url) || !/^https:\/\//.test(item.url) || (item.width ?? 0) < 900 || (item.filetype && !/^(jpe?g|png)$/i.test(item.filetype))) continue;
       const file = await fetch(item.url, { headers, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
       if (!file?.ok || Number(file.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) continue;
       const found = usable(Buffer.from(await file.arrayBuffer()));
       if (!found) continue;
       const license = item.license === "pdm" ? "Public domain" : `${(item.license ?? "").toUpperCase().replace(/^BY$/, "CC BY")}${item.license === "cc0" ? "" : ` ${item.license_version ?? ""}`}`.trim();
       const where = item.source ? ` via ${item.source.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : " via Openverse";
-      return storeSlideImage(found, plain(item.title) || search, `Photo: ${item.creator ? `${plain(item.creator).slice(0, 60)}, ` : ""}${license}${where}`);
+      const stored = await storeSlideImage(found, plain(item.title) || search, `Photo: ${item.creator ? `${plain(item.creator).slice(0, 60)}, ` : ""}${license}${where}`);
+      return stored ? { ...stored, source: item.url } : null;
     }
   } catch (error) {
     console.warn("[SlideImages] Openverse search failed:", error instanceof Error ? error.message : error);
@@ -290,7 +300,7 @@ async function openversePhoto(query: string, timeoutMs: number): Promise<SlideIm
   return null;
 }
 
-async function commonsPhoto(query: string, timeoutMs: number): Promise<SlideImage | null> {
+async function commonsPhoto(query: string, timeoutMs: number, skip: Set<string> = new Set()): Promise<FoundPhoto | null> {
   const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
   if (!search) return null;
   const headers = { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" };
@@ -317,7 +327,7 @@ async function commonsPhoto(query: string, timeoutMs: number): Promise<SlideImag
       const meta = info?.extmetadata ?? {};
       const license = plain(meta.LicenseShortName?.value);
       // Only photos anyone may reuse with credit, at a size that looks good on a slide.
-      if (!info?.thumburl || !/^image\/(jpeg|png)$/.test(info.mime ?? "") || (info.width ?? 0) < 900) continue;
+      if (!info?.thumburl || skip.has(info.thumburl) || !/^image\/(jpeg|png)$/.test(info.mime ?? "") || (info.width ?? 0) < 900) continue;
       // CC0, public domain, CC BY or CC BY-SA (shown unchanged, with credit and license); not
       // non-commercial or no-derivatives.
       if (!/^(CC0|Public domain|PD\b|CC BY(-SA)?(?![-\w]))/i.test(license)) continue;
@@ -327,7 +337,8 @@ async function commonsPhoto(query: string, timeoutMs: number): Promise<SlideImag
       if (!found) continue;
       const artist = plain(meta.Artist?.value).slice(0, 80);
       const title = plain(meta.ObjectName?.value) || (page.title ?? "").replace(/^File:/, "").replace(/\.[a-z]+$/i, "");
-      return storeSlideImage(found, title || search, `Photo: ${artist ? `${artist}, ` : ""}${license}, via Wikimedia Commons`);
+      const stored = await storeSlideImage(found, title || search, `Photo: ${artist ? `${artist}, ` : ""}${license}, via Wikimedia Commons`);
+      return stored ? { ...stored, source: info.thumburl } : null;
     }
   } catch (error) {
     console.warn("[SlideImages] photo search failed:", error instanceof Error ? error.message : error);
@@ -472,6 +483,25 @@ export function websitesIn(text: string, limit = 2): string[] {
 /** A public host name, never a private address. */
 function publicHost(host: string) {
   return !/^(localhost|.*\.local|.*\.internal)$/i.test(host) && !/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && !host.includes(":") && host.includes(".");
+}
+
+/** A public web address, its redirects followed by hand so every hop is public. Null when it can't be read. */
+export async function fetchPublic(address: string | URL, accept: string, timeoutMs: number): Promise<{ url: URL; response: Response } | null> {
+  const deadline = Date.now() + timeoutMs;
+  const headers = { "User-Agent": "Mozilla/5.0 (compatible; Mate-E/1.0; +https://mate-e.com)", Accept: accept };
+  try {
+    let url = new URL(address);
+    for (let hop = 0; hop < 4; hop++) {
+      if ((url.protocol !== "https:" && url.protocol !== "http:") || !publicHost(url.hostname)) return null;
+      const response = await fetch(url, { headers, redirect: "manual", signal: AbortSignal.timeout(Math.max(1_000, deadline - Date.now())) });
+      const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+      if (!next) return response.ok ? { url, response } : null;
+      url = new URL(next, url);
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 /**

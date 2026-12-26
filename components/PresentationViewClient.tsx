@@ -9,9 +9,11 @@ import { confirmDialog } from "@/components/AppDialog";
 import CaptureAssistant, { type CapturePreview } from "@/components/CaptureAssistant";
 import SectionIcon from "@/components/SectionIcon";
 import CaptureLibrary, { SOURCE_LABEL } from "@/components/CaptureLibrary";
+import LookPicker from "@/components/LookPicker";
+import PicturePanel from "@/components/PicturePanel";
 import SlideEditor from "@/components/SlideEditor";
 import SlideView from "@/components/SlideView";
-import { deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, remixLook, THEMES, type DeckStyle, type Presentation, type Slide, type ThemeId } from "@/lib/presentationContent";
+import { applyTextEdit, changeLayout, deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, type DeckStyle, type Presentation, type Slide, type SlideImage, type ThemeId } from "@/lib/presentationContent";
 import { presentationHref } from "@/lib/routes";
 
 type Item = { id: string; slug: string; title: string; source: string | null; createdAt: string; presentation: Presentation };
@@ -32,7 +34,10 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
   const [preview, setPreview] = useState<CapturePreview | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [looksOpen, setLooksOpen] = useState(false);
-  const [ideas, setIdeas] = useState<DeckStyle[]>([]);
+  const [pictureOpen, setPictureOpen] = useState(false);
+  const [addingPictures, setAddingPictures] = useState(false);
+  const [downloadingNotes, setDownloadingNotes] = useState(false);
+  const autoPictures = useRef(false);
   const articleRef = useRef<HTMLElement>(null);
   const thumbsRef = useRef<HTMLOListElement>(null);
 
@@ -102,7 +107,8 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     else router.refresh();
   }
 
-  async function patch(body: { title?: string; presentation?: Presentation }) {
+  /** `quiet`: a change made on the slide itself, saved without reloading the page. */
+  async function patch(body: { title?: string; presentation?: Presentation }, quiet = false) {
     const response = await fetch(`/api/presentations/${item.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -112,8 +118,64 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't save your changes.");
     setItem((value) => ({ ...value, title: data.title ?? value.title, slug: data.slug ?? value.slug, presentation: parsePresentation(data.notes ?? "") ?? value.presentation }));
     setLibraryVersion((value) => value + 1);
-    followAddress(data.slug);
+    if (!quiet) followAddress(data.slug);
   }
+
+  /**
+   * A change made right on the slide (its text, its picture): part of the edit when one is open,
+   * otherwise saved straight away (and undone on the page if saving fails).
+   */
+  async function commit(next: Presentation) {
+    if (draft) {
+      setDraft({ ...draft, presentation: next });
+      return;
+    }
+    const before = item.presentation;
+    setItem((value) => ({ ...value, presentation: next }));
+    try {
+      await patch({ presentation: next }, true);
+    } catch (error) {
+      setItem((value) => ({ ...value, presentation: before }));
+      toast.error(error instanceof Error ? error.message : "Couldn't save that change.");
+    }
+  }
+  function changeSlide(change: (slide: Slide) => Slide) {
+    const base = draft?.presentation ?? item.presentation;
+    void commit({ ...base, slides: base.slides.map((entry, index) => (index === at ? change(entry) : entry)) });
+  }
+  function setPicture(image: SlideImage | null) {
+    changeSlide((entry) => (image ? { ...entry, image } : entry.layout === "image" ? { ...changeLayout(entry, "bullets"), image: null } : { ...entry, image: null }));
+  }
+
+  /** Photos or illustrations for the slides that have none (Mate-E picks what each should show). */
+  async function addPictures(auto = false) {
+    if (addingPictures || draft) return;
+    setAddingPictures(true);
+    try {
+      const response = await fetch(`/api/presentations/${item.id}/pictures`, { method: "POST" });
+      const data = (await response.json().catch(() => null)) as { ok?: boolean; added?: number; note?: string; notes?: string; error?: string } | null;
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't add pictures right now.");
+      const next = parsePresentation(data.notes ?? "");
+      if (next) setItem((value) => ({ ...value, presentation: next }));
+      setLibraryVersion((value) => value + 1);
+      if (data.added) toast.success(data.note || "Pictures added.");
+      else if (!auto) toast.error(data.note || "No pictures could be found or made this time.");
+    } catch (error) {
+      if (!auto) toast.error(error instanceof Error ? error.message : "Couldn't add pictures right now.");
+    } finally {
+      setAddingPictures(false);
+    }
+  }
+  // A deck without a single picture (written by a background job, or before pictures worked) gets
+  // them the first time it is opened; the note under the title then says how it went, so it runs once.
+  useEffect(() => {
+    if (autoPictures.current) return;
+    autoPictures.current = true;
+    const deck = initial.presentation;
+    const tried = (deck.made ?? []).some((line) => /^(Added \d+ picture|Looked for pictures)/.test(line));
+    if (!tried && !deck.slides.some((entry) => entry.image)) void addPictures(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the deck as it was opened
+  }, []);
 
   async function save() {
     if (!draft || saving) return;
@@ -154,7 +216,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     setItem({ ...item, presentation: next });
     setSaving(true);
     try {
-      await patch({ presentation: next });
+      await patch({ presentation: next }, true);
     } catch (error) {
       setItem((value) => ({ ...value, presentation: before }));
       toast.error(error instanceof Error ? error.message : "Couldn't change the colors.");
@@ -187,23 +249,26 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     }
   }
 
-  async function download() {
-    setDownloading(true);
+  /** The PowerPoint file (with the speaker notes under each slide), or the notes alone as a Word document. */
+  async function download(kind: "pptx" | "notes") {
+    const setBusy = kind === "pptx" ? setDownloading : setDownloadingNotes;
+    setBusy(true);
     try {
-      const response = await fetch(`/api/presentations/${item.id}/download`, { cache: "no-store" });
+      const response = await fetch(`/api/presentations/${item.id}/${kind === "pptx" ? "download" : "notes"}`, { cache: "no-store" });
       if (!response.ok) throw new Error();
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${item.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "presentation"}.pptx`;
+      const name = item.title.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "presentation";
+      link.download = kind === "pptx" ? `${name}.pptx` : `${name} - speaker notes.docx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      toast.error("Couldn't create the PowerPoint file. Try again.");
+      toast.error(kind === "pptx" ? "Couldn't create the PowerPoint file. Try again." : "Couldn't create the notes file. Try again.");
     } finally {
-      setDownloading(false);
+      setBusy(false);
     }
   }
 
@@ -224,7 +289,8 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
               <button type="button" onClick={() => setDraft({ title: item.title, presentation: item.presentation })} disabled={saving || hasPreview} title={hasPreview ? "Apply or discard Mate-E's suggestion first" : undefined} className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60">Edit</button>
               <button type="button" onClick={() => void remove()} disabled={deleting} className="rounded-full border border-rose-200 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60">{deleting ? "Deleting…" : "Delete"}</button>
               <button type="button" onClick={() => void copy()} className={pill}>Copy text</button>
-              <button type="button" onClick={() => void download()} disabled={downloading} className={pill}>{downloading ? "Preparing…" : "Download PowerPoint"}</button>
+              <button type="button" onClick={() => void download("pptx")} disabled={downloading} title="Speaker notes are included under each slide" className={pill}>{downloading ? "Preparing…" : "Download PowerPoint + notes"}</button>
+              <button type="button" onClick={() => void download("notes")} disabled={downloadingNotes} className={pill}>{downloadingNotes ? "Preparing…" : "Speaker notes (Word)"}</button>
             </div>
           )}
         </div>
@@ -257,10 +323,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
             <button
               type="button"
               aria-expanded={looksOpen}
-              onClick={() => {
-                setLooksOpen((open) => !open);
-                if (!ideas.length) setIdeas(Array.from({ length: 4 }, () => remixLook()));
-              }}
+              onClick={() => setLooksOpen((open) => !open)}
               className={chip}
             >
               Look: {deckStyle(shown).label} {looksOpen ? "▴" : "▾"}
@@ -270,10 +333,10 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
           {looksOpen ? (
             <LookPicker
               presentation={shown}
-              ideas={ideas}
+              subject={title}
+              current={deckStyle(shown)}
               disabled={!editing && (saving || hasPreview)}
               onPick={(look) => void setLook(look)}
-              onShuffle={() => setIdeas(Array.from({ length: 4 }, () => remixLook()))}
             />
           ) : null}
 
@@ -287,8 +350,35 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
             }}
             className="mt-6 overflow-hidden rounded-xl border border-teal-100 shadow-[0_16px_44px_rgba(15,118,110,0.16)] outline-none focus-visible:ring-4 focus-visible:ring-teal-200"
           >
-            <SlideView slide={slide} theme={deckStyle(shown)} index={at} />
+            <SlideView
+              slide={slide}
+              theme={deckStyle(shown)}
+              index={at}
+              onEdit={hasPreview && !editing ? undefined : (field, value) => changeSlide((entry) => applyTextEdit(entry, field, value))}
+              onPicture={hasPreview && !editing ? undefined : () => setPictureOpen(true)}
+            />
           </div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">{hasPreview && !editing ? "Apply or discard Mate-E's suggestion to edit the slides." : "Click any text on the slide to change it. Changes save when you click away."}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setPictureOpen((open) => !open)} disabled={hasPreview && !editing} aria-expanded={pictureOpen} className={chip}>{slide.image ? "Change picture" : "Add a picture"}</button>
+              {!editing ? (
+                <button type="button" onClick={() => void addPictures()} disabled={addingPictures || hasPreview} className={chip}>{addingPictures ? "Adding pictures… (about a minute)" : "Add pictures to all slides"}</button>
+              ) : null}
+            </div>
+          </div>
+          {addingPictures ? <p role="status" className="mt-2 rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-900">Finding photos and making illustrations for the slides that need them. You can keep reading meanwhile.</p> : null}
+          {pictureOpen && !(hasPreview && !editing) ? (
+            <PicturePanel
+              key={at}
+              slideNumber={at + 1}
+              title={slide.title}
+              image={slide.image}
+              imageStyle={deckStyle(shown).imageStyle}
+              onSet={(image) => setPicture(image)}
+              onClose={() => setPictureOpen(false)}
+            />
+          ) : null}
           <div className="mt-3 flex items-center justify-between gap-3">
             <button type="button" onClick={() => go(at - 1)} disabled={at === 0} className={chip}>← Previous</button>
             <p aria-live="polite" className="text-xs font-medium text-slate-600">Slide {at + 1} of {count}</p>
@@ -361,53 +451,6 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
           Edit with Mate-E
         </button>
       ) : null}
-    </div>
-  );
-}
-
-/**
- * Every look the deck can take, each shown on its own first slide: the one made for it, the
- * presets, and four remixes (new combinations of palette, arrangement, pattern and type).
- */
-function LookPicker({ presentation, ideas, disabled, onPick, onShuffle }: { presentation: Presentation; ideas: DeckStyle[]; disabled: boolean; onPick: (look: ThemeId | DeckStyle) => void; onShuffle: () => void }) {
-  const first = presentation.slides[0];
-  const same = (a?: DeckStyle, b?: DeckStyle) => Boolean(a && b && JSON.stringify(a) === JSON.stringify(b));
-  const designed = presentation.designed ?? presentation.style;
-  const current = presentation.theme === "custom" ? presentation.style : undefined;
-  const tiles: Array<{ key: string; label: string; look: ThemeId | DeckStyle; style: DeckStyle; selected: boolean }> = [
-    ...(designed ? [{ key: "made", label: `${designed.label} (made for this deck)`, look: designed, style: designed, selected: same(current, designed) }] : []),
-    ...(current && !same(current, designed) ? [{ key: "current", label: current.label, look: current, style: current, selected: true }] : []),
-    ...(Object.keys(THEMES) as ThemeId[]).map((id) => ({ key: id, label: THEMES[id].label, look: id, style: THEMES[id], selected: presentation.theme === id })),
-  ];
-  const tile = (item: { key: string; label: string; look: ThemeId | DeckStyle; style: DeckStyle; selected: boolean }) => (
-    <button
-      key={item.key}
-      type="button"
-      role="radio"
-      aria-checked={item.selected}
-      disabled={disabled}
-      onClick={() => onPick(item.look)}
-      className={`group min-w-0 rounded-lg p-1 text-left disabled:opacity-60 ${item.selected ? "bg-slate-950 text-white" : "hover:bg-slate-100"}`}
-    >
-      <div className="pointer-events-none overflow-hidden rounded-md border border-slate-200">
-        <SlideView slide={first} theme={item.style} index={0} thumbnail />
-      </div>
-      <span className="mt-1 block truncate px-0.5 text-[11px] font-medium">{item.label}</span>
-    </button>
-  );
-  if (!first) return null;
-  return (
-    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-      <div role="radiogroup" aria-label="Slide look" className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-        {tiles.map(tile)}
-      </div>
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">Remix ideas</p>
-        <button type="button" onClick={onShuffle} className={chip}>Shuffle</button>
-      </div>
-      <div role="radiogroup" aria-label="Remixed looks" className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {ideas.map((style, at) => tile({ key: `idea-${at}`, label: style.label, look: style, style, selected: false }))}
-      </div>
     </div>
   );
 }

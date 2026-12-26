@@ -9,7 +9,7 @@ import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captu
 import { CHART_FORMAT } from "@/lib/charts";
 import { limitOf, usageWindowStart } from "@/lib/entitlements";
 import { normalizePresentation } from "@/lib/presentationContent";
-import { addCoverPicture, buildPresentation, PRESENTATION_CARD_QUESTION, savePresentation, SLIDE_FORMAT } from "@/lib/presentations";
+import { buildPresentation, illustratePresentation, PRESENTATION_CARD_QUESTION, savePresentation, SLIDE_FORMAT } from "@/lib/presentations";
 import { captureHref, presentationHref } from "@/lib/routes";
 import { createTask } from "@/lib/tasks";
 
@@ -417,9 +417,11 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
       .catch(() => null);
   }
   const title = (text(args.title, 160) || markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || job.instruction).slice(0, 160);
-  // Slides the job wrote itself get a picture on the opening slide when there's time.
-  if (presentation && !presentation.slides.some((slide) => slide.image) && deadline - Date.now() > 40_000) {
-    presentation = await addCoverPicture(presentation, job.instruction, { userId: job.userId, projectId: job.projectId, timeoutMs: Math.min(45_000, deadline - Date.now() - 10_000) });
+  // Slides the job wrote itself get pictures (photos or illustrations) when there's time; when
+  // there isn't, the deck's page adds them the first time it is opened.
+  if (presentation && presentation.slides.filter((slide) => slide.image).length < 2 && deadline - Date.now() > 35_000) {
+    const deck = presentation;
+    presentation = await illustratePresentation(deck, { userId: job.userId, projectId: job.projectId, timeoutMs: deadline - Date.now() - 8_000, feature: "agent_job_pictures" }).then((result) => result.presentation).catch(() => deck);
   }
   const proposals: AgentProposal[] = (Array.isArray(args.proposed_goals) ? args.proposed_goals : [])
     .slice(0, 6)
