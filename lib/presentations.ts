@@ -515,6 +515,10 @@ export async function buildPresentation(input: {
     const { illustrationProblem } = await import("@/lib/slideImages");
     if (illustrationProblem()) made.push(`AI illustrations couldn't be made (the image service answered: ${illustrationProblem()}).`);
   }
+  if (!pictureParts.length) {
+    const { storeProblem } = await import("@/lib/slideImages");
+    if (storeProblem()) made.push(`Pictures couldn't be saved: ${storeProblem()}.`);
+  }
   if (!picturesOnly) made.push(unconfirmed ? `Checked every figure and quote against your material and the research, and rewrote or removed ${plural(unconfirmed, "line")} that couldn't be confirmed.` : "Checked every figure and quote against your material and the research.");
   if (input.fileNote) made.push(input.fileNote);
   presentation.made = made.slice(0, 6);

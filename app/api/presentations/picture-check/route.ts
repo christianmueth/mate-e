@@ -1,0 +1,51 @@
+import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
+import { findPhoto, illustrationProblem, imageGenerationAvailable, storeProblem } from "@/lib/slideImages";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+type Step = { step: string; ok: boolean; detail: string };
+
+// GET /api/presentations/picture-check — runs each step a slide picture goes through on this
+// server (search the web, download, store, load it back) and says in plain words which one fails.
+// Signed-in users only; makes no AI pictures (they cost money) and shows no secrets.
+export async function GET() {
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ ok: false, error: "Sign in to continue." }, { status: 401 });
+  const steps: Step[] = [];
+  const timed = async <T,>(work: () => Promise<T>) => {
+    const started = Date.now();
+    const value = await work();
+    return { value, ms: Date.now() - started };
+  };
+
+  // 1. The two photo libraries answer from this server.
+  const openverse = await timed(() => fetch("https://api.openverse.org/v1/images/?q=mountain&license=by,cc0,pdm&page_size=5", { headers: { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" }, signal: AbortSignal.timeout(8_000) }).then((r) => r.status).catch((e: Error) => e.message));
+  steps.push({ step: "Openverse photo search", ok: openverse.value === 200, detail: `answered ${openverse.value} in ${openverse.ms} ms${openverse.value === 429 ? " (too many requests from this server; Wikimedia Commons is used instead)" : ""}` });
+  const commons = await timed(() => fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&list=search&srsearch=mountain&srnamespace=6&srlimit=3", { headers: { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" }, signal: AbortSignal.timeout(8_000) }).then((r) => r.status).catch((e: Error) => e.message));
+  steps.push({ step: "Wikimedia Commons photo search", ok: commons.value === 200, detail: `answered ${commons.value} in ${commons.ms} ms` });
+
+  // 2. A whole photo: found, downloaded and stored where slides can show it.
+  const photo = await timed(() => findPhoto("mountain lake", 25_000).catch(() => null));
+  steps.push({
+    step: "Find, download and store a photo",
+    ok: Boolean(photo.value),
+    detail: photo.value
+      ? `stored in ${photo.value.url.includes("/api/slide-pictures/") ? "the app's database (the Blob store didn't take it" + (storeProblem() ? `: ${storeProblem()}` : "") + ")" : "the Blob store"} in ${photo.ms} ms`
+      : `no photo came through in ${photo.ms} ms${storeProblem() ? ` (storing failed: ${storeProblem()})` : ""}`,
+  });
+
+  // 3. The stored photo loads back, as a slide (and the PowerPoint file) would load it.
+  if (photo.value) {
+    const back = await timed(() => fetch(photo.value!.url, { signal: AbortSignal.timeout(10_000) }).then((r) => `${r.status} ${r.headers.get("content-type") ?? ""}`).catch((e: Error) => e.message));
+    steps.push({ step: "Load the stored photo back", ok: back.value.startsWith("200 image/"), detail: `answered ${back.value} in ${back.ms} ms` });
+  }
+
+  // 4. AI pictures: set up or not (none is made here).
+  steps.push({ step: "AI pictures set up", ok: imageGenerationAvailable(), detail: imageGenerationAvailable() ? `yes${illustrationProblem() ? `; the last one failed: ${illustrationProblem()}` : ""}` : "no (needs OpenAI's own API key, and PRESENTATION_IMAGES not set to off)" });
+  steps.push({ step: "Blob store connected", ok: Boolean(process.env.BLOB_READ_WRITE_TOKEN), detail: process.env.BLOB_READ_WRITE_TOKEN ? "yes" : "no: pictures are kept in the app's database instead" });
+
+  return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps }, { headers: { "Cache-Control": "no-store" } });
+}

@@ -73,7 +73,10 @@ export async function POST(request: Request) {
           const stored = await Promise.all(slideshow.pictures.map((picture) => storeSlideImage(picture, `From slide ${picture.slide} of their slideshow${picture.slideTitle ? ` ("${picture.slideTitle.slice(0, 60)}")` : ""}`)));
           fileImages = stored.filter((image): image is SlideImage => Boolean(image));
           if (!slideshow.pictures.length) fileNote = "Your slideshow had no pictures that could be reused: they need to be JPG, PNG or WebP photos at least 320 pixels wide (logos and backgrounds repeated on many slides are left out).";
-          else if (fileImages.length < slideshow.pictures.length) fileNote = `${fileImages.length ? `${slideshow.pictures.length - fileImages.length} of the` : "The"} pictures from your slideshow couldn't be copied into the deck this time.`;
+          else if (fileImages.length < slideshow.pictures.length) {
+            const { storeProblem } = await import("@/lib/slideImages");
+            fileNote = `${fileImages.length ? `${slideshow.pictures.length - fileImages.length} of the` : "The"} pictures from your slideshow couldn't be copied into the deck this time${storeProblem() ? ` (${storeProblem()})` : ""}.`;
+          }
         } else {
           const inside = await imagesInFile(extracted.file.buffer, name, 6);
           fileImages = (await Promise.all(inside.map((image, at) => storeSlideImage(image, `Picture ${at + 1} from ${name}`)))).filter((image): image is SlideImage => Boolean(image));

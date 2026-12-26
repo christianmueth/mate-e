@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
-import type { SlideImage } from "@/lib/presentationContent";
+import { isOwnBlobImageUrl, type SlideImage } from "@/lib/presentationContent";
 
 /**
  * Pictures for presentations, beyond the ones the user attaches (server only):
  *   - pictures inside an attached PowerPoint, Word or PDF file;
  *   - freely licensed photos from Wikimedia Commons, with their credit;
  *   - illustrations generated with OpenAI's image model.
- * Every picture is copied into the app's own Blob store (uploads/images/), because slides only
- * show, and PowerPoint files only embed, pictures from there.
+ * Every picture is copied into the app's own Blob store (uploads/images/), or when that fails into
+ * its database (served from /api/slide-pictures), because slides only show, and PowerPoint files
+ * only embed, pictures kept by the app.
  */
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -224,17 +225,54 @@ export const pictureStore = {
   put: async (pathname: string, bytes: Buffer, options: { access: "public"; contentType: string; addRandomSuffix: boolean }) => (await import("@vercel/blob")).put(pathname, bytes, options),
 };
 
-/** Copy a picture into the Blob store, where slides can show it. Null without a Blob token. */
-export async function storeSlideImage(image: Found, alt: string, credit = ""): Promise<SlideImage | null> {
-  if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
+/** Why the last picture couldn't go into the Blob store ("" when it could), for the deck's note and the picture check. */
+let lastStoreProblem = "";
+export function storeProblem() {
+  return lastStoreProblem;
+}
+
+/** The site's own address, for pictures it serves itself. */
+export function siteOrigin() {
+  if (process.env.VERCEL_ENV === "production") return "https://mate-e.com";
+  const explicit = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+  if (explicit) return explicit;
+  return process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3005";
+}
+
+/** Keep a picture in the database and serve it from the site (when the Blob store can't take it). */
+async function storeInDatabase(image: Found): Promise<string | null> {
   try {
-    const ext = image.type === "image/png" ? "png" : image.type === "image/webp" ? "webp" : "jpg";
-    const blob = await pictureStore.put(`uploads/images/deck-${Date.now()}.${ext}`, image.bytes, { access: "public", contentType: image.type, addRandomSuffix: true });
-    return { url: blob.url, width: image.width, height: image.height, alt: alt.slice(0, 120), credit: credit.slice(0, 200) };
+    const { prisma } = await import("@/lib/db");
+    const saved = await prisma.slidePicture.create({ data: { contentType: image.type, bytes: image.bytes, width: image.width, height: image.height }, select: { id: true } });
+    return `${siteOrigin()}/api/slide-pictures/${saved.id}`;
   } catch (error) {
-    console.warn("[SlideImages] couldn't store a picture:", error instanceof Error ? error.message : error);
+    console.warn("[SlideImages] couldn't keep a picture in the database:", error instanceof Error ? error.message : error);
     return null;
   }
+}
+
+/**
+ * Copy a picture where slides can show it: the Blob store, or (when it has no token or refuses)
+ * the app's own database, served from /api/slide-pictures. Null only when both fail.
+ */
+export async function storeSlideImage(image: Found, alt: string, credit = ""): Promise<SlideImage | null> {
+  let url: string | null = null;
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    try {
+      const ext = image.type === "image/png" ? "png" : image.type === "image/webp" ? "webp" : "jpg";
+      const blob = await pictureStore.put(`uploads/images/deck-${Date.now()}.${ext}`, image.bytes, { access: "public", contentType: image.type, addRandomSuffix: true });
+      if (isOwnBlobImageUrl(blob.url)) url = blob.url;
+      else lastStoreProblem = `the Blob store gave an unexpected address (${new URL(blob.url).hostname})`;
+    } catch (error) {
+      lastStoreProblem = `the Blob store refused it: ${(error instanceof Error ? error.message : String(error)).slice(0, 160)}`;
+      console.warn("[SlideImages] couldn't store a picture:", lastStoreProblem);
+    }
+  } else {
+    lastStoreProblem = "no Blob store is connected (BLOB_READ_WRITE_TOKEN is missing)";
+  }
+  if (!url) url = await storeInDatabase(image);
+  else lastStoreProblem = "";
+  return url ? { url, width: image.width, height: image.height, alt: alt.slice(0, 120), credit: credit.slice(0, 200) } : null;
 }
 
 const plain = (html: unknown) => (typeof html === "string" ? html.replace(/<[^>]+>/g, " ").replace(/&#x([0-9a-f]{1,6});/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16))).replace(/&#(\d{1,7});/g, (_, code: string) => String.fromCodePoint(Number(code))).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim() : "");
@@ -423,7 +461,7 @@ export async function generateIllustration(prompt: string, options: { userId?: s
 
 // --- Pictures kept with a file's text ------------------------------------------------------------
 
-const PICTURE_LINE = /^- (.{1,160}?): (https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/uploads\/images\/\S+) \((\d{2,5})x(\d{2,5})\)$/gm;
+const PICTURE_LINE = /^- (.{1,160}?): (https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\/uploads\/images\/\S+|https?:\/\/[a-z0-9.:-]+\/api\/slide-pictures\/[a-z0-9]{20,40}) \((\d{2,5})x(\d{2,5})\)$/gm;
 
 /**
  * The pictures inside a file the user attached in the chat, copied to the Blob store and listed
@@ -457,7 +495,7 @@ export function withoutPictureList(text: string) {
 export function picturesFromText(text: string): SlideImage[] {
   const seen = new Set<string>();
   return [...text.matchAll(PICTURE_LINE)].flatMap((match) => {
-    if (seen.has(match[2])) return [];
+    if (seen.has(match[2]) || !isOwnBlobImageUrl(match[2])) return [];
     seen.add(match[2]);
     return [{ url: match[2], width: Number(match[3]), height: Number(match[4]), alt: match[1] }];
   });

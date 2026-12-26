@@ -786,3 +786,14 @@ model FollowUpSuggestion {
   @@unique([userId, messageId])
   @@index([userId, status])
 }
+
+/// A picture for a slide, kept here when the Blob store can't take it. Served (by its
+/// unguessable id) from /api/slide-pictures/:id so slides, PowerPoint files and the AI can load it.
+model SlidePicture {
+  id          String   @id @default(cuid())
+  contentType String
+  bytes       Bytes
+  width       Int
+  height      Int
+  createdAt   DateTime @default(now())
+}

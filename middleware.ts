@@ -22,6 +22,9 @@ const isPublicRoute = createRouteMatcher([
   "/api/public/task-plan",
   // Public MCP server for AI apps: free tools only, no account data, rate limited.
   "/api/mcp",
+  // Slide pictures kept by the app: public like Blob addresses (unguessable ids), so slides,
+  // PowerPoint files and the AI looking at a deck can load them.
+  "/api/slide-pictures/(.*)",
   // Vercel Cron sends no session; each cron route checks CRON_SECRET itself.
   "/api/cron(.*)",
   // Links in briefing emails; each checks a signed token.

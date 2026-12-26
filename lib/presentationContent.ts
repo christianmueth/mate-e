@@ -229,14 +229,27 @@ export function normalizeStyle(value: unknown): DeckStyle | null {
 
 export const MAX_SLIDES = 40;
 
-/** Only images in our own public Blob store, so the server never fetches arbitrary URLs. */
-export function isOwnBlobImageUrl(value: string) {
+/** A picture the app serves itself (kept in its database): /api/slide-pictures/:id on its own site. */
+export function isOwnServedImageUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com") && url.pathname.startsWith("/uploads/images/");
+    const host = url.hostname;
+    const ownHost = host === "mate-e.com" || host === "www.mate-e.com" || host.endsWith(".vercel.app") || ((host === "localhost" || host === "127.0.0.1") && url.protocol === "http:");
+    return ownHost && (url.protocol === "https:" || url.protocol === "http:") && /^\/api\/slide-pictures\/[a-z0-9]{20,40}$/.test(url.pathname) && !url.search;
   } catch {
     return false;
   }
+}
+
+/** Only images in our own public Blob store or served by the app itself, so the server never fetches arbitrary URLs. */
+export function isOwnBlobImageUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com") && url.pathname.startsWith("/uploads/images/")) return true;
+  } catch {
+    return false;
+  }
+  return isOwnServedImageUrl(value);
 }
 
 /** One line of text. Control characters and broken emoji would make PowerPoint reject the file. */
