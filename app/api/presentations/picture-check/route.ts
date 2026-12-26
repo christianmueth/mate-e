@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { adoptedBlobToken, checkBlobTokens } from "@/lib/blobToken";
+import { adoptedBlobToken, checkBlobTokens, describeBlobToken } from "@/lib/blobToken";
 import { findPhoto, illustrationProblem, imageGenerationAvailable, storeProblem } from "@/lib/slideImages";
 
 export const runtime = "nodejs";
@@ -55,8 +55,8 @@ export async function GET() {
     step: "Blob store keys",
     ok: keys.some((key) => key.ok),
     detail: keys.length
-      ? keys.map((key) => `${key.name}: ${key.detail}`).join("; ") + (adopted ? ` (the app is using ${adopted} because BLOB_READ_WRITE_TOKEN was refused)` : "")
-      : "none found",
+      ? keys.map((key) => `${key.name}: ${key.detail}`).join("; ") + (adopted ? ` (the app is using ${adopted})` : "") + `. ${describeBlobToken()}`
+      : `no key in the right form (Blob read-write keys start with vercel_blob_rw_). ${describeBlobToken()}. Other key names on this server: ${Object.keys(process.env).filter((name) => /BLOB|READ_WRITE/i.test(name) && name !== "BLOB_READ_WRITE_TOKEN").join(", ") || "none"}`,
   });
 
   return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps }, { headers: { "Cache-Control": "no-store" } });
