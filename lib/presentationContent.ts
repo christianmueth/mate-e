@@ -56,8 +56,19 @@ export const FONTS = {
 export type FontId = keyof typeof FONTS;
 
 /** The pattern drawn on title, section and closing slides (and a small echo of it on the others). */
-export const MOTIFS = ["circles", "grid", "equalizer", "brackets", "dots", "band", "rings", "none"] as const;
+export const MOTIFS = ["circles", "grid", "equalizer", "brackets", "dots", "band", "rings", "stripes", "blocks", "arcs", "halftone", "waves", "none"] as const;
 export type Motif = (typeof MOTIFS)[number];
+
+/**
+ * How slides are arranged: classic (title top left), centered, sidebar (a colored panel holds each
+ * title), band (titles in a colored band across the top), magazine (numbered kickers, thin rules,
+ * light title slides) or split (title slides half accent color).
+ */
+export const FRAMES = ["classic", "centered", "sidebar", "band", "magazine", "split"] as const;
+export type Frame = (typeof FRAMES)[number];
+/** Content slides on the light background, the dark one, or alternating. */
+export const CANVASES = ["light", "dark", "alternate"] as const;
+export type Canvas = (typeof CANVASES)[number];
 
 /** A deck's look. Colors are hex without "#" (what PowerPoint takes). */
 export type DeckStyle = {
@@ -65,19 +76,24 @@ export type DeckStyle = {
   bg: string; surface: string; ink: string; muted: string; accent: string; accent2: string;
   dark: string; onDark: string; onDarkMuted: string;
   font: FontId; headingFont: FontId; motif: Motif; corners: "round" | "square"; upper: boolean;
+  frame: Frame; canvas: Canvas;
   /** How illustrations for this deck should look (only for a designed style). */
   imageStyle?: string;
 };
 
 export const THEMES = {
-  ocean: { label: "Ocean", bg: "FFFFFF", surface: "ECFDF9", ink: "0F2F31", muted: "4B6466", accent: "0D9488", accent2: "14B8A6", dark: "0B3B3A", onDark: "FFFFFF", onDarkMuted: "B5E4DD", font: "arial", headingFont: "arial", motif: "circles", corners: "round", upper: false },
-  indigo: { label: "Indigo", bg: "FFFFFF", surface: "EEF2FF", ink: "1E1B4B", muted: "4F5275", accent: "4F46E5", accent2: "818CF8", dark: "1E1B4B", onDark: "FFFFFF", onDarkMuted: "C7D2FE", font: "arial", headingFont: "trebuchet", motif: "rings", corners: "round", upper: false },
-  midnight: { label: "Midnight", bg: "0F172A", surface: "1E293B", ink: "F8FAFC", muted: "B6C2D3", accent: "22D3EE", accent2: "818CF8", dark: "020617", onDark: "FFFFFF", onDarkMuted: "A5C4D4", font: "arial", headingFont: "arial", motif: "dots", corners: "round", upper: false },
-  sand: { label: "Sand", bg: "FFFDF8", surface: "FBF1E1", ink: "3B2A1A", muted: "6F5B47", accent: "C2570C", accent2: "EA9A4B", dark: "4A2411", onDark: "FFFFFF", onDarkMuted: "F3D3B6", font: "arial", headingFont: "georgia", motif: "circles", corners: "round", upper: false },
-  neon: { label: "Neon", bg: "07070F", surface: "14142A", ink: "EEF0FF", muted: "A9ADD6", accent: "1FF2D4", accent2: "FF3FD1", dark: "04040A", onDark: "FFFFFF", onDarkMuted: "8FF5E6", font: "arial", headingFont: "consolas", motif: "grid", corners: "square", upper: true },
-  editorial: { label: "Editorial", bg: "FAF7F2", surface: "EFE8DC", ink: "1B1A17", muted: "5A554C", accent: "C8102E", accent2: "1B1A17", dark: "1B1A17", onDark: "FFFFFF", onDarkMuted: "E9DFD0", font: "georgia", headingFont: "georgia", motif: "band", corners: "square", upper: false },
-  forest: { label: "Forest", bg: "F7FAF5", surface: "E5EFE0", ink: "1C2B1E", muted: "4A5D4C", accent: "2F7D32", accent2: "A3C76D", dark: "16301A", onDark: "FFFFFF", onDarkMuted: "C9E3B9", font: "trebuchet", headingFont: "trebuchet", motif: "rings", corners: "round", upper: false },
-  mono: { label: "Mono", bg: "FFFFFF", surface: "F1F1F1", ink: "111111", muted: "555555", accent: "111111", accent2: "888888", dark: "111111", onDark: "FFFFFF", onDarkMuted: "CCCCCC", font: "arial", headingFont: "arial", motif: "brackets", corners: "square", upper: true },
+  ocean: { label: "Ocean", bg: "FFFFFF", surface: "ECFDF9", ink: "0F2F31", muted: "4B6466", accent: "0D9488", accent2: "14B8A6", dark: "0B3B3A", onDark: "FFFFFF", onDarkMuted: "B5E4DD", font: "arial", headingFont: "arial", motif: "circles", corners: "round", upper: false, frame: "classic", canvas: "light" },
+  indigo: { label: "Indigo", bg: "FFFFFF", surface: "EEF2FF", ink: "1E1B4B", muted: "4F5275", accent: "4F46E5", accent2: "818CF8", dark: "1E1B4B", onDark: "FFFFFF", onDarkMuted: "C7D2FE", font: "arial", headingFont: "trebuchet", motif: "rings", corners: "round", upper: false, frame: "sidebar", canvas: "light" },
+  midnight: { label: "Midnight", bg: "0F172A", surface: "1E293B", ink: "F8FAFC", muted: "B6C2D3", accent: "22D3EE", accent2: "818CF8", dark: "020617", onDark: "FFFFFF", onDarkMuted: "A5C4D4", font: "arial", headingFont: "arial", motif: "dots", corners: "round", upper: false, frame: "centered", canvas: "light" },
+  sand: { label: "Sand", bg: "FFFDF8", surface: "FBF1E1", ink: "3B2A1A", muted: "6F5B47", accent: "C2570C", accent2: "EA9A4B", dark: "4A2411", onDark: "FFFFFF", onDarkMuted: "F3D3B6", font: "arial", headingFont: "georgia", motif: "circles", corners: "round", upper: false, frame: "magazine", canvas: "light" },
+  neon: { label: "Neon", bg: "07070F", surface: "14142A", ink: "EEF0FF", muted: "A9ADD6", accent: "1FF2D4", accent2: "FF3FD1", dark: "04040A", onDark: "FFFFFF", onDarkMuted: "8FF5E6", font: "arial", headingFont: "consolas", motif: "grid", corners: "square", upper: true, frame: "band", canvas: "light" },
+  editorial: { label: "Editorial", bg: "FAF7F2", surface: "EFE8DC", ink: "1B1A17", muted: "5A554C", accent: "C8102E", accent2: "1B1A17", dark: "1B1A17", onDark: "FFFFFF", onDarkMuted: "E9DFD0", font: "georgia", headingFont: "georgia", motif: "band", corners: "square", upper: false, frame: "magazine", canvas: "light" },
+  forest: { label: "Forest", bg: "F7FAF5", surface: "E5EFE0", ink: "1C2B1E", muted: "4A5D4C", accent: "2F7D32", accent2: "A3C76D", dark: "16301A", onDark: "FFFFFF", onDarkMuted: "C9E3B9", font: "trebuchet", headingFont: "trebuchet", motif: "rings", corners: "round", upper: false, frame: "centered", canvas: "alternate" },
+  mono: { label: "Mono", bg: "FFFFFF", surface: "F1F1F1", ink: "111111", muted: "555555", accent: "111111", accent2: "888888", dark: "111111", onDark: "FFFFFF", onDarkMuted: "CCCCCC", font: "arial", headingFont: "arial", motif: "brackets", corners: "square", upper: true, frame: "split", canvas: "light" },
+  sunset: { label: "Sunset", bg: "FFF7F2", surface: "FDE7DC", ink: "2A1530", muted: "6B4A5E", accent: "E4572E", accent2: "7B2CBF", dark: "2A1530", onDark: "FFFFFF", onDarkMuted: "FFC9B0", font: "trebuchet", headingFont: "trebuchet", motif: "waves", corners: "round", upper: false, frame: "centered", canvas: "light" },
+  blueprint: { label: "Blueprint", bg: "0E2A47", surface: "163A5F", ink: "EAF3FF", muted: "A9C4E0", accent: "5BC0EB", accent2: "FDE74C", dark: "081B30", onDark: "FFFFFF", onDarkMuted: "A9D8F0", font: "verdana", headingFont: "consolas", motif: "grid", corners: "square", upper: true, frame: "sidebar", canvas: "light" },
+  citrus: { label: "Citrus", bg: "FFFDF0", surface: "FFF3B8", ink: "1F2A12", muted: "55603F", accent: "3A7D1E", accent2: "F2B705", dark: "1F2A12", onDark: "FFFFFF", onDarkMuted: "F7E27A", font: "verdana", headingFont: "impact", motif: "blocks", corners: "square", upper: true, frame: "split", canvas: "alternate" },
+  noir: { label: "Noir", bg: "0D0D0D", surface: "1C1C1C", ink: "F5F5F5", muted: "B3B3B3", accent: "E63946", accent2: "F1FAEE", dark: "000000", onDark: "FFFFFF", onDarkMuted: "D9D9D9", font: "georgia", headingFont: "georgia", motif: "stripes", corners: "square", upper: false, frame: "magazine", canvas: "light" },
 } as const satisfies Record<string, DeckStyle>;
 export type ThemeId = keyof typeof THEMES;
 
@@ -146,6 +162,8 @@ export function normalizeStyle(value: unknown): DeckStyle | null {
     motif: MOTIFS.includes(raw.motif as Motif) ? (raw.motif as Motif) : "circles",
     corners: raw.corners === "square" ? "square" : "round",
     upper: raw.upper === true,
+    frame: FRAMES.includes(raw.frame as Frame) ? (raw.frame as Frame) : FRAMES.includes(raw.layout as Frame) ? (raw.layout as Frame) : "classic",
+    canvas: CANVASES.includes(raw.canvas as Canvas) ? (raw.canvas as Canvas) : "light",
     ...(line(raw.imageStyle, 300) ? { imageStyle: line(raw.imageStyle, 300) } : {}),
   };
 }
@@ -360,7 +378,12 @@ function hasBody(slide: Slide) {
 }
 
 export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: number): { background: string; elements: SlideElement[] } {
-  const t: DeckStyle = typeof theme === "string" ? (THEMES[theme] ?? THEMES.ocean) : theme;
+  const base: DeckStyle = typeof theme === "string" ? (THEMES[theme] ?? THEMES.ocean) : theme;
+  const opening = slide.layout === "title" || slide.layout === "section" || slide.layout === "closing";
+  // A dark canvas (all content slides, or every other one) draws them in the dark colors.
+  const darkSlide = !opening && (base.canvas === "dark" || (base.canvas === "alternate" && index % 2 === 1));
+  const t: DeckStyle = darkSlide ? darkCanvas(base) : base;
+  const frame: Frame = t.frame ?? "classic";
   const head = FONTS[t.headingFont];
   const body = FONTS[t.font];
   const headFactor = (t.headingFont === "impact" ? head.w : head.wb) * (t.upper ? 1.16 : 1);
@@ -379,47 +402,103 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const factor = options.heading ? headFactor : bold ? body.wb : body.w;
     text(box, [{ text: shown, size: fit([shown], box.w, box.h, max, min, { factor }), color, font: options.heading ? t.headingFont : t.font, bold, italic: options.italic }], options);
   };
-  const bullets = (box: Box, items: string[], color: string, max: number, min = 11) => {
+  const bullets = (box: Box, items: string[], color: string, max: number, min = 11, bullet = t.accent) => {
     const gap = items.length > 5 ? 7 : items.length > 3 ? 14 : 20;
     const size = fit(items, box.w, box.h, max, min, { factor: body.w, gap, bullet: true });
-    text(box, items.map((item) => ({ text: item, size, color, font: t.font, bullet: t.accent })), { gap });
+    text(box, items.map((item) => ({ text: item, size, color, font: t.font, bullet })), { gap });
   };
-  const pageNumber = (color: string) => text({ x: SLIDE_W - M - 0.8, y: 6.92, w: 0.8, h: 0.3 }, [{ text: String(index + 1), size: 11, color, font: t.font }], { align: "center", valign: "middle" });
+  const pageNumber = (color: string, x = SLIDE_W - M - 0.8) => text({ x, y: 6.92, w: 0.8, h: 0.3 }, [{ text: String(index + 1), size: 11, color, font: t.font }], { align: "center", valign: "middle" });
+  const picture = (image: SlideImage, box: Box) => elements.push({ kind: "image", src: image.url, alt: image.alt, fit: "cover", aspect: image.height / image.width, ...box });
+  /** A picture's credit, on a shaded strip along the bottom of where it sits. */
+  const creditOver = (image: SlideImage, box: Box) => {
+    if (!image.credit) return;
+    shape({ x: box.x, y: box.y + box.h - 0.42, w: box.w, h: 0.42 }, "000000", "rect", 0.45);
+    one({ x: box.x + 0.15, y: box.y + box.h - 0.38, w: box.w - 0.3, h: 0.34 }, image.credit, "FFFFFF", 9, 7, { valign: "middle" });
+  };
 
-  // Title, section and closing slides: dark, with the style's pattern or a picture on the right.
-  if (slide.layout === "title" || slide.layout === "section" || slide.layout === "closing") {
-    const pictureX = 7.35;
-    // On the dark background an accent as dark as it (as in Mono) gives way to the light text color.
+  // Title, section and closing slides, arranged by the style's frame.
+  if (opening) {
     const glow = onDarkAccent(t);
+    const withList = slide.layout === "closing" && slide.bullets.length > 0;
+    const big = slide.layout === "title" ? 48 : 42;
+    const subtitle = slide.subtitle || (withList ? "" : slide.bullets.join(" · "));
+    const listOrSubtitle = (x: number, y: number, w: number, color: string, muted: string, bullet: string) => {
+      if (withList) {
+        if (slide.subtitle) one({ x, y, w, h: 0.7 }, slide.subtitle, muted, 20, 12);
+        const top = y + (slide.subtitle ? 0.85 : 0.1);
+        bullets({ x, y: top, w, h: 6.75 - top }, slide.bullets, color, 26, 9, bullet);
+      } else {
+        one({ x, y, w, h: Math.min(1.5, 6.8 - y) }, subtitle, muted, 22, 12);
+      }
+    };
+
+    // Band: the title on a wide band of the accent color.
+    if (frame === "band" && !slide.image && !withList) {
+      const ink = onColor(t.accent, t.dark);
+      darkMotif({ ...t, ...glow }, shape, 0.6);
+      shape({ x: 0, y: 1.9, w: SLIDE_W, h: 3.5 }, t.accent);
+      shape({ x: 0, y: 5.4, w: SLIDE_W, h: 0.12 }, glow.accent2);
+      one({ x: M, y: 2.2, w: 11.2, h: 1.9 }, slide.title, ink, big + 4, 22, { heading: true, valign: "middle" });
+      one({ x: M, y: 4.2, w: 11.2, h: 0.9 }, subtitle, ink, 22, 12, { valign: "top" });
+      return { background: t.dark, elements };
+    }
+    // Split: the left half in the accent color holds the words; the pattern or picture on the right.
+    if (frame === "split") {
+      const ink = onColor(t.accent, t.dark);
+      const half = 6.4;
+      if (slide.image) { picture(slide.image, { x: half, y: 0, w: SLIDE_W - half, h: SLIDE_H }); creditOver(slide.image, { x: half, y: 0, w: SLIDE_W - half, h: SLIDE_H }); }
+      else darkMotif({ ...t, ...glow }, shape);
+      shape({ x: 0, y: 0, w: half, h: SLIDE_H }, t.accent);
+      const top = withList ? 0.95 : 2.0;
+      shape({ x: M, y: top, w: 1.1, h: 0.09 }, ink);
+      one({ x: M, y: top + 0.3, w: half - M - 0.6, h: withList ? 1.3 : 2.5 }, slide.title, ink, big, 22, { heading: true, valign: "top" });
+      listOrSubtitle(M, top + (withList ? 1.75 : 3.0), half - M - 0.6, ink, ink, ink);
+      return { background: t.dark, elements };
+    }
+    // Magazine: a light page, a thin rule, a big title.
+    if (frame === "magazine") {
+      const pictureX = 7.35;
+      const w = slide.image ? pictureX - M - 0.5 : 11.2;
+      if (slide.image) { picture(slide.image, { x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H }); creditOver(slide.image, { x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H }); }
+      shape({ x: M, y: 0.75, w: slide.image ? w : SLIDE_W - 2 * M, h: 0.025 }, t.ink);
+      if (slide.layout !== "title") one({ x: M, y: 0.9, w: 4, h: 0.4 }, slide.layout === "closing" ? "Next" : `Part ${index + 1}`, readable(t.accent, t.bg, 4.5), 12, 9, { heading: true, valign: "top" });
+      const top = withList ? 1.55 : 2.0;
+      one({ x: M, y: top, w, h: withList ? 1.3 : 2.8 }, slide.title, t.ink, big + 10, 24, { heading: true, valign: "top" });
+      shape({ x: M, y: top + (withList ? 1.45 : 2.95), w: 1.6, h: 0.05 }, t.accent);
+      listOrSubtitle(M, top + (withList ? 1.75 : 3.25), w, t.ink, t.muted, t.accent);
+      return { background: t.bg, elements };
+    }
+    // Centered: the words in the middle, the pattern faded behind them.
+    if (frame === "centered" && !slide.image && !withList) {
+      darkMotif({ ...t, ...glow }, shape, 0.6);
+      shape({ x: SLIDE_W / 2 - 0.55, y: 2.0, w: 1.1, h: 0.09 }, glow.accent);
+      one({ x: 1.2, y: 2.3, w: SLIDE_W - 2.4, h: 2.3 }, slide.title, t.onDark, big + 4, 22, { heading: true, align: "center", valign: "middle" });
+      one({ x: 1.8, y: 4.8, w: SLIDE_W - 3.6, h: 1.2 }, subtitle, t.onDarkMuted, 22, 12, { align: "center" });
+      return { background: t.dark, elements };
+    }
+    // Classic (and sidebar): words on the left, the pattern or a picture on the right.
+    const pictureX = 7.35;
     if (slide.image) {
-      elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, fit: "cover", aspect: slide.image.height / slide.image.width, x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H });
+      picture(slide.image, { x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H });
       shape({ x: pictureX - 0.06, y: 0, w: 0.06, h: SLIDE_H }, glow.accent);
       if (slide.image.credit) one({ x: M, y: 6.95, w: pictureX - M - 0.3, h: 0.35 }, slide.image.credit, t.onDarkMuted, 10, 8, { valign: "middle" });
     } else {
       darkMotif({ ...t, ...glow }, shape);
     }
-    const withList = slide.layout === "closing" && slide.bullets.length > 0;
     // Text stays clear of the picture or the pattern; only the corner circles leave room for more.
     const narrow = Boolean(slide.image) || !["circles", "none"].includes(t.motif);
     const w = narrow ? pictureX - M - 0.5 : 9.1;
     const top = withList ? 0.95 : narrow ? 2.05 : 2.35;
     const titleH = withList ? 1.15 : narrow ? 2.4 : 1.9;
     shape({ x: M, y: top, w: 1.1, h: 0.09 }, glow.accent);
-    one({ x: M, y: top + 0.3, w, h: titleH }, slide.title, t.onDark, slide.layout === "title" ? 48 : 42, 22, { heading: true, valign: "top" });
-    const below = top + (withList ? 1.55 : titleH + 0.5);
-    if (withList) {
-      if (slide.subtitle) one({ x: M, y: below, w, h: 0.7 }, slide.subtitle, t.onDarkMuted, 20, 12);
-      const y = below + (slide.subtitle ? 0.85 : 0.1);
-      bullets({ x: M, y, w: narrow ? w : 9.6, h: 6.75 - y }, slide.bullets, t.onDark, 26, 9);
-    } else {
-      one({ x: M, y: below, w, h: Math.min(1.5, 6.8 - below) }, slide.subtitle || slide.bullets.join(" · "), t.onDarkMuted, 22, 12);
-    }
+    one({ x: M, y: top + 0.3, w, h: titleH }, slide.title, t.onDark, big, 22, { heading: true, valign: "top" });
+    listOrSubtitle(M, top + (withList ? 1.55 : titleH + 0.5), narrow ? w : 9.6, t.onDark, t.onDarkMuted, glow.accent);
     return { background: t.dark, elements };
   }
 
   // A found photo or illustration with nothing but a title fills the slide, the title over it.
   if (slide.layout === "image" && slide.image?.credit && !slide.bullets.length) {
-    elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, fit: "cover", aspect: slide.image.height / slide.image.width, x: 0, y: 0, w: SLIDE_W, h: SLIDE_H });
+    picture(slide.image, { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H });
     // A shade that deepens toward the bottom, where the title sits.
     shape({ x: 0, y: 0, w: SLIDE_W, h: SLIDE_H }, t.dark, "rect", 0.15);
     for (const [y, opacity] of [[2.9, 0.2], [3.6, 0.3], [4.3, 0.5]] as const) shape({ x: 0, y, w: SLIDE_W, h: SLIDE_H - y }, t.dark, "rect", opacity);
@@ -433,15 +512,16 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   // Only a title: a big statement, never a blank slide.
   if (!hasBody(slide) || (slide.layout === "bullets" && !slide.bullets.length && !slide.subtitle)) {
     lightMotif(t, shape);
-    shape({ x: M, y: 2.2, w: 1.1, h: 0.09 }, t.accent);
-    one({ x: M, y: 2.55, w: 11, h: 3.1 }, slide.title, t.ink, 58, 24, { heading: true, valign: "top" });
+    const centered = frame === "centered";
+    shape({ x: centered ? SLIDE_W / 2 - 0.55 : M, y: 2.2, w: 1.1, h: 0.09 }, t.accent);
+    one({ x: centered ? 1.2 : M, y: 2.55, w: centered ? SLIDE_W - 2.4 : 11, h: 3.1 }, slide.title, t.ink, 58, 24, { heading: true, valign: "top", align: centered ? "center" : "left" });
     pageNumber(t.muted);
-    return { background: t.surface, elements };
+    return { background: darkSlide ? t.bg : t.surface, elements };
   }
 
   // A quote beside a picture.
   if (slide.layout === "quote" && slide.image) {
-    elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, fit: "cover", aspect: slide.image.height / slide.image.width, x: 0, y: 0, w: 5.2, h: SLIDE_H });
+    picture(slide.image, { x: 0, y: 0, w: 5.2, h: SLIDE_H });
     const x = 5.9;
     const w = SLIDE_W - x - M;
     if (slide.title) one({ x, y: 0.7, w, h: 0.9 }, slide.title, t.ink, 28, 16, { heading: true, valign: "middle" });
@@ -453,18 +533,62 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     return { background: t.bg, elements };
   }
 
-  lightMotif(t, shape);
-  one({ x: M, y: 0.55, w: CONTENT_W, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, valign: "middle" });
+  // Content slides. The frame sets where the title goes and how much room the content gets; a
+  // picture on a slide that isn't a picture slide fills a panel on the right (or the sidebar).
+  // A found photo or illustration beside bullets fills the panel too; the user's own pictures are shown whole.
+  const side = slide.image && (slide.layout !== "image" || slide.image.credit) ? slide.image : null;
+  const panelW = 4.4;
+  let L = M;
+  let right = SLIDE_W - M;
   let y = 1.75;
-  if (slide.subtitle && slide.layout !== "quote") {
-    one({ x: M, y: 1.52, w: CONTENT_W, h: 0.6 }, slide.subtitle, t.muted, 18, 11);
-    y = 2.3;
+  if (frame === "sidebar") {
+    const barW = 3.7;
+    const bar = darkSlide ? mixColor(t.bg, t.ink, 0.1) : t.dark;
+    shape({ x: 0, y: 0, w: barW, h: SLIDE_H }, bar);
+    shape({ x: 0.45, y: 0.85, w: 0.8, h: 0.08 }, onDarkAccent(base).accent);
+    one({ x: 0.45, y: 1.1, w: barW - 0.85, h: 2.7 }, slide.title, readable(base.onDark, bar, 7), 30, 16, { heading: true, valign: "top" });
+    if (slide.subtitle && slide.layout !== "quote") one({ x: 0.45, y: 3.9, w: barW - 0.85, h: 1.0 }, slide.subtitle, readable(base.onDarkMuted, bar, 4.5), 16, 10);
+    if (side) { picture(side, { x: 0, y: 5.0, w: barW, h: SLIDE_H - 5.0 }); creditOver(side, { x: 0, y: 5.0, w: barW, h: SLIDE_H - 5.0 }); }
+    L = barW + 0.55;
+    y = 0.8;
+  } else {
+    if (side) {
+      picture(side, { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H });
+      creditOver(side, { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H });
+      right = SLIDE_W - panelW - 0.5;
+    }
+    const titleW = right - L;
+    if (frame === "band") {
+      const bandColor = darkSlide ? mixColor(t.bg, t.ink, 0.12) : t.dark;
+      shape({ x: 0, y: 0, w: side ? SLIDE_W - panelW : SLIDE_W, h: 1.5 }, bandColor);
+      shape({ x: 0, y: 1.5, w: side ? SLIDE_W - panelW : SLIDE_W, h: 0.07 }, t.accent);
+      one({ x: L, y: 0.28, w: titleW, h: 0.95 }, slide.title, readable(base.onDark, bandColor, 7), 32, 18, { heading: true, valign: "middle" });
+      y = 1.95;
+    } else if (frame === "magazine") {
+      one({ x: L, y: 0.35, w: 2, h: 0.35 }, String(index + 1).padStart(2, "0"), readable(t.accent, t.bg, 4.5), 14, 10, { heading: true, valign: "middle" });
+      one({ x: L, y: 0.7, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, valign: "middle" });
+      shape({ x: L, y: 1.72, w: titleW, h: 0.02 }, t.ink);
+      y = 1.95;
+    } else if (frame === "centered") {
+      one({ x: L, y: 0.5, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, align: "center", valign: "middle" });
+      shape({ x: L + titleW / 2 - 0.45, y: 1.5, w: 0.9, h: 0.07 }, t.accent);
+      y = 1.8;
+    } else {
+      if (frame === "split") shape({ x: 0, y: 0.55, w: 0.42, h: 0.95 }, t.accent);
+      else lightMotif(t, shape);
+      one({ x: L, y: 0.55, w: titleW, h: 0.95 }, slide.title, t.ink, 34, 20, { heading: true, valign: "middle" });
+    }
+    if (slide.subtitle && slide.layout !== "quote") {
+      one({ x: L, y: y - 0.2, w: titleW, h: 0.6 }, slide.subtitle, t.muted, 18, 11, { align: frame === "centered" ? "center" : "left" });
+      y += 0.55;
+    }
   }
+  const cw = right - L;
   const h = 6.75 - y;
 
   if (slide.layout === "two_column") {
     const gap = 0.45;
-    const w = slide.columns.length > 1 ? (CONTENT_W - gap) / 2 : CONTENT_W;
+    const w = slide.columns.length > 1 ? (cw - gap) / 2 : cw;
     const inner = w - 0.8;
     const headed = slide.columns.some((column) => column.heading);
     const bodyH = h - (headed ? 1.35 : 0.7);
@@ -474,20 +598,20 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const needed = Math.max(...slide.columns.map((column) => measure(column.bullets, inner, size, { factor: body.w, gap: 12, bullet: true }).height));
     const cardH = Math.min(h, Math.max(3.2, needed + (headed ? 1.6 : 0.9)));
     slide.columns.forEach((column, at) => {
-      const x = M + at * (w + gap);
+      const x = L + at * (w + gap);
       shape({ x, y, w, h: cardH }, t.surface, "round");
       if (headed) one({ x: x + 0.4, y: y + 0.32, w: inner, h: 0.55 }, column.heading, t.accent, 20, 12, { heading: true, valign: "middle" });
       text({ x: x + 0.4, y: y + (headed ? 1.05 : 0.35), w: inner, h: bodyH }, column.bullets.map((item) => ({ text: item, size, color: t.ink, font: t.font, bullet: t.accent })), { gap: 12 });
     });
   } else if (slide.layout === "stats") {
     const gap = 0.4;
-    const w = (CONTENT_W - gap * (slide.stats.length - 1)) / slide.stats.length;
+    const w = (cw - gap * (slide.stats.length - 1)) / slide.stats.length;
     const cardH = Math.min(h, slide.stats.some((item) => item.label.length > 40) ? 3.8 : 3);
     const top = y + (h - cardH) / 2.6;
     const size = Math.min(...slide.stats.map((item) => fit([item.value || "0"], w - 0.5, 1.2, 54, 18, { factor: headFactor })));
     const labelSize = Math.min(...slide.stats.map((item) => fit([item.label], w - 0.5, cardH - 2.1, 20, 9, { factor: body.w })));
     slide.stats.forEach((item, at) => {
-      const x = M + at * (w + gap);
+      const x = L + at * (w + gap);
       shape({ x, y: top, w, h: cardH }, t.surface, "round");
       text({ x: x + 0.25, y: top + 0.45, w: w - 0.5, h: 1.2 }, [{ text: item.value, size, color: t.accent, font: t.headingFont, bold: t.headingFont !== "impact" }], { align: "center", valign: "middle" });
       text({ x: x + 0.25, y: top + 1.8, w: w - 0.5, h: cardH - 2.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font }], { align: "center" });
@@ -497,16 +621,16 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const rowH = Math.min(1.25, (h - gap * (slide.steps.length - 1)) / slide.steps.length);
     const dot = Math.min(0.6, rowH - 0.2);
     const labelW = 3.5;
-    const x = M + 0.25 + dot + 0.3;
+    const x = L + 0.25 + dot + 0.3;
     const detailX = x + labelW + 0.3;
-    const detailW = M + CONTENT_W - 0.3 - detailX;
+    const detailW = L + cw - 0.3 - detailX;
     const labelSize = Math.min(...slide.steps.map((item) => fit([item.label], item.detail ? labelW : labelW + detailW, rowH - 0.15, 20, 10, { factor: body.wb })));
     const detailSize = Math.min(...slide.steps.map((item) => fit([item.detail], detailW, rowH - 0.15, 17, 9, { factor: body.w })));
     slide.steps.forEach((item, at) => {
       const top = y + at * (rowH + gap);
-      shape({ x: M, y: top, w: CONTENT_W, h: rowH }, t.surface, "round");
-      shape({ x: M + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, t.accent, t.corners === "square" ? "rect" : "circle");
-      text({ x: M + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, [{ text: String(at + 1), size: 16, color: readable(t.bg, t.accent, 3), font: t.headingFont, bold: true }], { align: "center", valign: "middle" });
+      shape({ x: L, y: top, w: cw, h: rowH }, t.surface, "round");
+      shape({ x: L + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, t.accent, t.corners === "square" ? "rect" : "circle");
+      text({ x: L + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, [{ text: String(at + 1), size: 16, color: readable(t.bg, t.accent, 3), font: t.headingFont, bold: true }], { align: "center", valign: "middle" });
       text({ x, y: top + 0.05, w: item.detail ? labelW : labelW + detailW, h: rowH - 0.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font, bold: true }], { valign: "middle" });
       text({ x: detailX, y: top + 0.05, w: detailW, h: rowH - 0.1 }, [{ text: item.detail, size: detailSize, color: t.muted, font: t.font }], { valign: "middle" });
     });
@@ -514,7 +638,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     // Side by side, each with an accent edge, a heading and a few lines.
     const cards = slide.steps.slice(0, 4);
     const gap = 0.35;
-    const w = (CONTENT_W - gap * (cards.length - 1)) / cards.length;
+    const w = (cw - gap * (cards.length - 1)) / cards.length;
     const inner = w - 0.6;
     const heads = cards.map((item) => (t.upper ? item.label.toUpperCase() : item.label));
     const headSize = Math.min(...heads.map((value) => fit([value || "x"], inner, 0.95, 22, 12, { factor: headFactor })));
@@ -524,43 +648,43 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const cardH = Math.min(h, Math.max(3.6, needed + 2));
     const top = y + (h - cardH) / 2.5;
     cards.forEach((item, at) => {
-      const x = M + at * (w + gap);
+      const x = L + at * (w + gap);
       shape({ x, y: top, w, h: cardH }, t.surface, "round");
       shape({ x, y: top, w, h: 0.09 }, at % 2 ? t.accent2 : t.accent);
       text({ x: x + 0.3, y: top + 0.45, w: inner, h: 0.95 }, [{ text: heads[at], size: headSize, color: t.ink, font: t.headingFont, bold: t.headingFont !== "impact" }], { valign: "top" });
       text({ x: x + 0.3, y: top + 1.55, w: inner, h: cardH - 1.8 }, [{ text: item.detail, size: textSize, color: t.muted, font: t.font }]);
     });
   } else if (slide.layout === "quote") {
-    shape({ x: M, y: 2, w: CONTENT_W, h: 4.4 }, t.surface, "round");
-    shape({ x: M + 0.6, y: 2.6, w: 0.09, h: 3.2 }, t.accent);
-    one({ x: M + 1.05, y: 2.6, w: CONTENT_W - 1.8, h: 2.4 }, slide.quote, t.ink, 30, 14, { italic: true, valign: "middle" });
-    one({ x: M + 1.05, y: 5.2, w: CONTENT_W - 1.8, h: 0.6 }, slide.attribution, t.muted, 18, 11, { valign: "middle" });
+    shape({ x: L, y: 2, w: cw, h: 4.4 }, t.surface, "round");
+    shape({ x: L + 0.6, y: 2.6, w: 0.09, h: 3.2 }, t.accent);
+    one({ x: L + 1.05, y: 2.6, w: cw - 1.8, h: 2.4 }, slide.quote, t.ink, 30, 14, { italic: true, valign: "middle" });
+    one({ x: L + 1.05, y: 5.2, w: cw - 1.8, h: 0.6 }, slide.attribution, t.muted, 18, 11, { valign: "middle" });
   } else if (slide.layout === "chart") {
     // The chart sits on a card; a few takeaways, when there are any, go beside it.
     const side = slide.bullets.length ? 4.1 : 0;
-    const cardX = M + (side ? side + 0.4 : 0);
-    const cardW = CONTENT_W - (side ? side + 0.4 : 0);
+    const cardX = L + (side ? side + 0.4 : 0);
+    const cardW = cw - (side ? side + 0.4 : 0);
     shape({ x: cardX, y, w: cardW, h }, t.surface, "round");
     // Read again: while it is being edited the chart may be half typed.
     const chart = slide.chart ? normalizeChart(slide.chart) : null;
     if (chart) elements.push({ kind: "chart", chart, dark: luminance(t.surface) < 0.25, surface: t.surface, ink: t.ink, muted: t.muted, x: cardX + 0.3, y: y + 0.25, w: cardW - 0.6, h: h - 0.5 });
     else one({ x: cardX + 0.4, y: y + 0.4, w: cardW - 0.8, h: h - 0.8 }, "Add the chart's numbers in the editor.", t.muted, 18, 11, { align: "center", valign: "middle" });
-    if (side) bullets({ x: M, y: y + 0.15, w: side, h: h - 0.15 }, slide.bullets, t.ink, 24, 12);
-  } else if (slide.layout === "image" && slide.image) {
-    const boxW = slide.bullets.length ? 6.4 : CONTENT_W;
+    if (side) bullets({ x: L, y: y + 0.15, w: side, h: h - 0.15 }, slide.bullets, t.ink, 24, 12);
+  } else if (slide.layout === "image" && slide.image && !side) {
+    const boxW = slide.bullets.length ? Math.min(6.4, cw * 0.55) : cw;
     const credit = slide.image.credit ? 0.35 : 0;
     const scale = Math.min(boxW / slide.image.width, (h - 0.1 - credit) / slide.image.height);
     const w = slide.image.width * scale;
     const imageH = slide.image.height * scale;
-    const left = SLIDE_W - M - boxW;
+    const left = L + cw - boxW;
     const top = slide.bullets.length ? y + 0.1 : y + (h - credit - imageH) / 2;
     elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, fit: "contain", aspect: slide.image.height / slide.image.width, x: left + (boxW - w) / 2, y: top, w, h: imageH });
     if (slide.image.credit) one({ x: left + (boxW - w) / 2, y: top + imageH + 0.05, w, h: 0.3 }, slide.image.credit, t.muted, 10, 8, { valign: "middle" });
-    if (slide.bullets.length) bullets({ x: M, y: y + 0.1, w: CONTENT_W - boxW - 0.5, h: h - 0.1 }, slide.bullets, t.ink, 20, 10);
+    if (slide.bullets.length) bullets({ x: L, y: y + 0.1, w: cw - boxW - 0.5, h: h - 0.1 }, slide.bullets, t.ink, 20, 10);
   } else {
-    bullets({ x: M, y: y + 0.15, w: CONTENT_W, h: h - 0.15 }, slide.bullets, t.ink, 28, 10);
+    bullets({ x: L, y: y + 0.15, w: cw, h: h - 0.15 }, slide.bullets, t.ink, 28, 10);
   }
-  pageNumber(t.muted);
+  pageNumber(t.muted, right - 0.8);
   return { background: t.bg, elements };
 }
 
@@ -576,8 +700,28 @@ function onDarkAccent(t: DeckStyle) {
 /** Bar heights for the equalizer pattern: fixed, so every render of a slide matches. */
 const LEVELS = [0.42, 0.7, 0.3, 0.86, 0.58, 1, 0.5, 0.78, 0.36, 0.64, 0.46];
 
-/** The style's pattern on the right of a dark slide (x from about 7.6 to the edge). */
-function darkMotif(t: DeckStyle, shape: DrawShape) {
+/** The content-slide colors of a dark canvas: the dark background, light text, visible accents. */
+function darkCanvas(t: DeckStyle): DeckStyle {
+  const bg = t.dark;
+  const surface = mixColor(bg, t.onDark, 0.08);
+  const { accent, accent2 } = onDarkAccent(t);
+  return { ...t, bg, surface, ink: readable(t.onDark, surface, 7), muted: readable(t.onDarkMuted, surface, 4.5), accent: readable(accent, surface, 3), accent2 };
+}
+
+/** Text that reads on a fill of `color`: white, or the style's dark color, whichever stands out more. */
+function onColor(color: string, dark: string) {
+  return contrastRatio("FFFFFF", color) >= contrastRatio(dark, color) ? readable("FFFFFF", color, 4.5) : readable(dark, color, 4.5);
+}
+
+/** The style's pattern on the right of a dark slide; `fade` (0 to 1) sinks it toward the background. */
+function darkMotif(t: DeckStyle, shape: DrawShape, fade = 0) {
+  drawDarkMotif(t, fade ? (box, fill, kind, opacity) => shape(box, mixColor(fill, t.dark, fade), kind, opacity) : shape);
+}
+
+/** Wave rows and stripe offsets: fixed, so every render matches. */
+const OFFSETS = [0, 1.3, 0.45, 2.1, 0.9, 1.7, 0.2, 1.05, 2.4, 0.6];
+
+function drawDarkMotif(t: DeckStyle, shape: DrawShape) {
   const faint = mixColor(t.dark, t.accent, 0.28);
   switch (t.motif) {
     case "circles":
@@ -638,6 +782,35 @@ function darkMotif(t: DeckStyle, shape: DrawShape) {
       shape({ x: 11.4 - 0.5, y: 3.75 - 0.5, w: 1, h: 1 }, t.accent, "circle");
       shape({ x: 12.4, y: 0.9, w: 0.4, h: 0.4 }, t.accent2, "circle");
       return;
+    case "stripes":
+      // Bars of different lengths running off the right edge.
+      OFFSETS.forEach((offset, at) => shape({ x: 8.0 + offset, y: 0.45 + at * 0.68, w: SLIDE_W - 8.0 - offset, h: 0.34 }, at % 3 === 0 ? t.accent : at % 3 === 1 ? faint : t.accent2));
+      return;
+    case "blocks": {
+      // A grid of colored panels, Mondrian style, with dark gaps between.
+      const g = 0.1;
+      for (const [x, y, w, h, color] of [[8.0, 0, 2.6, 3.2, t.accent], [10.6 + g, 0, 2.63 - g, 1.55, t.accent2], [10.6 + g, 1.55 + g, 2.63 - g, 1.65 - g, faint], [8.0, 3.2 + g, 1.6, 4.3 - g, faint], [9.6 + g, 3.2 + g, 3.73 - g, 2.3, t.accent], [9.6 + g, 5.5 + 2 * g, 1.8, 2.0 - 2 * g, t.accent2], [11.4 + 2 * g, 5.5 + 2 * g, 1.93 - 2 * g, 2.0 - 2 * g, faint]] as const) {
+        shape({ x, y, w, h }, color);
+      }
+      return;
+    }
+    case "arcs":
+      // Rings spreading from the bottom-right corner.
+      [5.6, 4.6, 3.6, 2.6, 1.6].forEach((r, at) => shape({ x: SLIDE_W - r, y: SLIDE_H - r, w: r * 2, h: r * 2 }, at % 2 ? t.dark : at === 4 ? t.accent2 : mixColor(t.dark, t.accent, 0.4 + at * 0.15), "circle"));
+      return;
+    case "halftone":
+      // Dots that grow toward the right edge.
+      for (let row = 0; row < 12; row++) for (let col = 0; col < 10; col++) {
+        const size = 0.04 + col * 0.034;
+        shape({ x: 8.1 + col * 0.52 + (0.26 - size / 2), y: 0.35 + row * 0.6 + (0.26 - size / 2), w: size, h: size }, (row + col) % 9 === 0 ? t.accent2 : t.accent, "circle");
+      }
+      return;
+    case "waves":
+      // Rolling hills of overlapping circles along the bottom.
+      [[5.3, faint, 0], [5.9, t.accent2, 0.6], [6.5, t.accent, 0.2]].forEach(([y, color, shift]) => {
+        for (let x = 6.6 - (shift as number); x < SLIDE_W + 0.5; x += 1.5) shape({ x, y: y as number, w: 2.0, h: 2.0 }, color as string, "circle");
+      });
+      return;
     default:
       return;
   }
@@ -665,6 +838,24 @@ function lightMotif(t: DeckStyle, shape: DrawShape) {
       return;
     case "band":
       shape({ x: 0, y: 0, w: SLIDE_W, h: 0.2 }, t.accent);
+      return;
+    case "stripes":
+      [[0.9, t.accent], [0.55, t.accent2], [0.3, t.accent]].forEach(([w, color], at) => shape({ x: SLIDE_W - (w as number), y: 0.25 + at * 0.16, w: w as number, h: 0.08 }, color as string));
+      return;
+    case "blocks":
+      shape({ x: SLIDE_W - 0.75, y: 0, w: 0.45, h: 0.3 }, t.accent);
+      shape({ x: SLIDE_W - 0.25, y: 0, w: 0.25, h: 0.3 }, t.accent2);
+      shape({ x: SLIDE_W - 0.75, y: 0.36, w: 0.75, h: 0.12 }, t.accent2 === t.accent ? t.muted : t.accent);
+      return;
+    case "arcs":
+      shape({ x: -0.6, y: -0.6, w: 1.2, h: 1.2 }, t.accent, "circle");
+      shape({ x: -0.3, y: -0.3, w: 0.6, h: 0.6 }, t.bg, "circle");
+      return;
+    case "halftone":
+      for (let at = 0; at < 6; at++) shape({ x: M + at * 0.2, y: 7.18 - at * 0.012, w: 0.05 + at * 0.025, h: 0.05 + at * 0.025 }, t.accent, "circle");
+      return;
+    case "waves":
+      for (let x = -0.4; x < 2.2; x += 0.55) shape({ x, y: 7.25, w: 0.7, h: 0.7 }, t.accent, "circle");
       return;
     case "none":
       return;

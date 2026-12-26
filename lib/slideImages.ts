@@ -241,13 +241,53 @@ type CommonsPage = { title?: string; imageinfo?: Array<{ thumburl?: string; mime
  * A freely licensed photo of something real (a place, a product, a building, a kind of object)
  * from Wikimedia Commons, stored with its credit. Null when nothing suitable turns up.
  */
+/**
+ * A freely licensed photo for a slide: first from Openverse (millions of openly licensed photos,
+ * from Flickr, Wikimedia and museums), then from Wikimedia Commons. Credited; null when none suits.
+ */
 export async function findPhoto(query: string, timeoutMs = 15_000): Promise<SlideImage | null> {
+  const each = Math.max(5_000, Math.floor(timeoutMs / 2));
+  return (await openversePhoto(query, each)) ?? (await commonsPhoto(query, each));
+}
+
+type OpenverseResult = { url?: string; title?: string; creator?: string; license?: string; license_version?: string; source?: string; width?: number; height?: number; filetype?: string };
+
+async function openversePhoto(query: string, timeoutMs: number): Promise<SlideImage | null> {
+  const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!search) return null;
+  const headers = { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" };
+  try {
+    const api = new URL("https://api.openverse.org/v1/images/");
+    // Credit-only licenses (CC BY), no rights reserved (CC0) and public domain; wide photos.
+    for (const [key, value] of Object.entries({ q: search, license: "by,cc0,pdm", page_size: "20", mature: "false" })) api.searchParams.set(key, value);
+    const response = await fetch(api, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { results?: OpenverseResult[] };
+    // Landscape photos first: they suit slides best.
+    const results = (data.results ?? []).sort((a, b) => Number((b.width ?? 0) >= (b.height ?? 1) * 1.2) - Number((a.width ?? 0) >= (a.height ?? 1) * 1.2));
+    for (const item of results.slice(0, 8)) {
+      if (!item.url || !/^https:\/\//.test(item.url) || (item.width ?? 0) < 900 || (item.filetype && !/^(jpe?g|png)$/i.test(item.filetype))) continue;
+      const file = await fetch(item.url, { headers, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+      if (!file?.ok || Number(file.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) continue;
+      const found = usable(Buffer.from(await file.arrayBuffer()));
+      if (!found) continue;
+      const license = item.license === "pdm" ? "Public domain" : `${(item.license ?? "").toUpperCase().replace(/^BY$/, "CC BY")}${item.license === "cc0" ? "" : ` ${item.license_version ?? ""}`}`.trim();
+      const where = item.source ? ` via ${item.source.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : " via Openverse";
+      return storeSlideImage(found, plain(item.title) || search, `Photo: ${item.creator ? `${plain(item.creator).slice(0, 60)}, ` : ""}${license}${where}`);
+    }
+  } catch (error) {
+    console.warn("[SlideImages] Openverse search failed:", error instanceof Error ? error.message : error);
+  }
+  return null;
+}
+
+async function commonsPhoto(query: string, timeoutMs: number): Promise<SlideImage | null> {
   const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
   if (!search) return null;
   const headers = { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" };
   try {
     const api = new URL("https://commons.wikimedia.org/w/api.php");
-    for (const [key, value] of Object.entries({ action: "query", format: "json", generator: "search", gsrsearch: `filetype:bitmap ${search}`, gsrnamespace: "6", gsrlimit: "8", prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "1600" })) {
+    for (const [key, value] of Object.entries({ action: "query", format: "json", generator: "search", gsrsearch: `filetype:bitmap ${search}`, gsrnamespace: "6", gsrlimit: "15", prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "1600" })) {
       api.searchParams.set(key, value);
     }
     type Answer = { query?: { pages?: Record<string, CommonsPage & { index?: number }> }; error?: { code?: string } };
@@ -302,14 +342,26 @@ export async function generateIllustration(prompt: string, options: { userId?: s
   const description = prompt.replace(/\s+/g, " ").trim().slice(0, 600);
   if (!description || !imageGenerationAvailable()) return null;
   const base = (process.env.OPENAI_IMAGE_BASE_URL || process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
-  const model = process.env.OPENAI_IMAGE_MODEL || "gpt-image-1";
+  const request = `${options.style ? `Illustration for a presentation slide. Style: ${options.style.slice(0, 300)}. Strong composition with some empty space.` : ILLUSTRATION_STYLE} ${ILLUSTRATION_RULES}\n\nSubject: ${description}`;
+  const deadline = Date.now() + (options.timeoutMs ?? 60_000);
+  const ask = (model: string) => fetch(`${base}/images/generations`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY!.trim()}`, "Content-Type": "application/json" },
+    // DALL-E 3 takes its own sizes and returns the picture only when asked for base64.
+    body: JSON.stringify(model === "dall-e-3"
+      ? { model, prompt: request, size: "1792x1024", quality: "standard", response_format: "b64_json", n: 1 }
+      : { model, prompt: request, size: "1536x1024", quality: "medium", n: 1 }),
+    signal: AbortSignal.timeout(Math.max(5_000, deadline - Date.now())),
+  });
+  let model = process.env.OPENAI_IMAGE_MODEL || "gpt-image-1";
   try {
-    const response = await fetch(`${base}/images/generations`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY!.trim()}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, prompt: `${options.style ? `Illustration for a presentation slide. Style: ${options.style.slice(0, 300)}. Strong composition with some empty space.` : ILLUSTRATION_STYLE} ${ILLUSTRATION_RULES}\n\nSubject: ${description}`, size: "1536x1024", quality: "medium", n: 1 }),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
-    });
+    let response = await ask(model);
+    // The newest model needs a verified organization; an account without one still has DALL-E 3.
+    if ([400, 403, 404].includes(response.status) && model !== "dall-e-3" && deadline - Date.now() > 15_000) {
+      console.warn("[SlideImages] illustration model refused:", model, response.status, (await response.text().catch(() => "")).slice(0, 200));
+      model = "dall-e-3";
+      response = await ask(model);
+    }
     const data = (await response.json().catch(() => ({}))) as { data?: Array<{ b64_json?: string }>; usage?: { input_tokens?: number; output_tokens?: number } };
     const { logAiRunInBackground } = await import("@/lib/aiRuns");
     void logAiRunInBackground(

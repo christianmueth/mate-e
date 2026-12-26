@@ -39,12 +39,12 @@ A chart is ${CHART_FORMAT}`;
 
 /** Where pictures go; shared by the writer, the reviewer and the editor. */
 const IMAGE_FORMAT = `- "image": title, image (a picture's number), bullets (0 to 4). With bullets, the picture sits beside them; with none, a found photo or illustration fills the whole slide behind the title (a cinematic moment).
-The "title", "section", "closing" and "quote" slides can also take "image": <number>: on title, section and closing slides the picture fills the right side; on a quote slide it sits beside the quote.
+Every other slide can also take "image": <number>: on title, section and closing slides the picture fills the right side; on a quote slide it sits beside the quote; on bullets, cards, stats, steps, two_column and chart slides it fills a panel at the side (keep those to 3 cards or stats). So pictures can go almost anywhere: use them generously, on at least half the slides.
 Every slide other than "title" and "section" needs real content below its title; never a slide with only a title.`;
 
 /** How a model describes a deck's look; shared by the planner and the editor. */
-const STYLE_FORMAT = `"style": a look designed for THIS deck: {"label": "a 1 to 3 word name", "bg": content slides' background, "surface": cards on it, "ink": text, "muted": secondary text, "accent": the signature color (bullets, big numbers, highlights), "accent2": a second accent, "dark": title and section slides' background, "onDark": text on it, "onDarkMuted": secondary text on it (all colors "#RRGGBB"), "headingFont" and "font": each one of arial, trebuchet, verdana, georgia, palatino, consolas, courier, impact, "motif": the pattern on title slides, one of circles, grid, equalizer, brackets (viewfinder corners), dots, band, rings, none, "corners": "round" or "square", "upper": true for capital-letter headings, "imageStyle": how its illustrations should look (palette, mood, medium)}.
-Design it from the subject, audience and tone, so the deck feels made for its topic: techno, music or nightlife: near-black backgrounds, neon cyan, magenta or acid green accents, consolas or impact headings in capitals, grid or equalizer, square corners. Tech or AI: dark navy or black, electric blue or violet, grid, dots or brackets. Finance or law: white and deep navy or charcoal, georgia or palatino, band or none. Food, travel or hospitality: warm cream, terracotta, olive, georgia, rings or circles. Wellness or nature: soft greens and stone, trebuchet or palatino, rings. Kids or education: bright friendly colors, trebuchet, dots, round corners. Luxury or fashion: black, ivory and gold, palatino in capitals, brackets or none. Use the user's or the brand's colors when the material names them. "bg" may be dark (then "ink" is light). Keep text easy to read on its background.`;
+const STYLE_FORMAT = `"style": a look designed for THIS deck: {"label": "a 1 to 3 word name", "bg": content slides' background, "surface": cards on it, "ink": text, "muted": secondary text, "accent": the signature color (bullets, big numbers, highlights), "accent2": a second accent, "dark": title and section slides' background, "onDark": text on it, "onDarkMuted": secondary text on it (all colors "#RRGGBB"), "headingFont" and "font": each one of arial, trebuchet, verdana, georgia, palatino, consolas, courier, impact, "motif": the pattern on title slides, one of circles, grid, equalizer, brackets (viewfinder corners), dots, band, rings, stripes, blocks (Mondrian-like panels), arcs (rings from a corner), halftone, waves, none, "frame": how slides are arranged, one of classic (title top left), centered (titles centered, pattern faded behind the title slide), sidebar (a colored panel down the left holds each slide's title), band (titles in a colored band across the top; the title slide's title on a wide band of the accent color), magazine (light title slides with a thin rule and a huge title, numbered kickers above slide titles), split (title slides half accent color), "canvas": "light" (content slides on "bg"), "dark" (on "dark") or "alternate" (every other content slide dark, for rhythm), "corners": "round" or "square", "upper": true for capital-letter headings, "imageStyle": how its illustrations should look (palette, mood, medium)}.
+Make it bold and unmistakably about THIS topic, so two decks on different subjects never look alike; never default to white with a teal accent. Pick the frame, canvas and motif as deliberately as the colors. For example: techno, music or nightlife: near-black, neon cyan, magenta or acid green, impact or consolas capitals, equalizer, grid or halftone, band or sidebar, dark canvas, square corners. Tech, AI or engineering: deep navy or black, electric blue or violet, grid, brackets or dots, sidebar or band. Finance, law or consulting: ivory or white with deep navy, oxblood or forest, georgia or palatino, magazine or classic, band, stripes or none. Food, travel or hospitality: warm cream, terracotta, saffron, olive, georgia or trebuchet, waves, arcs or rings, centered or split. Wellness or nature: sage, stone, clay, palatino or trebuchet, waves or rings, centered, alternate canvas. Kids, education or community: bright primaries, trebuchet or verdana, blocks or dots, split, round corners. Art, fashion, luxury or architecture: black, ivory, gold or a single vivid color, palatino or georgia capitals, magazine, stripes, blocks or none. Startups and pitches: one vivid signature color on dark or light, impact or trebuchet, split or band, blocks, arcs or halftone. Use the user's or the brand's colors when the material names them. "bg" may be dark (then "ink" is light). Keep text easy to read on its background.`;
 
 /** What makes a deck good; shared by the writer and the reviewer. */
 const QUALITY_RULES = `What a good deck is:
@@ -56,6 +56,7 @@ const QUALITY_RULES = `What a good deck is:
 - A confident, human voice in the plan's tone, with concrete verbs and nouns. No buzzwords (leverage, synergy, seamless, robust, cutting-edge, innovative, unlock, empower, game-changer, revolutionize, in today's fast-paced world).
 - When the material is an existing slideshow ("Slide 1: ...", "Slide 2: ..."), it is the user's sample to build on: keep its structure where it works, carry over every substantive fact, figure, name, table and example, reuse its pictures on the slides about the same things, and make the new deck fuller and sharper than it: at least as many content slides, never thinner.
 - Never invent names, figures, quotes, dates or prices. Facts come from the material, the project, the files or the cited research (cite as [n] at the end of the line that uses it); write a [placeholder] where one is needed.
+- Don't write a Sources, References or Bibliography slide: one is added for you from the [n] citations.
 - Plain text only: no Markdown, HTML or emoji. Write in the material's language.`;
 
 const BUILDER_RULES = `You are Mate-E, writing a presentation the user can present as it is, to real people, about their real work. You get a plan with a slide-by-slide outline, their material (notes, a document or slideshow, pictures, instructions), facts about their project and its files, and sometimes web research. If part of the material says what the presentation should be (audience, length, angle, tone), follow that and don't put the instruction on a slide.
@@ -98,7 +99,7 @@ const PLANNER_RULES = `You plan a presentation before it is written. Read the us
  "visuals": [{"for": "the outline slide it is for (its title)", "kind": "photo" or "illustration", "query": "photo only: 2 to 5 words naming a real thing someone could photograph (a city, a building, a product type, a landscape, an object)", "prompt": "one concrete sentence describing an illustration of the idea"}],
  ${STYLE_FORMAT}}
 The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. No two slides make the same point; no agenda, recap or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise 8 to 14 slides.
-Visuals: enough that about every other slide has a picture, counting the user's own (3 to 6 when they gave none, fewer when they did). Prefer a photo of a real thing the deck is about; an illustration for abstract ideas. Every visual has a "prompt", so an illustration can stand in when no photo is found. Never ask for a photo of a specific private person, a logo or a screenshot.`;
+Visuals: enough that at least half the slides have a picture, counting the user's own (5 to 8 when they gave none, fewer when they did); give most outline slides a picture. Prefer a photo of a real thing the deck is about; an illustration for abstract ideas. Every visual has a "prompt", so an illustration can stand in when no photo is found. Never ask for a photo of a specific private person, a logo or a screenshot.`;
 
 /** As many sources as the closing Sources slide can list. */
 const MAX_SOURCES = 8;
@@ -150,7 +151,7 @@ async function planDeck(material: string, context: string, pictures: string[], r
   const data = parseObject(result.content);
   if (!data) return null;
   const record = (item: unknown) => (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
-  const visuals = (Array.isArray(data.visuals) ? data.visuals : []).slice(0, 6).map((item) => {
+  const visuals = (Array.isArray(data.visuals) ? data.visuals : []).slice(0, 8).map((item) => {
     const raw = record(item);
     return { for: str(raw.for, 120), kind: raw.kind === "photo" ? ("photo" as const) : ("illustration" as const), query: str(raw.query, 80), prompt: str(raw.prompt, 400) };
   }).filter((item) => item.query || item.prompt);
@@ -252,6 +253,16 @@ export async function buildPresentation(input: {
   const sources: Source[] = (input.findings?.sources ?? []).slice(0, MAX_SOURCES);
   const findings: string[] = input.findings?.answer ? [input.findings.answer] : [];
   const found: LabelledImage[] = [];
+  // Pictures still being made when the writing starts.
+  let lateTasks: Array<Promise<LabelledImage | null>> = [];
+  const collectLate = async (waitMs: number) => {
+    const done: LabelledImage[] = [];
+    if (!lateTasks.length) return done;
+    const tracked = lateTasks.map((task) => task.then((value) => { if (value) done.push(value); }, () => undefined));
+    lateTasks = [];
+    await Promise.race([Promise.all(tracked), new Promise((resolve) => setTimeout(resolve, Math.max(0, waitMs)))]);
+    return [...done];
+  };
   const gatherMs = Math.min(50_000, left() - (review ? 150_000 : 50_000));
   if (plan && gatherMs > 10_000 && input.userId) {
     const userId = input.userId;
@@ -260,19 +271,27 @@ export async function buildPresentation(input: {
     const questions = input.research === false || input.findings ? [] : plan.research;
     // Fewer new pictures when the user brought their own; a limited number of paid illustrations.
     const own = attached.length + fromFile.length;
-    const visuals = input.visuals === false ? [] : plan.visuals.slice(0, own >= 6 ? 1 : own >= 3 ? 3 : 6);
+    const visuals = input.visuals === false ? [] : plan.visuals.slice(0, own >= 6 ? 3 : own >= 3 ? 5 : 8);
     let illustrationsLeft = maxIllustrations();
     const imageStyle = plan.style?.imageStyle;
-    const [answers, pictures] = await Promise.all([
-      Promise.all(questions.map((question) => researchWeb(question, { userId, projectId: input.projectId, context: input.context, trigger: run.trigger, timeoutMs: gatherMs }).catch(() => null))),
-      Promise.all(visuals.map(async (visual) => {
-        const photo = visual.kind === "photo" && visual.query ? await findPhoto(visual.query, Math.min(15_000, gatherMs)) : null;
-        const canDraw = Boolean(visual.prompt) && illustrationsLeft > 0;
-        if (!photo && canDraw) illustrationsLeft--;
-        const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId, projectId: input.projectId, timeoutMs: gatherMs, style: imageStyle }) : null);
-        return image ? { image, label: `${photo ? "a photo" : "an illustration"} found for "${visual.for || "the deck"}": ${photo ? image.alt : visual.prompt}`, mustUse: false } : null;
-      })),
-    ]);
+    // Illustrations can take a minute or more: they may keep going while the slides are written,
+    // and whatever is ready by the review (or the end) still goes in the deck.
+    const drawMs = Math.max(20_000, Math.min(120_000, left() - (review ? 75_000 : 25_000)));
+    const gatherStart = Date.now();
+    const tasks = visuals.map(async (visual): Promise<LabelledImage | null> => {
+      // Photos are free: look for one even when an illustration was planned, then draw if none fits.
+      const photo = visual.query ? await findPhoto(visual.query, Math.min(16_000, gatherMs)).catch(() => null) : null;
+      const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0;
+      if (canDraw) illustrationsLeft--;
+      const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId, projectId: input.projectId, timeoutMs: drawMs - (Date.now() - gatherStart), style: imageStyle }).catch(() => null) : null);
+      return image ? { image, label: `${photo ? "a photo" : "an illustration"} for "${visual.for || "the deck"}": ${photo ? image.alt : visual.prompt}`, mustUse: false } : null;
+    });
+    const ready: Array<LabelledImage | null | undefined> = tasks.map(() => undefined);
+    tasks.forEach((task, at) => task.then((value) => { ready[at] = value; }, () => { ready[at] = null; }));
+    const answers = await Promise.all(questions.map((question) => researchWeb(question, { userId, projectId: input.projectId, context: input.context, trigger: run.trigger, timeoutMs: gatherMs }).catch(() => null)));
+    await Promise.race([Promise.all(tasks), new Promise((resolve) => setTimeout(resolve, Math.max(0, gatherMs - (Date.now() - gatherStart))))]);
+    const pictures = ready.filter((item): item is LabelledImage | null => item !== undefined);
+    lateTasks = tasks.filter((_, at) => ready[at] === undefined);
     // Number every source once across the questions, so [n] means the same thing on every slide
     // (at most 8, as many as the Sources slide lists).
     answers.forEach((answer, at) => {
@@ -323,14 +342,19 @@ export async function buildPresentation(input: {
   let title = data.title;
 
   // 4. The editor's pass, when there's time: it returns the whole improved deck, or the draft stays.
+  const late = await collectLate(review ? Math.min(25_000, left() - 60_000) : Math.min(20_000, left() - 3_000));
+  found.push(...late);
   if (review && left() > 55_000) {
-    const reviewImages = [...images];
+    const reviewImages = [...images, ...late.map((item) => item.image)];
     const draft = JSON.stringify({ title, slides: slidesForPrompt(presentation, reviewImages) });
+    const reviewPictures = late.length
+      ? `${pictureList || "Pictures, numbered from 1:"}\n${late.map((item, at) => `${images.length + at + 1}. ${item.label} (new: not in the draft yet; put it on the slide it was made for)`).join("\n")}`
+      : pictureList;
     const checked = await callWriter(
       [
         { role: "system", content: REVIEW_RULES },
         ...contextMessage,
-        { role: "user", content: [planText, pictureList, `Material:\n\n${input.material.slice(0, 30_000) || "(only the pictures)"}`, research, `Draft deck:\n${draft}`].filter(Boolean).join("\n\n") },
+        { role: "user", content: [planText, reviewPictures, `Material:\n\n${input.material.slice(0, 30_000) || "(only the pictures)"}`, research, `Draft deck:\n${draft}`].filter(Boolean).join("\n\n") },
       ],
       12_000,
       0.4,
@@ -356,8 +380,12 @@ export async function buildPresentation(input: {
     const at = presentation.slides.at(-1)?.layout === "closing" ? presentation.slides.length - 1 : presentation.slides.length;
     presentation.slides.splice(at, 0, ...extra);
   }
-  // The sources the slides cite, last.
+  // The sources the slides cite, last, on one slide: a Sources or References slide the model wrote
+  // is replaced by it (or, without citations of ours, only the first of those is kept).
   const cited = sources.filter((_, at) => presentationText(presentation!).includes(`[${at + 1}]`));
+  const sourceSlide = (slide: { title: string }, at: number) => at > 0 && /^(sources?|references?|bibliography|works cited|citations?|further reading)\b/i.test(slide.title.trim());
+  const firstSourceSlide = presentation.slides.findIndex(sourceSlide);
+  presentation.slides = presentation.slides.filter((slide, at) => !sourceSlide(slide, at) || (!cited.length && at === firstSourceSlide));
   if (cited.length) {
     const list = sources.map((source, at) => `[${at + 1}] ${source.title}: ${source.url}`);
     presentation.slides.push(...(normalizePresentation({ slides: [{ layout: "bullets", title: "Sources", bullets: list }] })?.slides ?? []));
@@ -393,8 +421,11 @@ export function placeUnusedPictures(presentation: Presentation, pictures: SlideI
   const lists = slides.filter((slide, at) => at > 0 && slide.layout === "bullets" && slide.bullets.length > 0 && slide.bullets.length <= 4 && !slide.image);
   // Every other short list, so pictures are spread out rather than bunched at the start.
   const spread = [...lists.filter((_, at) => at % 2 === 1), ...lists.filter((_, at) => at % 2 === 0)];
+  // Then the richer layouts, which show a picture in a side panel (when they aren't too full).
+  const rich = slides.filter((slide, at) => at > 0 && !slide.image && (["steps", "two_column", "chart"].includes(slide.layout) || (["cards", "stats"].includes(slide.layout) && (slide.layout === "cards" ? slide.steps.length : slide.stats.length) <= 3)));
+  const richSpread = [...rich.filter((_, at) => at % 2 === 0), ...rich.filter((_, at) => at % 2 === 1)];
   const others = slides.filter((slide, at) => at > 0 && ["closing", "section", "quote"].includes(slide.layout) && !slide.image);
-  for (const slide of [...titleOnly, ...opening, ...spread, ...others]) {
+  for (const slide of [...titleOnly, ...opening, ...spread, ...richSpread, ...others]) {
     const image = unused.shift();
     if (!image) break;
     slide.image = image;
