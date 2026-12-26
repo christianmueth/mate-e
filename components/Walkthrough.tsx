@@ -12,9 +12,9 @@ export const WORKFLOW: WorkflowPhase[] = [
     purpose: "Say what you need",
     icon: "M13 3 5 13h6l-1 8 8-10h-6l1-8Z",
     steps: [
+      { id: "thin-email", title: "Draft an email from a few words", text: "Type a few words, even without a name or a time. Mate-E writes the email without making anything up: what it doesn't know is left as a clear blank, like [day and time], and picking who it's to fills in their name.", clip: "thin", label: "Recording of Mate-E's Write an email: typing \u201cmove our thursday call to next week\u201d, getting a draft with a [day and time] blank, picking Dana from contacts so the greeting says Hi Dana, then filling in Tuesday at 10" },
       { id: "goal", title: "Turn an email into a goal", text: "Dana emails asking for a proposal by Thursday. Mate-E spots her reply, and one sentence makes it a goal with its due date.", clip: "do", label: "Recording of the Mate-E Do page: typing \u201cMake Dana's proposal a goal for Thursday\u201d to the assistant, which adds the goal with its due date" },
       { id: "agent", title: "A background agent takes it from there", text: "Working from your project's context, it builds and manages the plan's goals and writes the documentation, with sources, while you get on with your day.", clip: "agent", label: "Recording of a background job in Mate-E: it searches the web and reads pricing pages, then delivers a document comparing client portal options and suggests next goals" },
-      { id: "thin-email", title: "Draft an email from a few words", text: "Type a few words, even without a name or a time. Mate-E writes the email without making anything up: what it doesn't know is left as a clear blank, like [day and time], and picking who it's to fills in their name.", clip: "thin", label: "Recording of Mate-E's Write an email: typing \u201cmove our thursday call to next week\u201d, getting a draft with a [day and time] blank, picking Dana from contacts so the greeting says Hi Dana, then filling in Tuesday at 10" },
     ],
   },
   {
