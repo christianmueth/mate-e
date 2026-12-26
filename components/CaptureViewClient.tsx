@@ -35,6 +35,10 @@ type InitialBriefing = {
   /** Readable address, /briefings/<slug>. */
   slug?: string;
   createdAt?: string;
+  /** What it is, as the user would call it ("YouTube script"); missing for older captures. */
+  kind?: string | null;
+  /** What went into it (research, pictures, the fact check). */
+  made?: string[];
 };
 
 const SOURCE_LABEL: Record<string, string> = { text: "Text", pdf: "PDF", pptx: "Slides", url: "Link", video: "Video", audio: "Audio", subtitle: "Captions", do: "Do conversation" };
@@ -119,12 +123,12 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
       return;
     }
     try {
-      const data = JSON.parse(storedData) as { notes?: string; title?: string; source?: string; deckId?: string };
+      const data = JSON.parse(storedData) as { notes?: string; title?: string; source?: string; deckId?: string; kind?: string; made?: string[] };
       if (data.deckId) {
         router.replace(captureHref(data.deckId));
         return;
       }
-      setBriefing({ notes: data.notes || "", title: data.title || "Capture", source: data.source || "", deckId: "" });
+      setBriefing({ notes: data.notes || "", title: data.title || "Capture", source: data.source || "", deckId: "", kind: data.kind ?? null, made: Array.isArray(data.made) ? data.made : [] });
     } catch {
       router.replace("/capture");
     } finally {
@@ -310,7 +314,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
                 <Link href="/do#assistant" className="font-medium underline underline-offset-2 hover:text-teal-950">View conversation</Link>
               </p>
             ) : null}
-            <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700"><SectionIcon name="library" />Capture briefing</p>
+            <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-teal-700"><SectionIcon name="library" />{briefing.kind ? `Capture · ${briefing.kind}` : "Capture briefing"}</p>
             {editing ? (
               <input
                 value={draftTitle}
@@ -327,6 +331,7 @@ export default function CaptureViewClient({ initialBriefing }: { initialBriefing
               {briefing.source && SOURCE_LABEL[briefing.source] ? ` · from ${SOURCE_LABEL[briefing.source]}` : ""}
               {briefing.deckId ? "" : " · not saved"}
             </p>
+            {briefing.made?.length && !editing ? <p className="mt-1 text-xs leading-5 text-slate-500 print:hidden">{briefing.made.join(" ")}</p> : null}
             <div className="mt-6 border-t border-teal-100 pt-6">
               {editing ? (
                 <>

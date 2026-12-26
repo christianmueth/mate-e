@@ -265,7 +265,7 @@ export default function CreateForm({
       }
 
       if (!(usingUpload && uploadKind === "video")) {
-        toast.info(slides ? "Building your presentation. This can take up to a minute." : "Preparing your project material...");
+        toast.info(slides ? "Building your presentation. This can take up to a minute." : "Writing it. This can take a minute or two.");
       }
 
       // Route to the appropriate API based on mode
@@ -331,7 +331,7 @@ export default function CreateForm({
         if (data.success && data.notes) {
           // Store briefing content in sessionStorage and redirect to a viewer page
           sessionStorage.setItem("latestStudyNotes", JSON.stringify(data));
-          toast.success("Your capture briefing is ready.");
+          toast.success(data.kind ? `Your ${String(data.kind).toLowerCase()} is ready.` : "Your capture is ready.");
           // Saved captures get a permanent link, so they can be reopened from the Capture briefings list.
           window.location.href = data.deckId ? captureHref(data.deckId, data.slug) : "/capture/latest";
         } else {
@@ -436,8 +436,8 @@ export default function CreateForm({
             <h2 className="text-sm font-semibold text-slate-950">{slides ? "New capture presentation" : "New capture briefing"}</h2>
             <p role="status" className={`mt-0.5 text-sm ${pending ? "ai-shimmer w-fit" : "text-slate-600"}`}>
               {pending
-                ? slides ? "Mate-E is building your slides…" : "Mate-E is turning this into a briefing…"
-                : slides ? "Paste notes, write, or upload a document, spreadsheet or picture. Mate-E builds slides you can edit and download as PowerPoint, with charts where your numbers call for them." : "Paste notes, write, or upload a file, including spreadsheets. Mate-E turns it into a capture briefing you can come back to, with charts where your numbers call for them."}
+                ? slides ? "Mate-E is building your slides…" : "Mate-E is writing it, with research and a fact check. This can take a minute or two…"
+                : slides ? "Paste notes, write, or upload a document, spreadsheet or picture. Mate-E builds slides you can edit and download as PowerPoint, with charts where your numbers call for them." : "Paste notes, write, or upload a file, including spreadsheets, and say what you need: a script, an email, a report, social posts or a briefing. Mate-E writes it from your material, with charts where your numbers call for them."}
             </p>
           </div>
         </div>
@@ -468,7 +468,7 @@ export default function CreateForm({
               rows={12}
               value={captureContent}
               onChange={(e) => setCaptureContent(e.target.value)}
-              placeholder={dropping ? "Let go to attach your file" : slides ? "What should the presentation cover? Paste your notes, and say who it's for or how many slides if you like." : "What do you need to remember? Write, paste, or drop a file here."}
+              placeholder={dropping ? "Let go to attach your file" : slides ? "What should the presentation cover? Paste your notes, and say who it's for or how many slides if you like." : "What do you need? E.g. \"a 60-second video script from these notes\". Write, paste, or drop a file here."}
               className={`block min-h-[280px] w-full rounded-[1.4rem] bg-white px-4 py-4 text-base text-slate-900 outline-none ${dropping ? "ai-drop" : ""}`}
             />
           </div>

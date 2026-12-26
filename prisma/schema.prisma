@@ -526,6 +526,10 @@ model Deck {
   taskId        String?
   /// Readable address for a capture (briefing): /briefings/<slug>, unique per user. Set from the title.
   slug          String?
+  /// What a capture is, as the user would call it ("YouTube script", "Call briefing"); null for older ones.
+  kind          String?
+  /// What went into a capture (research, pictures, the fact check), shown under its title.
+  made          String[]       @default([])
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   cards         Card[]

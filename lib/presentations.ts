@@ -144,7 +144,7 @@ function presentationModel() {
 }
 
 /** A call with the presentation model; when the account can't use that model, once more with the usual one. */
-async function callWriter(messages: Parameters<typeof callLLMResult>[0], maxTokens: number, temperature: number, options: Parameters<typeof callLLMResult>[3] & object) {
+export async function callWriter(messages: Parameters<typeof callLLMResult>[0], maxTokens: number, temperature: number, options: Parameters<typeof callLLMResult>[3] & object) {
   const model = presentationModel();
   const first = await callLLMResult(messages, maxTokens, temperature, { ...options, model });
   if (!first.ok && first.reason === "HTTP_ERROR" && model && [400, 403, 404].includes(first.httpStatus ?? 0) && /model/i.test(first.message ?? "")) {
@@ -206,7 +206,7 @@ async function planAssets(material: string, context: string, pictures: string[],
   };
 }
 
-function parseObject(text: string): Record<string, unknown> | null {
+export function parseObject(text: string): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim());
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;

@@ -158,6 +158,8 @@ export async function findCaptureByKey(userId: string, key: string) {
     slug: true,
     title: true,
     source: true,
+    kind: true,
+    made: true,
     createdAt: true,
     cards: { orderBy: { createdAt: "asc" as const }, take: 1, select: { question: true, answer: true } },
   };
@@ -167,5 +169,5 @@ export async function findCaptureByKey(userId: string, key: string) {
   const card = deck?.cards[0];
   if (!deck || card?.question !== WORKSPACE_BRIEFING_CARD_QUESTION) return null;
   const slug = deck.slug ?? (await assignCaptureSlug(userId, deck.id, deck.title));
-  return { id: deck.id, slug, title: deck.title, source: deck.source, createdAt: deck.createdAt, notes: card.answer };
+  return { id: deck.id, slug, title: deck.title, source: deck.source, kind: deck.kind, made: deck.made, createdAt: deck.createdAt, notes: card.answer };
 }

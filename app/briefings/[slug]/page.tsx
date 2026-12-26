@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Capture briefing · Mate-E" };
 export default async function BriefingPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug: rawKey } = await params;
   const key = decodeURIComponent(rawKey);
-  let initialBriefing: { notes: string; title: string; source: string; deckId: string; slug: string; createdAt: string } | null = null;
+  let initialBriefing: { notes: string; title: string; source: string; deckId: string; slug: string; createdAt: string; kind: string | null; made: string[] } | null = null;
 
   const { userId: clerkUserId } = await auth();
   if (clerkUserId && key) {
@@ -29,6 +29,8 @@ export default async function BriefingPage({ params }: { params: Promise<{ slug:
         deckId: capture.id,
         slug: capture.slug,
         createdAt: capture.createdAt.toISOString(),
+        kind: capture.kind,
+        made: capture.made,
       };
     }
   }
