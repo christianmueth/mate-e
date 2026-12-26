@@ -11,7 +11,7 @@ import SectionIcon from "@/components/SectionIcon";
 import CaptureLibrary, { SOURCE_LABEL } from "@/components/CaptureLibrary";
 import SlideEditor from "@/components/SlideEditor";
 import SlideView from "@/components/SlideView";
-import { deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, THEMES, type Presentation, type Slide, type ThemeId } from "@/lib/presentationContent";
+import { deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, remixLook, THEMES, type DeckStyle, type Presentation, type Slide, type ThemeId } from "@/lib/presentationContent";
 import { presentationHref } from "@/lib/routes";
 
 type Item = { id: string; slug: string; title: string; source: string | null; createdAt: string; presentation: Presentation };
@@ -31,6 +31,8 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [preview, setPreview] = useState<CapturePreview | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [looksOpen, setLooksOpen] = useState(false);
+  const [ideas, setIdeas] = useState<DeckStyle[]>([]);
   const articleRef = useRef<HTMLElement>(null);
   const thumbsRef = useRef<HTMLOListElement>(null);
 
@@ -137,17 +139,22 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     setDraft(null);
   }
 
-  async function setTheme(theme: ThemeId | "custom") {
-    if (theme === shown.theme || saving) return;
+  /** A preset by its id, or a designed or remixed look (the deck keeps the look first made for it). */
+  async function setLook(look: ThemeId | DeckStyle) {
+    if (saving) return;
+    const base = draft?.presentation ?? item.presentation;
+    const next: Presentation = typeof look === "string"
+      ? { ...base, theme: look }
+      : { ...base, theme: "custom", style: look, ...(base.designed ?? base.style ? { designed: base.designed ?? base.style } : {}) };
     if (draft) {
-      setDraft({ ...draft, presentation: { ...draft.presentation, theme } });
+      setDraft({ ...draft, presentation: next });
       return;
     }
     const before = item.presentation;
-    setItem({ ...item, presentation: { ...before, theme } });
+    setItem({ ...item, presentation: next });
     setSaving(true);
     try {
-      await patch({ presentation: { ...before, theme } });
+      await patch({ presentation: next });
     } catch (error) {
       setItem((value) => ({ ...value, presentation: before }));
       toast.error(error instanceof Error ? error.message : "Couldn't change the colors.");
@@ -247,30 +254,28 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
               {` · ${count} slide${count === 1 ? "" : "s"}`}
               {item.source && SOURCE_LABEL[item.source] ? ` · from ${SOURCE_LABEL[item.source]}` : ""}
             </p>
-            <div role="radiogroup" aria-label="Slide look" className="flex flex-wrap items-center gap-1.5">
-              {/* The look designed for this deck first, then the presets. */}
-              {([...(shown.style ? ["custom" as const] : []), ...(Object.keys(THEMES) as ThemeId[])]).map((id) => {
-                const look = id === "custom" ? shown.style! : THEMES[id];
-                const label = id === "custom" ? `${look.label} (made for this deck)` : look.label;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={shown.theme === id}
-                    aria-label={label}
-                    title={label}
-                    disabled={!editing && (saving || hasPreview)}
-                    onClick={() => void setTheme(id)}
-                    className={`relative h-7 w-7 rounded-full border-2 ${shown.theme === id ? "border-slate-950" : "border-slate-200"} ${id === "custom" ? "mr-1.5" : ""}`}
-                    style={{ background: `linear-gradient(135deg, #${look.dark} 50%, #${look.accent} 50%, #${look.accent} 75%, #${look.accent2} 75%)` }}
-                  >
-                    {id === "custom" ? <span aria-hidden="true" className="absolute -right-1 -top-1 rounded-full bg-white px-0.5 text-[9px] leading-none text-slate-700 shadow">★</span> : null}
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              aria-expanded={looksOpen}
+              onClick={() => {
+                setLooksOpen((open) => !open);
+                if (!ideas.length) setIdeas(Array.from({ length: 4 }, () => remixLook()));
+              }}
+              className={chip}
+            >
+              Look: {deckStyle(shown).label} {looksOpen ? "▴" : "▾"}
+            </button>
           </div>
+          {shown.made?.length ? <p className="mt-2 text-xs leading-5 text-slate-500">{shown.made.join(" ")}</p> : null}
+          {looksOpen ? (
+            <LookPicker
+              presentation={shown}
+              ideas={ideas}
+              disabled={!editing && (saving || hasPreview)}
+              onPick={(look) => void setLook(look)}
+              onShuffle={() => setIdeas(Array.from({ length: 4 }, () => remixLook()))}
+            />
+          ) : null}
 
           <div
             tabIndex={0}
@@ -356,6 +361,53 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
           Edit with Mate-E
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Every look the deck can take, each shown on its own first slide: the one made for it, the
+ * presets, and four remixes (new combinations of palette, arrangement, pattern and type).
+ */
+function LookPicker({ presentation, ideas, disabled, onPick, onShuffle }: { presentation: Presentation; ideas: DeckStyle[]; disabled: boolean; onPick: (look: ThemeId | DeckStyle) => void; onShuffle: () => void }) {
+  const first = presentation.slides[0];
+  const same = (a?: DeckStyle, b?: DeckStyle) => Boolean(a && b && JSON.stringify(a) === JSON.stringify(b));
+  const designed = presentation.designed ?? presentation.style;
+  const current = presentation.theme === "custom" ? presentation.style : undefined;
+  const tiles: Array<{ key: string; label: string; look: ThemeId | DeckStyle; style: DeckStyle; selected: boolean }> = [
+    ...(designed ? [{ key: "made", label: `${designed.label} (made for this deck)`, look: designed, style: designed, selected: same(current, designed) }] : []),
+    ...(current && !same(current, designed) ? [{ key: "current", label: current.label, look: current, style: current, selected: true }] : []),
+    ...(Object.keys(THEMES) as ThemeId[]).map((id) => ({ key: id, label: THEMES[id].label, look: id, style: THEMES[id], selected: presentation.theme === id })),
+  ];
+  const tile = (item: { key: string; label: string; look: ThemeId | DeckStyle; style: DeckStyle; selected: boolean }) => (
+    <button
+      key={item.key}
+      type="button"
+      role="radio"
+      aria-checked={item.selected}
+      disabled={disabled}
+      onClick={() => onPick(item.look)}
+      className={`group min-w-0 rounded-lg p-1 text-left disabled:opacity-60 ${item.selected ? "bg-slate-950 text-white" : "hover:bg-slate-100"}`}
+    >
+      <div className="pointer-events-none overflow-hidden rounded-md border border-slate-200">
+        <SlideView slide={first} theme={item.style} index={0} thumbnail />
+      </div>
+      <span className="mt-1 block truncate px-0.5 text-[11px] font-medium">{item.label}</span>
+    </button>
+  );
+  if (!first) return null;
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div role="radiogroup" aria-label="Slide look" className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+        {tiles.map(tile)}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">Remix ideas</p>
+        <button type="button" onClick={onShuffle} className={chip}>Shuffle</button>
+      </div>
+      <div role="radiogroup" aria-label="Remixed looks" className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {ideas.map((style, at) => tile({ key: `idea-${at}`, label: style.label, look: style, style, selected: false }))}
+      </div>
     </div>
   );
 }

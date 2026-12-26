@@ -81,7 +81,7 @@ export type DeckStyle = {
   imageStyle?: string;
 };
 
-export const THEMES = {
+const PRESETS = {
   ocean: { label: "Ocean", bg: "FFFFFF", surface: "ECFDF9", ink: "0F2F31", muted: "4B6466", accent: "0D9488", accent2: "14B8A6", dark: "0B3B3A", onDark: "FFFFFF", onDarkMuted: "B5E4DD", font: "arial", headingFont: "arial", motif: "circles", corners: "round", upper: false, frame: "classic", canvas: "light" },
   indigo: { label: "Indigo", bg: "FFFFFF", surface: "EEF2FF", ink: "1E1B4B", muted: "4F5275", accent: "4F46E5", accent2: "818CF8", dark: "1E1B4B", onDark: "FFFFFF", onDarkMuted: "C7D2FE", font: "arial", headingFont: "trebuchet", motif: "rings", corners: "round", upper: false, frame: "sidebar", canvas: "light" },
   midnight: { label: "Midnight", bg: "0F172A", surface: "1E293B", ink: "F8FAFC", muted: "B6C2D3", accent: "22D3EE", accent2: "818CF8", dark: "020617", onDark: "FFFFFF", onDarkMuted: "A5C4D4", font: "arial", headingFont: "arial", motif: "dots", corners: "round", upper: false, frame: "centered", canvas: "light" },
@@ -94,11 +94,70 @@ export const THEMES = {
   blueprint: { label: "Blueprint", bg: "0E2A47", surface: "163A5F", ink: "EAF3FF", muted: "A9C4E0", accent: "5BC0EB", accent2: "FDE74C", dark: "081B30", onDark: "FFFFFF", onDarkMuted: "A9D8F0", font: "verdana", headingFont: "consolas", motif: "grid", corners: "square", upper: true, frame: "sidebar", canvas: "light" },
   citrus: { label: "Citrus", bg: "FFFDF0", surface: "FFF3B8", ink: "1F2A12", muted: "55603F", accent: "3A7D1E", accent2: "F2B705", dark: "1F2A12", onDark: "FFFFFF", onDarkMuted: "F7E27A", font: "verdana", headingFont: "impact", motif: "blocks", corners: "square", upper: true, frame: "split", canvas: "alternate" },
   noir: { label: "Noir", bg: "0D0D0D", surface: "1C1C1C", ink: "F5F5F5", muted: "B3B3B3", accent: "E63946", accent2: "F1FAEE", dark: "000000", onDark: "FFFFFF", onDarkMuted: "D9D9D9", font: "georgia", headingFont: "georgia", motif: "stripes", corners: "square", upper: false, frame: "magazine", canvas: "light" },
+  aurora: { label: "Aurora", bg: "FFFFFF", surface: "EEF0FB", ink: "0B1026", muted: "4A4F6E", accent: "5B3FD9", accent2: "2EE6A8", dark: "0B1026", onDark: "FFFFFF", onDarkMuted: "B9F5DF", font: "trebuchet", headingFont: "trebuchet", motif: "waves", corners: "round", upper: false, frame: "centered", canvas: "dark" },
+  terracotta: { label: "Terracotta", bg: "FBF4EC", surface: "F3E1CF", ink: "3A2318", muted: "6E5446", accent: "B5482A", accent2: "D99A3E", dark: "3A2318", onDark: "FFFFFF", onDarkMuted: "F2C9A8", font: "trebuchet", headingFont: "georgia", motif: "arcs", corners: "round", upper: false, frame: "split", canvas: "light" },
+  lagoon: { label: "Lagoon", bg: "F2FBFC", surface: "D9F1F6", ink: "03244A", muted: "3E5D73", accent: "0077B6", accent2: "00B4D8", dark: "03045E", onDark: "FFFFFF", onDarkMuted: "90E0EF", font: "verdana", headingFont: "verdana", motif: "waves", corners: "round", upper: false, frame: "band", canvas: "alternate" },
+  royal: { label: "Royal", bg: "FFFFFF", surface: "F3EEFB", ink: "1D1033", muted: "554869", accent: "6A2C91", accent2: "D4A017", dark: "1D1033", onDark: "FFFFFF", onDarkMuted: "E8D9A8", font: "palatino", headingFont: "palatino", motif: "rings", corners: "square", upper: true, frame: "classic", canvas: "light" },
+  bauhaus: { label: "Bauhaus", bg: "F4F1EA", surface: "E6E1D6", ink: "111111", muted: "4D4A44", accent: "D62828", accent2: "F7B801", dark: "1D3557", onDark: "FFFFFF", onDarkMuted: "F7D774", font: "arial", headingFont: "trebuchet", motif: "blocks", corners: "square", upper: true, frame: "split", canvas: "light" },
+  cyber: { label: "Cyber", bg: "0A0A0A", surface: "1A1A1A", ink: "F2F2F2", muted: "B0B0B0", accent: "F9F002", accent2: "00F0FF", dark: "000000", onDark: "FFFFFF", onDarkMuted: "C9F7FA", font: "consolas", headingFont: "impact", motif: "halftone", corners: "square", upper: true, frame: "band", canvas: "dark" },
+  rose: { label: "Rose", bg: "FFF8F9", surface: "FCE4EA", ink: "3D1220", muted: "6E4552", accent: "C2185B", accent2: "F48FB1", dark: "3D1220", onDark: "FFFFFF", onDarkMuted: "F8C6D6", font: "georgia", headingFont: "palatino", motif: "arcs", corners: "round", upper: false, frame: "centered", canvas: "light" },
+  slate: { label: "Slate", bg: "F8FAFC", surface: "E2E8F0", ink: "0F172A", muted: "475569", accent: "2563EB", accent2: "94A3B8", dark: "0F172A", onDark: "FFFFFF", onDarkMuted: "BFD0EA", font: "arial", headingFont: "arial", motif: "stripes", corners: "square", upper: false, frame: "sidebar", canvas: "alternate" },
+  matcha: { label: "Matcha", bg: "F6F8EF", surface: "E4EBD3", ink: "233018", muted: "56614A", accent: "5B7F2A", accent2: "C9B37E", dark: "2B3A1F", onDark: "FFFFFF", onDarkMuted: "DCE8C0", font: "trebuchet", headingFont: "palatino", motif: "dots", corners: "round", upper: false, frame: "centered", canvas: "light" },
+  ember: { label: "Ember", bg: "140B07", surface: "26160F", ink: "FBEFE6", muted: "CDB3A3", accent: "FF6B1A", accent2: "FFC145", dark: "0A0503", onDark: "FFFFFF", onDarkMuted: "FFD3A8", font: "arial", headingFont: "impact", motif: "arcs", corners: "square", upper: true, frame: "split", canvas: "dark" },
+  arctic: { label: "Arctic", bg: "FFFFFF", surface: "EAF4FB", ink: "0B2545", muted: "47607A", accent: "1B78C0", accent2: "13315C", dark: "0B2545", onDark: "FFFFFF", onDarkMuted: "A8D4F2", font: "verdana", headingFont: "verdana", motif: "halftone", corners: "round", upper: false, frame: "magazine", canvas: "light" },
+  vintage: { label: "Vintage", bg: "F5EBDD", surface: "EADBC4", ink: "3B2F2F", muted: "6A5A52", accent: "8C2F39", accent2: "2E5E4E", dark: "2E2622", onDark: "FFFFFF", onDarkMuted: "E6D3B3", font: "georgia", headingFont: "courier", motif: "stripes", corners: "square", upper: true, frame: "classic", canvas: "light" },
+  candy: { label: "Candy", bg: "FFFFFF", surface: "FFF0F6", ink: "2B2D42", muted: "5C5E73", accent: "E0336E", accent2: "3A86FF", dark: "3A0CA3", onDark: "FFFFFF", onDarkMuted: "FFC2D6", font: "trebuchet", headingFont: "trebuchet", motif: "dots", corners: "round", upper: false, frame: "band", canvas: "light" },
+  graphite: { label: "Graphite", bg: "1E1E24", surface: "2A2A33", ink: "F1F1F1", muted: "B4B4BE", accent: "FFB400", accent2: "9BA3AF", dark: "121216", onDark: "FFFFFF", onDarkMuted: "FFE29A", font: "arial", headingFont: "arial", motif: "brackets", corners: "square", upper: true, frame: "sidebar", canvas: "dark" },
+  solar: { label: "Solar", bg: "FFFBEA", surface: "FFF1B8", ink: "2D2300", muted: "605530", accent: "B45309", accent2: "1D4ED8", dark: "1E3A8A", onDark: "FFFFFF", onDarkMuted: "FDE68A", font: "trebuchet", headingFont: "georgia", motif: "rings", corners: "round", upper: false, frame: "band", canvas: "alternate" },
+  lavender: { label: "Lavender", bg: "FAF8FF", surface: "EDE7FB", ink: "2A1F45", muted: "5D5375", accent: "7C3AED", accent2: "F472B6", dark: "2A1F45", onDark: "FFFFFF", onDarkMuted: "E2D4FF", font: "trebuchet", headingFont: "trebuchet", motif: "waves", corners: "round", upper: false, frame: "centered", canvas: "alternate" },
+  espresso: { label: "Espresso", bg: "F7F1EA", surface: "EBDDCD", ink: "2B1B12", muted: "65513F", accent: "7B4B2A", accent2: "C08552", dark: "2B1B12", onDark: "FFFFFF", onDarkMuted: "E9CBA7", font: "palatino", headingFont: "palatino", motif: "circles", corners: "round", upper: false, frame: "magazine", canvas: "light" },
+  signal: { label: "Signal", bg: "FFFFFF", surface: "F2F2F2", ink: "000000", muted: "4D4D4D", accent: "E84300", accent2: "000000", dark: "000000", onDark: "FFFFFF", onDarkMuted: "FFB38F", font: "arial", headingFont: "impact", motif: "stripes", corners: "square", upper: true, frame: "band", canvas: "light" },
+  jungle: { label: "Jungle", bg: "0F1F17", surface: "18302A", ink: "EAF7EF", muted: "A9C7B6", accent: "3DDC84", accent2: "F4D35E", dark: "07130D", onDark: "FFFFFF", onDarkMuted: "B6F0CF", font: "verdana", headingFont: "trebuchet", motif: "blocks", corners: "round", upper: false, frame: "sidebar", canvas: "dark" },
+  reef: { label: "Reef", bg: "F0FBF9", surface: "D8F3EE", ink: "0E3B43", muted: "3F646A", accent: "D9423F", accent2: "247BA0", dark: "0E3B43", onDark: "FFFFFF", onDarkMuted: "B5E8DF", font: "trebuchet", headingFont: "trebuchet", motif: "circles", corners: "round", upper: false, frame: "split", canvas: "alternate" },
 } as const satisfies Record<string, DeckStyle>;
-export type ThemeId = keyof typeof THEMES;
+export type ThemeId = keyof typeof PRESETS;
+
+/**
+ * A new look: one of the palettes, with a random arrangement, pattern, canvas and type. There are
+ * thousands of combinations, so "Remix" keeps offering looks nobody has seen.
+ */
+export function remixLook(random: () => number = Math.random): DeckStyle {
+  const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length) % items.length];
+  const palette = pick(Object.values(PRESETS) as DeckStyle[]);
+  const pairs: Array<[FontId, FontId]> = [["arial", "impact"], ["arial", "georgia"], ["trebuchet", "trebuchet"], ["verdana", "consolas"], ["georgia", "georgia"], ["palatino", "palatino"], ["arial", "trebuchet"], ["consolas", "consolas"], ["trebuchet", "palatino"], ["georgia", "courier"]];
+  const [font, headingFont] = pick(pairs);
+  const motif = pick(MOTIFS.filter((item) => item !== "none"));
+  return normalizeStyle({
+    ...palette,
+    label: `${palette.label} ${motif[0].toUpperCase()}${motif.slice(1)}`,
+    font, headingFont, motif,
+    frame: pick(FRAMES), canvas: pick(CANVASES),
+    corners: random() < 0.5 ? "round" : "square",
+    upper: headingFont === "impact" || (headingFont !== "georgia" && headingFont !== "palatino" && random() < 0.35),
+  }) ?? THEMES.ocean;
+}
+
+/** A ready-made look that suits the subject, for a deck without a designed one. */
+export function presetFor(text: string): ThemeId {
+  const subject = text.slice(0, 4_000).toLowerCase();
+  const rules: Array<[RegExp, ThemeId]> = [
+    [/\b(techno|rave|club|dj|nightlife|edm|festival|music|band|concert)\b/, "neon"],
+    [/\b(game|gaming|esports|crypto|web3|blockchain|cyber)\b/, "cyber"],
+    [/\b(ai|software|saas|platform|api|cloud|data|engineering|robot|hardware|developer)\b/, "blueprint"],
+    [/\b(bank|finance|invest|fund|legal|law|consult|audit|insurance)\b/, "editorial"],
+    [/\b(food|restaurant|cafe|coffee|bakery|recipe|wine|travel|hotel|hospitality)\b/, "terracotta"],
+    [/\b(wellness|health|yoga|nature|garden|farm|climate|sustainab|eco)\b/, "matcha"],
+    [/\b(school|kids|children|education|teach|classroom|community|nonprofit)\b/, "candy"],
+    [/\b(fashion|luxury|art|gallery|architecture|design|beauty)\b/, "noir"],
+    [/\b(ocean|marine|sea|beach|water|boat|surf)\b/, "lagoon"],
+    [/\b(startup|pitch|seed|series a|investor|fundrais)\b/, "signal"],
+  ];
+  return rules.find(([pattern]) => pattern.test(subject))?.[1] ?? "slate";
+}
 
 /** `theme` "custom" uses `style`, a look designed for this deck; `style` is kept when a preset is picked, so it can come back. */
-export type Presentation = { version: 1; theme: ThemeId | "custom"; style?: DeckStyle; slides: Slide[] };
+/** `designed` keeps the look made for the deck when a remix replaces `style`; `made` says what went into it (research, pictures). */
+export type Presentation = { version: 1; theme: ThemeId | "custom"; style?: DeckStyle; designed?: DeckStyle; made?: string[]; slides: Slide[] };
 
 /** The look a deck is drawn in. */
 export function deckStyle(presentation: Pick<Presentation, "theme" | "style">): DeckStyle {
@@ -199,6 +258,9 @@ function paragraphs(value: unknown, max: number) {
 
 const list = (value: unknown) => (Array.isArray(value) ? value : []);
 const record = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+/** The ready-made looks, made readable the same way as a designed one. */
+export const THEMES = Object.fromEntries(Object.entries(PRESETS).map(([id, look]) => [id, normalizeStyle(look) ?? look])) as Record<ThemeId, DeckStyle>;
+
 const bulletList = (value: unknown, max: number) => list(value).map((item) => line(item, 300).replace(/^[-•*]\s+/, "")).filter(Boolean).slice(0, max);
 
 function readImage(value: unknown, images: SlideImage[]): SlideImage | null {
@@ -263,7 +325,9 @@ export function normalizePresentation(value: unknown, images: SlideImage[] = [])
   const style = normalizeStyle(raw.style);
   const preset = typeof raw.theme === "string" && Object.prototype.hasOwnProperty.call(THEMES, raw.theme) ? (raw.theme as ThemeId) : null;
   const theme = preset ?? (style && (raw.theme === "custom" || raw.theme === undefined) ? "custom" : "ocean");
-  return { version: 1, theme, ...(style ? { style } : {}), slides };
+  const designed = normalizeStyle(raw.designed);
+  const made = list(raw.made).map((item) => line(item, 200)).filter(Boolean).slice(0, 6);
+  return { version: 1, theme, ...(style ? { style } : {}), ...(designed ? { designed } : {}), ...(made.length ? { made } : {}), slides };
 }
 
 export function parsePresentation(json: string): Presentation | null {

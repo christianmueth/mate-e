@@ -58,6 +58,7 @@ export async function POST(request: Request) {
     let material = truncate(cleanTypedText(String(fd.get("source") || "")));
     let source = images.length ? "image" : "text";
     let fileImages: SlideImage[] = [];
+    let fileNote = "";
     const extracted = await extractTextFromSource(fd).catch(() => null);
     if (extracted && !(images.length && extracted.source === "text")) {
       material = extracted.text;
@@ -71,6 +72,8 @@ export async function POST(request: Request) {
           material = `The user's slideshow "${name}", to build on:\n\n${slideshow.text}`.slice(0, 40_000);
           const stored = await Promise.all(slideshow.pictures.map((picture) => storeSlideImage(picture, `From slide ${picture.slide} of their slideshow${picture.slideTitle ? ` ("${picture.slideTitle.slice(0, 60)}")` : ""}`)));
           fileImages = stored.filter((image): image is SlideImage => Boolean(image));
+          if (!slideshow.pictures.length) fileNote = "Your slideshow had no pictures that could be reused: they need to be JPG, PNG or WebP photos at least 320 pixels wide (logos and backgrounds repeated on many slides are left out).";
+          else if (fileImages.length < slideshow.pictures.length) fileNote = `${fileImages.length ? `${slideshow.pictures.length - fileImages.length} of the` : "The"} pictures from your slideshow couldn't be copied into the deck this time.`;
         } else {
           const inside = await imagesInFile(extracted.file.buffer, name, 6);
           fileImages = (await Promise.all(inside.map((image, at) => storeSlideImage(image, `Picture ${at + 1} from ${name}`)))).filter((image): image is SlideImage => Boolean(image));
@@ -85,7 +88,7 @@ export async function POST(request: Request) {
     const project = await getActiveWorkspaceProject(user.id).catch(() => null);
     const about = project ? await presentationContext(user.id, project.id).catch(() => null) : null;
     const { title, presentation } = await buildPresentation({
-      material, images, fileImages, context: about?.context, files: about?.files, feature: "presentation", userId: user.id, projectId: project?.id ?? null, fallbackTitle: String(fd.get("title") || ""),
+      material, images, fileImages, fileNote, context: about?.context, files: about?.files, feature: "presentation", userId: user.id, projectId: project?.id ?? null, fallbackTitle: String(fd.get("title") || ""),
       timeoutMs: 270_000,
     });
     const saved = await savePresentation(user.id, { title, presentation, projectId: project?.id ?? null, source });
