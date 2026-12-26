@@ -20,6 +20,26 @@ function measure(file: File) {
   });
 }
 
+/** A JPEG copy at most 2000 pixels across, small enough to send to the app directly. */
+async function shrink(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no canvas");
+  context.fillStyle = "#fff"; // transparent areas turn white rather than black
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (const quality of [0.85, 0.7, 0.55]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size < 3.8 * 1024 * 1024) return blob;
+  }
+  throw new Error("too large");
+}
+
 /**
  * The picture tools for one slide: upload your own, find a free-to-use photo (and another, and
  * another), make an AI picture from a description, or take the picture off.
@@ -72,8 +92,19 @@ export default function PicturePanel({ slideNumber, title, image, imageStyle, on
     setBusy("upload");
     try {
       const safeName = file.name.replace(/[^a-z0-9._-]+/gi, "-").slice(-80) || "picture";
-      const [blob, size] = await Promise.all([upload(`uploads/images/${Date.now()}-${safeName}`, file, { access: "public", handleUploadUrl: "/api/blob-upload" }), measure(file)]);
-      onSet({ url: blob.url, ...size, alt: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 100) });
+      const alt = file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 100);
+      try {
+        const [blob, size] = await Promise.all([upload(`uploads/images/${Date.now()}-${safeName}`, file, { access: "public", handleUploadUrl: "/api/blob-upload" }), measure(file)]);
+        onSet({ url: blob.url, ...size, alt });
+      } catch {
+        // The upload store refused: send a smaller copy for Mate-E to keep itself.
+        const form = new FormData();
+        form.append("file", await shrink(file), `${alt || "picture"}.jpg`);
+        const response = await fetch("/api/presentations/picture", { method: "POST", body: form });
+        const data = (await response.json().catch(() => null)) as { ok?: boolean; image?: SlideImage; error?: string } | null;
+        if (!response.ok || !data?.image) throw new Error(data?.error || "upload failed");
+        onSet({ ...data.image, alt: alt || data.image.alt });
+      }
     } catch {
       toast.error("Couldn't upload that picture. Try again.");
     } finally {
