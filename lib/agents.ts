@@ -9,7 +9,7 @@ import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captu
 import { CHART_FORMAT } from "@/lib/charts";
 import { limitOf, usageWindowStart } from "@/lib/entitlements";
 import { normalizePresentation } from "@/lib/presentationContent";
-import { buildPresentation, PRESENTATION_CARD_QUESTION, savePresentation, SLIDE_FORMAT } from "@/lib/presentations";
+import { addCoverPicture, buildPresentation, PRESENTATION_CARD_QUESTION, savePresentation, SLIDE_FORMAT } from "@/lib/presentations";
 import { captureHref, presentationHref } from "@/lib/routes";
 import { createTask } from "@/lib/tasks";
 
@@ -61,7 +61,7 @@ const AGENT_RULES = `You are Mate-E working in the background on a job for the u
   - document_markdown: the deliverable. "#" title, "##" sections, short paragraphs and "- " lists. Cite researched facts inline as markdown links to their sources. End with "## Sources".
     When the research turns up comparable figures (prices, market sizes, growth over time, shares, survey results), add 1 to 3 charts where they make the point clearer: a fenced block of three backticks followed by "chart", the chart JSON on the next lines, then three backticks. Chart JSON: ${CHART_FORMAT}
     Put the chart's source in its "source" and keep the citation in the text. No charts when the job has no real numbers.
-  - slides: only when the user asks for a presentation, slides, a pitch deck or a PowerPoint. It is then the deliverable, so leave document_markdown empty. 6 to 14 slides telling one story, plain text, ending with a "bullets" slide titled "Sources". Use "chart" slides for researched figures as described below.
+  - slides: only when the user asks for a presentation, slides, a pitch deck or a PowerPoint. It is then the deliverable, so leave document_markdown empty. 6 to 14 slides telling one story, plain text, ending with a "bullets" slide titled "Sources". Make them specific to the user's situation and what you found (names, figures, examples), with slide titles that state a point and a confident, human voice: no generic filler or buzzwords. Use "chart" slides for researched figures as described below.
   - summary: two sentences for the notification.
   - proposed_goals: 0 to 6 concrete next goals for the project (verb-first titles, notes, optional due date YYYY-MM-DD). They are only suggestions; the user decides.
 - Never invent facts, prices or names. If something could not be found, say so in the document or slides.
@@ -417,6 +417,10 @@ async function finish(job: { id: string; userId: string; projectId: string; goal
       .catch(() => null);
   }
   const title = (text(args.title, 160) || markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || job.instruction).slice(0, 160);
+  // Slides the job wrote itself get a picture on the opening slide when there's time.
+  if (presentation && !presentation.slides.some((slide) => slide.image) && deadline - Date.now() > 40_000) {
+    presentation = await addCoverPicture(presentation, job.instruction, { userId: job.userId, projectId: job.projectId, timeoutMs: Math.min(45_000, deadline - Date.now() - 10_000) });
+  }
   const proposals: AgentProposal[] = (Array.isArray(args.proposed_goals) ? args.proposed_goals : [])
     .slice(0, 6)
     .map((item) => item as Record<string, unknown>)

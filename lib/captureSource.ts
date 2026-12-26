@@ -74,8 +74,19 @@ export async function extractPptxTextFromBuffer(buf: Buffer): Promise<string> {
   }
 }
 
-export async function extractTextFromSource(fd: FormData): Promise<{ text: string; title: string; source: string }> {
+/** A Word document's text (read where it's needed, so this module doesn't import contextFiles at load). */
+async function wordText(buffer: Buffer) {
+  const { docxText } = await import("@/lib/contextFiles");
+  return docxText(buffer);
+}
+
+/**
+ * The text of what was given, and for an attached document its bytes and name too (so a
+ * presentation can use the pictures inside it).
+ */
+export async function extractTextFromSource(fd: FormData): Promise<{ text: string; title: string; source: string; file?: { buffer: Buffer; name: string } }> {
   let text = "";
+  let attached: { buffer: Buffer; name: string } | undefined;
   const title = (fd.get("title") as string) || "Workspace Briefing";
   let source = "unknown";
 
@@ -95,9 +106,13 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
     const fileName = file.name.toLowerCase();
     const buffer = Buffer.from(await file.arrayBuffer());
     
+    attached = { buffer, name: file.name };
     if (fileName.endsWith(".pdf")) {
       text = await extractPdfTextFromBuffer(buffer);
       source = "pdf";
+    } else if (fileName.endsWith(".docx")) {
+      text = await wordText(buffer);
+      source = "docx";
     } else if (fileName.endsWith(".pptx")) {
       text = await extractPptxTextFromBuffer(buffer);
       source = "pptx";
@@ -121,6 +136,8 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
       const lowerName = (docName || "").toLowerCase();
       const isPdf = lowerName.endsWith(".pdf") || ct.includes("application/pdf");
       const isPptx = lowerName.endsWith(".pptx") || ct.includes("presentation");
+      const isDocx = lowerName.endsWith(".docx") || ct.includes("wordprocessingml");
+      attached = { buffer, name: docName || (isPdf ? "document.pdf" : isPptx ? "slides.pptx" : isDocx ? "document.docx" : "file") };
 
       if (isDataFileName(lowerName)) {
         text = await dataFileText(buffer, docName);
@@ -131,6 +148,9 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
       } else if (isPptx) {
         text = await extractPptxTextFromBuffer(buffer);
         source = "pptx";
+      } else if (isDocx) {
+        text = await wordText(buffer);
+        source = "docx";
       }
 
       text = truncate(text);
@@ -162,5 +182,5 @@ export async function extractTextFromSource(fd: FormData): Promise<{ text: strin
     throw new Error("No content provided");
   }
 
-  return { text, title, source };
+  return { text, title, source, ...(attached ? { file: attached } : {}) };
 }

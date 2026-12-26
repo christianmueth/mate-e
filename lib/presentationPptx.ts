@@ -88,7 +88,7 @@ export async function presentationToPptx(title: string, presentation: Presentati
   pptx.title = title;
   pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
 
-  const urls = [...new Set(presentation.slides.flatMap((slide) => (slide.layout === "image" && slide.image ? [slide.image.url] : [])))];
+  const urls = [...new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])))];
   const images = new Map(await Promise.all(urls.map(async (url) => [url, await imageData(url)] as const)));
 
   presentation.slides.forEach((slide, index) => {
@@ -104,7 +104,9 @@ export async function presentationToPptx(title: string, presentation: Presentati
         addChart(pptx, page, element.chart, { x, y, w, h }, { dark: element.dark, ink: element.ink, muted: element.muted });
       } else if (element.kind === "image") {
         const data = images.get(element.src);
-        if (data) page.addImage({ data, x, y, w, h, altText: element.alt || "Picture" });
+        // "cover" fills the box and crops the picture's edges, as the page preview does.
+        // pptxgenjs crops from the picture's own proportions (w and h) to the box (sizing).
+        if (data) page.addImage(element.fit === "cover" ? { data, x, y, w, h: w * element.aspect, altText: element.alt || "Picture", sizing: { type: "cover", w, h } } : { data, x, y, w, h, altText: element.alt || "Picture" });
       } else {
         page.addText(
           element.paras.map((para, at) => ({

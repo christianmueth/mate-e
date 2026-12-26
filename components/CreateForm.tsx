@@ -478,7 +478,7 @@ export default function CreateForm({
               id="upload-input"
               type="file"
               name="upload"
-              accept={slides ? ".pptx,.pdf,.csv,.tsv,.xlsx,.json,.srt,.vtt,image/png,image/jpeg,image/webp,image/gif" : ".pptx,.pdf,.csv,.tsv,.xlsx,.json,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"}
+              accept={slides ? ".pptx,.pdf,.docx,.csv,.tsv,.xlsx,.json,.srt,.vtt,image/png,image/jpeg,image/webp,image/gif" : ".pptx,.pdf,.csv,.tsv,.xlsx,.json,.srt,.vtt,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/vtt,video/*,audio/*,image/png,image/jpeg,image/webp,image/gif"}
               className="hidden"
               onChange={(e) => {
                 const f = e.currentTarget.files?.[0];

@@ -5,13 +5,14 @@ import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
 import { runAfterResponse, track } from "@/lib/analytics";
 import { cleanText, cleanTypedText, extractTextFromSource, truncate } from "@/lib/captureSource";
 import { isOwnBlobImageUrl, type SlideImage } from "@/lib/presentationContent";
-import { buildPresentation, listPresentations, PresentationError, savePresentation } from "@/lib/presentations";
+import { buildPresentation, listPresentations, presentationContext, PresentationError, savePresentation } from "@/lib/presentations";
 import { presentationHref } from "@/lib/routes";
 import { getTutorChatEntitlement } from "@/lib/subscriptionAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+// Planning, web research, pictures and writing the slides can take a couple of minutes.
+export const maxDuration = 300;
 
 const MAX_SOURCE_IMAGES = 4;
 
@@ -32,7 +33,9 @@ export async function GET(request: Request) {
 }
 
 // POST /api/presentations — the Capture form's data (notes, document, captions or pictures):
-// builds a presentation from it and saves it. Counts as one AI request.
+// builds a presentation from it, the project's context and files, web research and pictures (the
+// user's, those inside their document, found photos or illustrations), and saves it. Counts as
+// one AI request.
 export async function POST(request: Request) {
   try {
     const { userId: clerkUserId } = await auth();
@@ -51,21 +54,30 @@ export async function POST(request: Request) {
       .filter((image) => isOwnBlobImageUrl(image.url))
       .slice(0, MAX_SOURCE_IMAGES);
 
+    // Typed notes and pictures go together; a document's text (and its pictures) when one is attached.
     let material = truncate(cleanTypedText(String(fd.get("source") || "")));
-    let source = "image";
-    if (!images.length) {
-      const extracted = await extractTextFromSource(fd).catch(() => null);
-      if (!extracted) return NextResponse.json({ ok: false, error: "Mate-E couldn't find any text in that. Add some notes or try another file." }, { status: 400 });
+    let source = images.length ? "image" : "text";
+    let fileImages: SlideImage[] = [];
+    const extracted = await extractTextFromSource(fd).catch(() => null);
+    if (extracted && !(images.length && extracted.source === "text")) {
       material = extracted.text;
       source = extracted.source;
       // Notes typed beside an attached file say what the presentation should be.
       const instructions = cleanText(String(fd.get("instructions") || "")).slice(0, 3_000);
       if (instructions) material = `What the user asked for: ${instructions}\n\nMaterial:\n${material}`;
+      if (extracted.file) {
+        const { imagesInFile, storeSlideImage } = await import("@/lib/slideImages");
+        const inside = await imagesInFile(extracted.file.buffer, extracted.file.name, 6);
+        fileImages = (await Promise.all(inside.map((image, at) => storeSlideImage(image, `Picture ${at + 1} from ${extracted.file!.name}`)))).filter((image): image is SlideImage => Boolean(image));
+      }
     }
+    if (!material && !images.length) return NextResponse.json({ ok: false, error: "Mate-E couldn't find any text in that. Add some notes or try another file." }, { status: 400 });
 
     const project = await getActiveWorkspaceProject(user.id).catch(() => null);
+    const about = project ? await presentationContext(user.id, project.id).catch(() => null) : null;
     const { title, presentation } = await buildPresentation({
-      material, images, feature: "presentation", userId: user.id, projectId: project?.id ?? null, fallbackTitle: String(fd.get("title") || ""),
+      material, images, fileImages, context: about?.context, files: about?.files, feature: "presentation", userId: user.id, projectId: project?.id ?? null, fallbackTitle: String(fd.get("title") || ""),
+      timeoutMs: 270_000,
     });
     const saved = await savePresentation(user.id, { title, presentation, projectId: project?.id ?? null, source });
     runAfterResponse(() => track(user.id, "ai_request", { projectId: project?.id, properties: { feature: "presentation", slides: presentation.slides.length } }));

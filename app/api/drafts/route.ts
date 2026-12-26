@@ -8,7 +8,8 @@ import { webResearchAvailable } from "@/lib/webResearch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+// A presentation plans, researches, finds pictures and writes its slides: up to a few minutes.
+export const maxDuration = 300;
 
 // GET /api/drafts — the templates and whether web research is available.
 export async function GET() {

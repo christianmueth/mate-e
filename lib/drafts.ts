@@ -2,8 +2,7 @@ import { prisma } from "@/lib/db";
 import { callLLMResult } from "@/lib/aiClient";
 import { buildAssistantContext } from "@/lib/assistant/context";
 import { assignCaptureSlug, WORKSPACE_BRIEFING_CARD_QUESTION } from "@/lib/captures";
-import { PRESENTATION_CARD_QUESTION, buildPresentation, PresentationError, savePresentation } from "@/lib/presentations";
-import { normalizePresentation } from "@/lib/presentationContent";
+import { PRESENTATION_CARD_QUESTION, buildPresentation, presentationContext, PresentationError, savePresentation } from "@/lib/presentations";
 import { captureHref, presentationHref } from "@/lib/routes";
 import { researchWeb, sourcesMarkdown, type Source } from "@/lib/webResearch";
 import { runAfterResponse, track } from "@/lib/analytics";
@@ -70,7 +69,7 @@ export type DraftResult = { deckId: string; slug: string | null; /** The saved d
 
 export async function draftDocument(
   userId: string,
-  input: { goalId: string; template: DraftTemplate; notes?: string; research?: boolean; /** An email's recipient, when the user picked one. */ to?: string; contactName?: string; timeZone: string; trigger?: "chat" | "schedule" | "monitor"; /** false when the caller already counted the request (the assistant). */ countRequest?: boolean }
+  input: { goalId: string; template: DraftTemplate; notes?: string; research?: boolean; /** An email's recipient, when the user picked one. */ to?: string; contactName?: string; timeZone: string; trigger?: "chat" | "schedule" | "monitor"; /** false when the caller already counted the request (the assistant). */ countRequest?: boolean; /** How long a presentation may take in all (the chat assistant has less time than the Draft button). */ timeBudgetMs?: number }
 ): Promise<DraftResult> {
   const template = DRAFT_TEMPLATES[input.template];
   if (!template) throw new DraftError("Choose what to draft.");
@@ -86,7 +85,8 @@ export async function draftDocument(
   let sources: Source[] = [];
   let findings = "";
   let researchNote: string | null = null;
-  if (input.research) {
+  // A presentation plans and runs its own research (several questions) in buildPresentation.
+  if (input.research && input.template !== "presentation") {
     const question = `${goal.title}${notes ? ` — ${notes}` : ""}. What should someone know to write a good ${template.label.toLowerCase()} for this?`;
     const research = await researchWeb(question, { userId, projectId: goal.projectId, context: context.text, trigger: input.trigger ?? "chat", timeoutMs: 40_000 });
     if (research.ok) {
@@ -115,12 +115,14 @@ export async function draftDocument(
 
   if (input.template === "presentation") {
     try {
-      const { title, presentation } = await buildPresentation({
-        material: prompt, context: context.text, fallbackTitle: goal.title, feature: "draft_document", trigger: input.trigger, userId, projectId: goal.projectId, timeoutMs: 50_000,
+      // The goal's files and project context; research and pictures happen in buildPresentation.
+      const { files } = await presentationContext(userId, goal.projectId, { goalId: goal.id, timeZone: input.timeZone }).catch(() => ({ files: "" }));
+      const built = await buildPresentation({
+        material: prompt, context: context.text, files, fallbackTitle: goal.title, feature: "draft_document", trigger: input.trigger, userId, projectId: goal.projectId,
+        timeoutMs: input.timeBudgetMs ?? (input.trigger && input.trigger !== "chat" ? 110_000 : 250_000),
       });
-      if (sources.length) {
-        presentation.slides.push(...(normalizePresentation({ slides: [{ layout: "bullets", title: "Sources", bullets: sources.slice(0, 8).map((source, index) => `[${index + 1}] ${source.title}: ${source.url}`) }] })?.slides ?? []));
-      }
+      const { title, presentation } = built;
+      sources = built.sources;
       const saved = await savePresentation(userId, { title, presentation, projectId: goal.projectId, taskId: goal.id, source: "draft" });
       tracked();
       return { deckId: saved.id, slug: saved.slug, href: presentationHref(saved.id, saved.slug), title, sources, researchNote };

@@ -20,7 +20,8 @@ export const SLIDE_LAYOUTS = [
 ] as const;
 export type SlideLayout = (typeof SLIDE_LAYOUTS)[number]["id"];
 
-export type SlideImage = { url: string; width: number; height: number; alt: string };
+/** `credit` names where a picture came from (a photo's author and license, or "Illustration made with AI"). */
+export type SlideImage = { url: string; width: number; height: number; alt: string; credit?: string };
 export type Slide = {
   layout: SlideLayout;
   title: string;
@@ -86,7 +87,8 @@ function readImage(value: unknown, images: SlideImage[]): SlideImage | null {
   const item = record(value);
   if (typeof item.url !== "string" || !isOwnBlobImageUrl(item.url)) return null;
   const size = (raw: unknown, fallback: number) => (typeof raw === "number" && raw >= 1 && raw <= 20_000 ? Math.round(raw) : fallback);
-  return { url: item.url, width: size(item.width, 1600), height: size(item.height, 900), alt: line(item.alt, 120) };
+  const credit = line(item.credit, 200);
+  return { url: item.url, width: size(item.width, 1600), height: size(item.height, 900), alt: line(item.alt, 120), ...(credit ? { credit } : {}) };
 }
 
 export function emptySlide(layout: SlideLayout = "bullets"): Slide {
@@ -203,7 +205,8 @@ export type Para = { text: string; size: number; color: string; bold?: boolean; 
 export type SlideElement =
   | (Box & { kind: "shape"; fill: string; shape: "rect" | "round" | "circle" })
   | (Box & { kind: "text"; paras: Para[]; align: "left" | "center"; valign: "top" | "middle"; gap: number })
-  | (Box & { kind: "image"; src: string; alt: string })
+  /** "cover" fills the box and crops the picture's edges; "contain" (the box already has its shape) shows all of it. */
+  | (Box & { kind: "image"; src: string; alt: string; fit: "contain" | "cover"; /** The picture's own height / width. */ aspect: number })
   | (Box & { kind: "chart"; chart: ChartSpec; dark: boolean; surface: string; ink: string; muted: string });
 
 const M = 0.8;
@@ -244,18 +247,26 @@ export function slideElements(slide: Slide, themeId: ThemeId, index: number): { 
   };
 
   if (dark) {
-    shape({ x: SLIDE_W - 3.1, y: -1.5, w: 4.6, h: 4.6 }, t.accent, "circle");
-    shape({ x: SLIDE_W - 1.75, y: 2.35, w: 1.1, h: 1.1 }, t.onDarkMuted, "circle");
+    // A picture fills the right side of the slide; without one, the theme's circles.
+    const pictureX = 7.35;
+    if (slide.image) {
+      elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, fit: "cover", aspect: slide.image.height / slide.image.width, x: pictureX, y: 0, w: SLIDE_W - pictureX, h: SLIDE_H });
+      shape({ x: pictureX - 0.06, y: 0, w: 0.06, h: SLIDE_H }, t.accent);
+      if (slide.image.credit) one({ x: M, y: 6.95, w: pictureX - M - 0.3, h: 0.35 }, slide.image.credit, t.onDarkMuted, 10, 8, { valign: "middle" });
+    } else {
+      shape({ x: SLIDE_W - 3.1, y: -1.5, w: 4.6, h: 4.6 }, t.accent, "circle");
+      shape({ x: SLIDE_W - 1.75, y: 2.35, w: 1.1, h: 1.1 }, t.onDarkMuted, "circle");
+    }
     const withList = slide.layout === "closing" && slide.bullets.length > 0;
     const top = withList ? 0.95 : 2.35;
     shape({ x: M, y: top, w: 1.1, h: 0.09 }, t.accent);
-    const w = 9.1;
+    const w = slide.image ? pictureX - M - 0.5 : 9.1;
     one({ x: M, y: top + 0.3, w, h: withList ? 1.15 : 1.9 }, slide.title, t.onDark, slide.layout === "title" ? 48 : 42, 22, { bold: true, valign: "top" });
     const below = top + (withList ? 1.55 : 2.35);
     if (withList) {
       if (slide.subtitle) one({ x: M, y: below, w, h: 0.7 }, slide.subtitle, t.onDarkMuted, 20, 12);
       const y = below + (slide.subtitle ? 0.85 : 0.1);
-      bullets({ x: M, y, w: 9.6, h: 6.75 - y }, slide.bullets, t.onDark, 26, 9);
+      bullets({ x: M, y, w: slide.image ? w : 9.6, h: 6.75 - y }, slide.bullets, t.onDark, 26, 9);
     } else {
       one({ x: M, y: below, w, h: 1.5 }, slide.subtitle || slide.bullets.join(" · "), t.onDarkMuted, 22, 12);
     }
@@ -337,11 +348,14 @@ export function slideElements(slide: Slide, themeId: ThemeId, index: number): { 
     if (side) bullets({ x: M, y: y + 0.15, w: side, h: h - 0.15 }, slide.bullets, t.ink, 24, 12);
   } else if (slide.layout === "image" && slide.image) {
     const boxW = slide.bullets.length ? 6.4 : CONTENT_W;
-    const scale = Math.min(boxW / slide.image.width, (h - 0.1) / slide.image.height);
+    const credit = slide.image.credit ? 0.35 : 0;
+    const scale = Math.min(boxW / slide.image.width, (h - 0.1 - credit) / slide.image.height);
     const w = slide.image.width * scale;
     const imageH = slide.image.height * scale;
     const left = SLIDE_W - M - boxW;
-    elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, x: left + (boxW - w) / 2, y: slide.bullets.length ? y + 0.1 : y + (h - imageH) / 2, w, h: imageH });
+    const top = slide.bullets.length ? y + 0.1 : y + (h - credit - imageH) / 2;
+    elements.push({ kind: "image", src: slide.image.url, alt: slide.image.alt, fit: "contain", aspect: slide.image.height / slide.image.width, x: left + (boxW - w) / 2, y: top, w, h: imageH });
+    if (slide.image.credit) one({ x: left + (boxW - w) / 2, y: top + imageH + 0.05, w, h: 0.3 }, slide.image.credit, t.muted, 10, 8, { valign: "middle" });
     if (slide.bullets.length) bullets({ x: M, y: y + 0.1, w: CONTENT_W - boxW - 0.5, h: h - 0.1 }, slide.bullets, t.ink, 20, 10);
   } else {
     bullets({ x: M, y: y + 0.15, w: CONTENT_W, h: h - 0.15 }, slide.bullets, t.ink, 28, 10);

@@ -26,7 +26,7 @@ export default function SlideView({ slide, theme, index, thumbnail = false }: { 
         }
         if (element.kind === "image") {
           // eslint-disable-next-line @next/next/no-img-element -- a user upload on another host, scaled with the slide
-          return <img key={at} src={element.src} alt={thumbnail ? "" : element.alt} loading="lazy" className="absolute object-contain" style={box} />;
+          return <img key={at} src={element.src} alt={thumbnail ? "" : element.alt} loading="lazy" className={`absolute ${element.fit === "cover" ? "object-cover" : "object-contain"}`} style={box} />;
         }
         return (
           <div key={at} className="absolute flex flex-col" style={{ ...box, justifyContent: element.valign === "middle" ? "center" : "flex-start", textAlign: element.align }}>

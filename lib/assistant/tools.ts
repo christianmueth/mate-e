@@ -928,7 +928,7 @@ const tools: Record<string, ToolSpec> = {
       const { DraftError, draftDocument } = await import("@/lib/drafts");
       const template = ["proposal", "email", "brief", "presentation"].includes(String(args.template)) ? (String(args.template) as "proposal") : "brief";
       try {
-        const draft = await draftDocument(ctx.userId, { goalId: goal.id, template, notes: str(args.notes, 1500), research: args.research === true, timeZone: ctx.timeZone, countRequest: false });
+        const draft = await draftDocument(ctx.userId, { goalId: goal.id, template, notes: str(args.notes, 1500), research: args.research === true, timeZone: ctx.timeZone, countRequest: false, timeBudgetMs: 75_000 });
         const href = draft.href;
         return {
           kind: "applied",
