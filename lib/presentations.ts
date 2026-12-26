@@ -77,9 +77,10 @@ ${QUALITY_RULES}
 
 Pictures (each is listed with what it shows or was found for):
 - A picture goes on a slide only when it shows what that slide is about, so the audience connects the two at a glance. Never as decoration, and never a picture found for one point on a slide about another.
-- Where pictures work: the title slide (the strongest, most representative picture), section openers, the closing, quotes, and "image" slides that make one point in a few words (0 to 3 bullets). Small stats or cards slides (2 at most) can take one too.
+- Where pictures work: the title slide (the strongest, most representative picture), section openers, the closing, quotes, and "image" slides that make one point in a few words (1 to 3 bullets, or a one-line caption in "subtitle"). Small stats or cards slides (2 at most) can take one too.
+- Every slide says something in words: never a slide that is only a picture (no "In pictures", "Gallery" or "Screenshots" slides). A picture slide's title states its point.
 - Never on chart, two_column or Sources slides, or on slides with 4 or more bullets, stats, cards or steps: they need the whole slide.
-- Put every picture the user attached in the deck, and the pictures from their slideshow or file on the slides about what they show (skip logos, icons and decoration). Use each picture once.
+- Put every picture the user attached in the deck, and the pictures from their slideshow or file on the slides about what they show (skip logos, icons and decoration). Use each picture once: never the same picture on two slides.
 - A found photo or illustration that fits no slide's point is left out. About a third to a half of the slides with a picture is right; spread them out rather than bunching them.
 
 Length: what was asked. Otherwise 8 to 14 slides (more when building on a longer slideshow), fewer only when the material is genuinely short; never pad. At most 25.
@@ -370,7 +371,8 @@ export async function buildPresentation(input: {
       });
       findings.push(`Q: ${questions[at]}\n${answer.answer}\nSources for this answer: ${numbered.join("; ") || "none listed"}`);
     });
-    for (const picture of pictures) if (picture) found.push(picture);
+    // The same photo found by two searches is offered once.
+    for (const picture of pictures) if (picture && !found.some((item) => pictureKey(item.image) === pictureKey(picture.image))) found.push(picture);
     // The photos are looked at (while the outline is still being written): ones that don't show
     // what they were found for are dropped before the writer sees them.
     const photos = found.filter((item) => item.image.credit?.startsWith("Photo"));
@@ -486,11 +488,16 @@ export async function buildPresentation(input: {
 
   // Pictures off slides without room for them, then unused ones onto the slides they show (or left out).
   moveMisplacedPictures(presentation, new Set(attached.map((image) => image.url)));
+  dropRepeatedPictures(presentation);
+  dropPictureOnlySlides(presentation);
   placeUnusedPictures(presentation, [...fromFile.map((image) => ({ image, topic: image.alt })), ...found.map((item) => ({ image: item.image, topic: item.label }))]);
-  insertSlideshowPictures(presentation, fromFile);
-  // Every picture the user gave is in the deck, even if the model didn't place it.
-  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])));
-  const missing = attached.filter((image) => !used.has(image.url));
+  // Every picture the user attached is in the deck, even if the model didn't place it: on the
+  // slide about it, else on any slide with room, and only failing that on a slide of its own.
+  placeUnusedPictures(presentation, attached.map((image) => ({ image, topic: image.alt })));
+  const missing = placeAnywhere(presentation, attached);
+  // Pictures from the user's slideshow that match no slide still go on slides with room, while at
+  // most about half the slides have a picture; never on a slide of their own.
+  placeAnywhere(presentation, fromFile, Math.ceil(presentation.slides.length / 2));
   if (missing.length) {
     const extra = normalizePresentation({ slides: missing.map((image) => ({ layout: "image", title: image.alt || "Picture", image })) })?.slides ?? [];
     const at = presentation.slides.at(-1)?.layout === "closing" ? presentation.slides.length - 1 : presentation.slides.length;
@@ -580,6 +587,9 @@ export async function illustratePresentation(presentation: Presentation, options
   const deadline = Date.now() + options.timeoutMs;
   const left = () => deadline - Date.now();
   const run = { feature: options.feature ?? "presentation_pictures", trigger: "chat" as const, userId: options.userId, projectId: options.projectId ?? null };
+  // First the deck is tidied (no picture twice, no slide that is only a picture), so freed slides can get one.
+  dropRepeatedPictures(presentation);
+  dropPictureOnlySlides(presentation);
   const slides = presentation.slides;
   const isSources = (slide: Slide) => /^(sources?|references?)\b/i.test(slide.title.trim());
   const outline = slides.map((slide, at) => `${at + 1}. [${slide.layout}] ${slide.title}${slide.image ? " (has a picture)" : ""}${isSources(slide) ? " (sources)" : ""}\n   ${slideLines(slide).join(" / ").slice(0, 300)}`).join("\n");
@@ -627,8 +637,11 @@ export async function illustratePresentation(presentation: Presentation, options
 
   // Each picture on its slide when the slide has room for it; the rest on a slide about the same thing, or left out.
   const leftover: TopicPicture[] = [];
+  const inDeck = new Set(slides.flatMap((slide) => (slide.image ? [pictureKey(slide.image)] : [])));
   for (const { slide: number, image, label } of [...placed].sort((a, b) => a.slide - b.slide)) {
     const slide = slides[number - 1];
+    if (inDeck.has(pictureKey(image))) continue;
+    inDeck.add(pictureKey(image));
     if (slide.image || !pictureFits(slide)) {
       leftover.push({ image, topic: label });
       continue;
@@ -637,6 +650,9 @@ export async function illustratePresentation(presentation: Presentation, options
     if (slide.layout === "bullets") slide.layout = "image";
   }
   placeUnusedPictures(presentation, leftover);
+  // The deck is tidied too: no picture twice, no slide that is only a picture.
+  dropRepeatedPictures(presentation);
+  dropPictureOnlySlides(presentation);
   const added = presentation.slides.filter((slide) => slide.image && placed.some((item) => item.image.url === slide.image!.url)).length;
   const photos = placed.filter((item) => item.image.credit?.startsWith("Photo")).length;
   const note = added
@@ -682,8 +698,8 @@ export type TopicPicture = { image: SlideImage; topic: string };
  * slide is left out: a picture about something else would confuse more than it adds.
  */
 export function placeUnusedPictures(presentation: Presentation, pictures: Array<SlideImage | TopicPicture>) {
-  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])));
-  const items = pictures.map((item) => ("image" in item ? item : { image: item, topic: item.alt })).filter((item) => !used.has(item.image.url));
+  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [pictureKey(slide.image)] : [])));
+  const items = pictures.map((item) => ("image" in item ? item : { image: item, topic: item.alt })).filter((item) => !used.has(pictureKey(item.image)));
   const slides = presentation.slides;
   let placed = 0;
   for (const { image, topic } of items) {
@@ -702,7 +718,7 @@ export function placeUnusedPictures(presentation: Presentation, pictures: Array<
     if (best < 0) continue;
     slides[best].image = image;
     if (slides[best].layout === "bullets") slides[best].layout = "image";
-    used.add(image.url);
+    used.add(pictureKey(image));
     placed++;
   }
   return placed;
@@ -748,28 +764,80 @@ export async function checkPictures<T extends { image: SlideImage; label: string
   if (kept.length < items.length) console.info("[Presentations] pictures dropped by the check:", JSON.stringify(data.why ?? {}).slice(0, 400));
   return { kept, dropped: items.length - kept.length };
 }
-/**
- * A picture from the user's own slideshow that still has no place gets a slide of its own, titled
- * as its original slide was, after the slide that talks most about the same thing.
- */
-function insertSlideshowPictures(presentation: Presentation, pictures: SlideImage[]) {
-  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])));
-  const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []);
-  for (const image of pictures.filter((item) => !used.has(item.url))) {
-    const title = image.alt.match(/\("(.+)"\)/)?.[1] ?? "";
-    const wanted = words(title);
-    let best = presentation.slides.length - 2;
-    let bestScore = 0;
-    presentation.slides.forEach((slide, at) => {
-      const have = words(`${slide.title} ${slideLines(slide).join(" ")}`);
-      const score = [...wanted].filter((word) => have.has(word)).length;
-      if (at > 0 && score > bestScore) [best, bestScore] = [at, score];
-    });
-    const slide = normalizePresentation({ slides: [{ layout: "image", title: title || "In pictures", image }] })?.slides[0];
-    if (slide) presentation.slides.splice(Math.max(1, Math.min(best + 1, presentation.slides.length - 1)), 0, slide);
-  }
+/** What makes two pictures the same: the same address, or (while a deck is built) the same photo found by two searches. */
+function pictureKey(image: SlideImage & { source?: string }) {
+  return image.source || image.url;
 }
 
+/**
+ * A picture on more than one slide stays only where it fits best (a slide with room, the first
+ * such), and comes off the others. Returns how many came off.
+ */
+export function dropRepeatedPictures(presentation: Presentation) {
+  const slides = presentation.slides;
+  const groups = new Map<string, number[]>();
+  slides.forEach((slide, at) => {
+    if (!slide.image) return;
+    const key = pictureKey(slide.image);
+    groups.set(key, [...(groups.get(key) ?? []), at]);
+  });
+  let removed = 0;
+  for (const places of groups.values()) {
+    if (places.length < 2) continue;
+    const stay = places.find((at) => pictureFits(slides[at])) ?? places[0];
+    for (const at of places) {
+      if (at === stay) continue;
+      slides[at].image = null;
+      if (slides[at].layout === "image") slides[at].layout = "bullets";
+      removed++;
+    }
+  }
+  return removed;
+}
+
+/** Titles that say nothing but "here are pictures". */
+const PICTURE_ONLY_TITLE = /^(in pictures|pictures?|photos?|images?|gallery|screenshots?|visuals?|figures?|picture \d+|image \d+|slide \d+|untitled)?$/i;
+
+/**
+ * A slide that is only a picture (no points, no caption, a title like "In pictures") goes; its
+ * picture moves to a slide about the same thing, or is left out. Returns how many slides went.
+ */
+export function dropPictureOnlySlides(presentation: Presentation) {
+  const pool: TopicPicture[] = [];
+  presentation.slides = presentation.slides.filter((slide, at) => {
+    const onlyPicture = at > 0 && slide.layout === "image" && slide.image && !slide.bullets.length && !slide.subtitle && PICTURE_ONLY_TITLE.test(slide.title.trim());
+    if (onlyPicture && slide.image) pool.push({ image: slide.image, topic: slide.image.alt });
+    return !onlyPicture;
+  });
+  if (pool.length) placeUnusedPictures(presentation, pool);
+  return pool.length;
+}
+
+/**
+ * Pictures still unused go on slides with room for one, spread out (not next to another picture
+ * when possible). Returns the ones that found no slide.
+ */
+export function placeAnywhere(presentation: Presentation, pictures: SlideImage[], most = Infinity) {
+  const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [pictureKey(slide.image)] : [])));
+  const left: SlideImage[] = [];
+  for (const image of pictures.filter((item) => !used.has(pictureKey(item)))) {
+    const slides = presentation.slides;
+    if (slides.filter((slide) => slide.image).length >= most) {
+      left.push(image);
+      continue;
+    }
+    const open = slides.map((slide, at) => ({ slide, at })).filter(({ slide, at }) => at > 0 && !slide.image && pictureFits(slide));
+    const pick = open.find(({ at }) => !slides[at - 1]?.image && !slides[at + 1]?.image) ?? open[0];
+    if (!pick) {
+      left.push(image);
+      continue;
+    }
+    pick.slide.image = image;
+    if (pick.slide.layout === "bullets") pick.slide.layout = "image";
+    used.add(pictureKey(image));
+  }
+  return left;
+}
 /**
  * What a deck should know about the user's work: the project's context pack (goals, memory, the
  * goal's running summary when there is one) and the text of its files, shared out within a budget.

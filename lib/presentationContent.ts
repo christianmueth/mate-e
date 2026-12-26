@@ -473,9 +473,17 @@ export const MIN_SHOWN = 0.78;
 /** A photo filling the whole slide (behind a title) may lose a little more. */
 const MIN_SHOWN_FULL = 0.72;
 
-/** Found photos and AI illustrations (they carry a credit) may lose a little at the edges; the user's own pictures never. */
+/**
+ * Found photos and AI illustrations may lose a little at the edges. The user's own pictures never,
+ * nor a website's preview picture ("Image: site"): those are often screenshots or cards with words.
+ */
 export function canCrop(image: SlideImage) {
-  return Boolean(image.credit);
+  return /^(Photo|Illustration)\b/.test(image.credit ?? "");
+}
+
+/** Only a found photo goes behind the slide's words: anything else may have words of its own that would clash. */
+export function canGoBehindText(image: SlideImage) {
+  return /^Photo\b/.test(image.credit ?? "");
 }
 
 /** How much of a picture stays in view when it fills a box of this shape, along the side that gets cut (1 = all of it). */
@@ -613,10 +621,11 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     // A wide photo would lose most of itself in a side panel: it fills the slide instead, the words
     // on a shade over its left side.
     const fullSlide = { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H };
-    if (slide.image && canCrop(slide.image) && shownWhenFilling(slide.image, fullSlide) >= MIN_SHOWN_FULL && shownWhenFilling(slide.image, { w: SLIDE_W - 7.35, h: SLIDE_H }) < MIN_SHOWN) {
+    if (slide.image && canGoBehindText(slide.image) && shownWhenFilling(slide.image, fullSlide) >= MIN_SHOWN_FULL && shownWhenFilling(slide.image, { w: SLIDE_W - 7.35, h: SLIDE_H }) < MIN_SHOWN) {
       picture(slide.image, fullSlide);
-      shape(fullSlide, t.dark, "rect", 0.2);
-      for (const [w, opacity] of [[9.4, 0.3], [7.8, 0.3], [6.2, 0.25]] as const) shape({ x: 0, y: 0, w, h: SLIDE_H }, t.dark, "rect", opacity);
+      // One even shade, deeper behind the words: no stripes.
+      shape(fullSlide, t.dark, "rect", 0.3);
+      shape({ x: 0, y: 0, w: 8.2, h: SLIDE_H }, t.dark, "rect", 0.7);
       const w = 6.6;
       const top = withList ? 0.95 : 2.05;
       shape({ x: M, y: top, w: 1.1, h: 0.09 }, glow.accent);
@@ -696,7 +705,7 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   }
 
   // A found photo or illustration with nothing but a title fills the slide, the title over it...
-  if (slide.layout === "image" && slide.image?.credit && !slide.bullets.length && shownWhenFilling(slide.image, { w: SLIDE_W, h: SLIDE_H }) < MIN_SHOWN_FULL) {
+  if (slide.layout === "image" && slide.image?.credit && !slide.bullets.length && (!canGoBehindText(slide.image) || shownWhenFilling(slide.image, { w: SLIDE_W, h: SLIDE_H }) < MIN_SHOWN_FULL)) {
     // ...unless it's tall: then it stands on the right, as wide as its shape needs, the title beside it.
     const panelW = panelWidth(slide.image, 3.6, 6.4);
     const box = place(slide.image, { x: SLIDE_W - panelW, y: 0, w: panelW, h: SLIDE_H }, { x: SLIDE_W - 6.4, y: 0.5, w: 6.0, h: SLIDE_H - 1 });
@@ -709,15 +718,15 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     pageNumber(t.muted, box.x - 1.2);
     return { background: darkSlide ? t.bg : t.surface, elements };
   }
-  if (slide.layout === "image" && slide.image?.credit && !slide.bullets.length) {
+  if (slide.layout === "image" && slide.image && canGoBehindText(slide.image) && !slide.bullets.length) {
     picture(slide.image, { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H });
-    // A shade that deepens toward the bottom, where the title sits.
+    // A light shade over the photo, a deeper one behind the title at the bottom: no stripes.
     shape({ x: 0, y: 0, w: SLIDE_W, h: SLIDE_H }, t.dark, "rect", 0.15);
-    for (const [y, opacity] of [[2.9, 0.2], [3.6, 0.3], [4.3, 0.5]] as const) shape({ x: 0, y, w: SLIDE_W, h: SLIDE_H - y }, t.dark, "rect", opacity);
+    shape({ x: 0, y: 4.1, w: SLIDE_W, h: SLIDE_H - 4.1 }, t.dark, "rect", 0.75);
     shape({ x: M, y: 4.45, w: 1.1, h: 0.09 }, onDarkAccent(t).accent);
     one({ x: M, y: 4.75, w: 10.5, h: 1.35 }, slide.title, t.onDark, 40, 20, { edit: "title", heading: true, valign: "top" });
     if (slide.subtitle) one({ x: M, y: 6.15, w: 10.5, h: 0.55 }, slide.subtitle, t.onDarkMuted, 18, 11, { edit: "subtitle" });
-    one({ x: M, y: 6.95, w: 9, h: 0.3 }, slide.image.credit, t.onDarkMuted, 10, 8, { valign: "middle" });
+    one({ x: M, y: 6.95, w: 9, h: 0.3 }, slide.image.credit ?? "", t.onDarkMuted, 10, 8, { valign: "middle" });
     return { background: t.dark, elements };
   }
 
