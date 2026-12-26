@@ -8,8 +8,17 @@ export type BlobTokenCheck = { name: string; ok: boolean; detail: string };
 const PREFIX = "vercel_blob_rw_";
 
 /** A key without the quotes, spaces or line breaks a paste can leave around it. */
+const unwrap = (value: string) => value.trim().replace(/^(["'`])([\s\S]*)\1$/, "$2").trim();
+
+/** Whether the value was pasted as a whole line, NAME=value (or export NAME="value"). */
+const WHOLE_LINE = /^(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*([\s\S]+)$/;
+
+/** The key itself: unwrapped, and taken out of a whole NAME=value line if it was pasted as one. */
 export function cleanBlobToken(value: string | undefined) {
-  return (value ?? "").trim().replace(/^(["'`])([\s\S]*)\1$/, "$2").trim();
+  const clean = unwrap(value ?? "");
+  if (clean.startsWith(PREFIX)) return clean;
+  const line = clean.match(WHOLE_LINE);
+  return line ? unwrap(line[1]) : clean;
 }
 
 /** Names (never values) of every Blob key on this server, BLOB_READ_WRITE_TOKEN first. */
@@ -27,6 +36,7 @@ export function describeBlobToken() {
   const notes = [`${raw.length} characters`];
   if (raw !== raw.trim()) notes.push("has spaces or a line break around it");
   if (/^\s*["'`]/.test(raw)) notes.push("is wrapped in quotes");
+  if (!unwrap(raw).startsWith(PREFIX) && WHOLE_LINE.test(unwrap(raw))) notes.push("is a whole NAME=value line rather than just the value");
   if (clean.startsWith(PREFIX)) notes.push(`starts with ${PREFIX} once cleaned (right)`);
   else {
     const kind = clean.startsWith("vercel_blob_") ? "another kind of Blob key (it should be a read-write key)"
@@ -83,7 +93,7 @@ export async function adoptWorkingBlobToken(): Promise<string | null> {
   if (!working) return null;
   if (working.name === "BLOB_READ_WRITE_TOKEN" && !needsCleaning) return null;
   process.env.BLOB_READ_WRITE_TOKEN = cleanBlobToken(process.env[working.name]);
-  adopted = working.name === "BLOB_READ_WRITE_TOKEN" ? "BLOB_READ_WRITE_TOKEN without the quotes or spaces around it" : working.name;
+  adopted = working.name === "BLOB_READ_WRITE_TOKEN" ? "BLOB_READ_WRITE_TOKEN with only the key kept (the quotes, spaces or NAME= part removed)" : working.name;
   console.warn(`[Blob] using ${adopted}.`);
   return adopted;
 }
