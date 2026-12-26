@@ -62,14 +62,23 @@ export async function POST(request: Request) {
     if (extracted && !(images.length && extracted.source === "text")) {
       material = extracted.text;
       source = extracted.source;
+      if (extracted.file) {
+        const { imagesInFile, readSlideshow, storeSlideImage } = await import("@/lib/slideImages");
+        const name = extracted.file.name;
+        const slideshow = source === "pptx" ? await readSlideshow(extracted.file.buffer, 10) : null;
+        if (slideshow) {
+          // Slide by slide, with titles, tables and speaker notes, saying where its pictures were.
+          material = `The user's slideshow "${name}", to build on:\n\n${slideshow.text}`.slice(0, 40_000);
+          const stored = await Promise.all(slideshow.pictures.map((picture) => storeSlideImage(picture, `From slide ${picture.slide} of their slideshow${picture.slideTitle ? ` ("${picture.slideTitle.slice(0, 60)}")` : ""}`)));
+          fileImages = stored.filter((image): image is SlideImage => Boolean(image));
+        } else {
+          const inside = await imagesInFile(extracted.file.buffer, name, 6);
+          fileImages = (await Promise.all(inside.map((image, at) => storeSlideImage(image, `Picture ${at + 1} from ${name}`)))).filter((image): image is SlideImage => Boolean(image));
+        }
+      }
       // Notes typed beside an attached file say what the presentation should be.
       const instructions = cleanText(String(fd.get("instructions") || "")).slice(0, 3_000);
       if (instructions) material = `What the user asked for: ${instructions}\n\nMaterial:\n${material}`;
-      if (extracted.file) {
-        const { imagesInFile, storeSlideImage } = await import("@/lib/slideImages");
-        const inside = await imagesInFile(extracted.file.buffer, extracted.file.name, 6);
-        fileImages = (await Promise.all(inside.map((image, at) => storeSlideImage(image, `Picture ${at + 1} from ${extracted.file!.name}`)))).filter((image): image is SlideImage => Boolean(image));
-      }
     }
     if (!material && !images.length) return NextResponse.json({ ok: false, error: "Mate-E couldn't find any text in that. Add some notes or try another file." }, { status: 400 });
 

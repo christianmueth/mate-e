@@ -140,6 +140,7 @@ export default function SlideEditor({ slide, onChange }: { slide: Slide; onChang
         </div>
       ) : null}
       {has("stats") ? <Pairs name="Key numbers" keys={["Number", "What it means"]} max={4} value={slide.stats.map((item) => [item.value, item.label])} onChange={(next) => set({ stats: next.map(([value, text]) => ({ value, label: text })) })} /> : null}
+      {has("cards") ? <Pairs name="Cards" keys={["Heading", "Text"]} max={4} value={slide.steps.map((item) => [item.label, item.detail])} onChange={(next) => set({ steps: next.map(([text, detail]) => ({ label: text, detail })) })} /> : null}
       {has("steps") ? <Pairs name="Steps" keys={["Step", "Detail"]} max={5} value={slide.steps.map((item) => [item.label, item.detail])} onChange={(next) => set({ steps: next.map(([text, detail]) => ({ label: text, detail })) })} /> : null}
       {has("quote") ? (
         <>

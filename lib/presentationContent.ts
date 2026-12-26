@@ -14,6 +14,7 @@ export const SLIDE_LAYOUTS = [
   { id: "stats", label: "Key numbers" },
   { id: "chart", label: "Chart" },
   { id: "steps", label: "Steps" },
+  { id: "cards", label: "Cards" },
   { id: "quote", label: "Quote" },
   { id: "image", label: "Picture" },
   { id: "closing", label: "Closing" },
@@ -219,7 +220,8 @@ function normalizeSlide(value: unknown, images: SlideImage[]): Slide | null {
     bullets: readBullets(raw),
     columns: list(raw.columns).slice(0, 2).map((item) => ({ heading: line(record(item).heading, 80), bullets: bulletList(record(item).bullets, 6) })).filter((item) => item.heading || item.bullets.length),
     stats: list(raw.stats).slice(0, 4).map((item) => ({ value: line(record(item).value, 24), label: line(record(item).label, 120) })).filter((item) => item.value || item.label),
-    steps: list(raw.steps).slice(0, 5).map((item) => ({ label: line(record(item).label, 80), detail: line(record(item).detail, 200) })).filter((item) => item.label || item.detail),
+    // "cards" keep their {heading, text} in the same place as steps.
+    steps: (list(raw.steps).length ? list(raw.steps) : list(raw.cards)).slice(0, 5).map((item) => ({ label: line(record(item).label ?? record(item).heading, 80), detail: line(record(item).detail ?? record(item).text, 240) })).filter((item) => item.label || item.detail),
     quote: line(raw.quote, 400),
     attribution: line(raw.attribution, 120),
     image: readImage(raw.image, images),
@@ -227,7 +229,7 @@ function normalizeSlide(value: unknown, images: SlideImage[]): Slide | null {
     notes: paragraphs(raw.notes, 3000),
   };
   // A layout with nothing to fill it would be a blank slide: show what there is as bullets.
-  const empty = { two_column: !slide.columns.length, stats: !slide.stats.length, steps: !slide.steps.length, quote: !slide.quote, image: !slide.image, chart: !slide.chart } as Partial<Record<SlideLayout, boolean>>;
+  const empty = { two_column: !slide.columns.length, stats: !slide.stats.length, steps: !slide.steps.length, cards: !slide.steps.length, quote: !slide.quote, image: !slide.image, chart: !slide.chart } as Partial<Record<SlideLayout, boolean>>;
   if (empty[slide.layout]) slide.layout = "bullets";
   // A bullet slide can't show a picture: make it a picture slide, so the picture isn't lost.
   if (slide.layout === "bullets" && slide.image) slide.layout = "image";
@@ -259,7 +261,8 @@ export function slideLines(slide: Slide): string[] {
   switch (slide.layout) {
     case "two_column": return slide.columns.flatMap((column) => [column.heading, ...column.bullets]).filter(Boolean);
     case "stats": return slide.stats.map((item) => [item.value, item.label].filter(Boolean).join(": "));
-    case "steps": return slide.steps.map((item) => [item.label, item.detail].filter(Boolean).join(": "));
+    case "steps":
+    case "cards": return slide.steps.map((item) => [item.label, item.detail].filter(Boolean).join(": "));
     case "quote": return [slide.quote, slide.attribution].filter(Boolean);
     case "chart": return slide.chart ? [slide.subtitle, ...chartLines(slide.chart), ...slide.bullets].filter(Boolean) : [slide.subtitle, ...slide.bullets].filter(Boolean);
     default: return [slide.subtitle, ...slide.bullets].filter(Boolean);
@@ -300,7 +303,7 @@ export function changeLayout(slide: Slide, layout: SlideLayout): Slide {
     next.columns = [{ heading: "", bullets: lines.slice(0, half) }, { heading: "", bullets: lines.slice(half) }];
   } else if (layout === "stats" && !slide.stats.length) {
     next.stats = (lines.length ? lines : [""]).slice(0, 4).map((text) => { const [value, label] = split(text); return label ? { value, label } : { value: "", label: value }; });
-  } else if (layout === "steps" && !slide.steps.length) {
+  } else if ((layout === "steps" || layout === "cards") && !slide.steps.length) {
     next.steps = (lines.length ? lines : [""]).slice(0, 5).map((text) => { const [label, detail] = split(text); return { label, detail }; });
   } else if (layout === "chart" && !slide.chart) {
     const fromStats = chartFromLines(slide.stats.map((item) => ({ label: item.label, value: item.value })), slide.title);
@@ -506,6 +509,26 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       text({ x: M + 0.25, y: top + (rowH - dot) / 2, w: dot, h: dot }, [{ text: String(at + 1), size: 16, color: readable(t.bg, t.accent, 3), font: t.headingFont, bold: true }], { align: "center", valign: "middle" });
       text({ x, y: top + 0.05, w: item.detail ? labelW : labelW + detailW, h: rowH - 0.1 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font, bold: true }], { valign: "middle" });
       text({ x: detailX, y: top + 0.05, w: detailW, h: rowH - 0.1 }, [{ text: item.detail, size: detailSize, color: t.muted, font: t.font }], { valign: "middle" });
+    });
+  } else if (slide.layout === "cards") {
+    // Side by side, each with an accent edge, a heading and a few lines.
+    const cards = slide.steps.slice(0, 4);
+    const gap = 0.35;
+    const w = (CONTENT_W - gap * (cards.length - 1)) / cards.length;
+    const inner = w - 0.6;
+    const heads = cards.map((item) => (t.upper ? item.label.toUpperCase() : item.label));
+    const headSize = Math.min(...heads.map((value) => fit([value || "x"], inner, 0.95, 22, 12, { factor: headFactor })));
+    const textSize = Math.min(...cards.map((item) => fit([item.detail || "x"], inner, h - 1.85, 22, 10, { factor: body.w })));
+    const needed = Math.max(...cards.map((item) => measure([item.detail || "x"], inner, textSize, { factor: body.w }).height));
+    // Tall enough to hold the slide, centred in the space under the title.
+    const cardH = Math.min(h, Math.max(3.6, needed + 2));
+    const top = y + (h - cardH) / 2.5;
+    cards.forEach((item, at) => {
+      const x = M + at * (w + gap);
+      shape({ x, y: top, w, h: cardH }, t.surface, "round");
+      shape({ x, y: top, w, h: 0.09 }, at % 2 ? t.accent2 : t.accent);
+      text({ x: x + 0.3, y: top + 0.45, w: inner, h: 0.95 }, [{ text: heads[at], size: headSize, color: t.ink, font: t.headingFont, bold: t.headingFont !== "impact" }], { valign: "top" });
+      text({ x: x + 0.3, y: top + 1.55, w: inner, h: cardH - 1.8 }, [{ text: item.detail, size: textSize, color: t.muted, font: t.font }]);
     });
   } else if (slide.layout === "quote") {
     shape({ x: M, y: 2, w: CONTENT_W, h: 4.4 }, t.surface, "round");

@@ -108,6 +108,117 @@ export async function imagesInFile(buffer: Buffer, name: string, limit = 6): Pro
     .slice(0, limit);
 }
 
+const xmlText = (value: string) => value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
+/** The lines of text in a piece of slide XML, one per paragraph (a table's cells joined by " | "). */
+function xmlLines(xml: string) {
+  const lines: string[] = [];
+  const rows = xml.match(/<a:tr\b[\s\S]*?<\/a:tr>/g) ?? [];
+  const withoutTables = xml.replace(/<a:tbl\b[\s\S]*?<\/a:tbl>/g, "");
+  for (const paragraph of withoutTables.match(/<a:p\b[\s\S]*?<\/a:p>/g) ?? []) {
+    const text = xmlText((paragraph.match(/<a:t>([^<]*)<\/a:t>/g) ?? []).map((run) => run.replace(/<\/?a:t>/g, "")).join("")).replace(/\s+/g, " ").trim();
+    if (text) lines.push(text);
+  }
+  for (const row of rows) {
+    const cells = (row.match(/<a:tc\b[\s\S]*?<\/a:tc>/g) ?? []).map((cell) => xmlText((cell.match(/<a:t>([^<]*)<\/a:t>/g) ?? []).map((run) => run.replace(/<\/?a:t>/g, "")).join(" ")).replace(/\s+/g, " ").trim());
+    if (cells.some(Boolean)) lines.push(cells.join(" | "));
+  }
+  return lines;
+}
+
+/** Relationship id → target path (resolved against the part's folder) from a .rels file. */
+function relations(xml: string, folder: string) {
+  const map = new Map<string, { target: string; type: string }>();
+  for (const tag of xml.match(/<Relationship\b[^>]*>/g) ?? []) {
+    const id = tag.match(/\bId="([^"]+)"/)?.[1];
+    const target = tag.match(/\bTarget="([^"]+)"/)?.[1];
+    const type = tag.match(/\bType="([^"]+)"/)?.[1] ?? "";
+    if (!id || !target || /TargetMode="External"/.test(tag)) continue;
+    const parts = [...folder.split("/").filter(Boolean)];
+    for (const piece of target.split("/")) {
+      if (piece === "..") parts.pop();
+      else if (piece && piece !== ".") parts.push(piece);
+    }
+    map.set(id, { target: target.startsWith("/") ? target.slice(1) : parts.join("/"), type });
+  }
+  return map;
+}
+
+export type SlideshowPicture = Found & { slide: number; slideTitle: string };
+
+/**
+ * A PowerPoint the user gave, slide by slide: each slide's title, text, tables and speaker
+ * notes, and the pictures on it (in order, not the theme's logos and backgrounds). The text
+ * says which slide has pictures, so the new deck can reuse each picture where it belongs.
+ */
+export async function readSlideshow(buffer: Buffer, maxPictures = 10): Promise<{ text: string; pictures: SlideshowPicture[] } | null> {
+  try {
+    const JSZip = (await import("jszip")).default;
+    const zip = await JSZip.loadAsync(buffer);
+    const read = (path: string) => zip.file(path)?.async("string") ?? Promise.resolve("");
+    // The slides in the order they are shown.
+    const presentationRels = relations(await read("ppt/_rels/presentation.xml.rels"), "ppt");
+    const order = [...(await read("ppt/presentation.xml")).matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g)].map((match) => presentationRels.get(match[1])?.target).filter((path): path is string => Boolean(path));
+    const slidePaths = order.length ? order : Object.keys(zip.files).filter((path) => /^ppt\/slides\/slide\d+\.xml$/.test(path)).sort((a, b) => Number(a.match(/(\d+)\.xml/)![1]) - Number(b.match(/(\d+)\.xml/)![1]));
+
+    const slides: Array<{ title: string; lines: string[]; notes: string; media: string[] }> = [];
+    for (const path of slidePaths.slice(0, 80)) {
+      const xml = await read(path);
+      if (!xml) continue;
+      const name = path.split("/").pop()!;
+      const rels = relations(await read(path.replace(name, `_rels/${name}.rels`)), path.slice(0, path.lastIndexOf("/")));
+      const shapes = xml.match(/<p:sp\b[\s\S]*?<\/p:sp>/g) ?? [];
+      const titleShape = shapes.find((shape) => /<p:ph\b[^>]*type="(title|ctrTitle)"/.test(shape));
+      const title = titleShape ? xmlLines(titleShape).join(" ") : "";
+      const lines = xmlLines(titleShape ? xml.replace(titleShape, "") : xml).filter((text) => !/^\d{1,3}$/.test(text));
+      const media = [...xml.matchAll(/r:embed="([^"]+)"/g)].map((match) => rels.get(match[1])?.target).filter((target): target is string => Boolean(target && /^ppt\/media\//.test(target)));
+      const notesPath = [...rels.values()].find((rel) => rel.type.endsWith("/notesSlide"))?.target;
+      const notes = notesPath ? xmlLines(await read(notesPath)).filter((text) => !/^\d{1,3}$/.test(text)).join(" ") : "";
+      slides.push({ title, lines, notes, media: [...new Set(media)] });
+    }
+    if (!slides.length) return null;
+
+    // Each picture's contents (some files keep a copy per slide), so the same picture is known anywhere.
+    const hashOf = new Map<string, string>();
+    const bytesOf = new Map<string, Buffer>();
+    for (const path of [...new Set(slides.flatMap((slide) => slide.media))].filter((path) => /\.(jpe?g|png|webp)$/i.test(path)).slice(0, 120)) {
+      const bytes = await zip.file(path)?.async("nodebuffer");
+      if (!bytes) continue;
+      bytesOf.set(path, bytes);
+      hashOf.set(path, createHash("sha1").update(bytes).digest("hex"));
+    }
+    // A picture on many slides is a logo or a decoration, not content.
+    const slidesWith = new Map<string, Set<number>>();
+    slides.forEach((slide, at) => slide.media.forEach((path) => { const hash = hashOf.get(path); if (hash) slidesWith.set(hash, (slidesWith.get(hash) ?? new Set()).add(at)); }));
+    const repeated = (hash: string) => (slidesWith.get(hash)?.size ?? 0) >= Math.max(3, Math.ceil(slides.length / 3));
+
+    const pictures: SlideshowPicture[] = [];
+    const seen = new Set<string>();
+    const hasPicture = new Set<number>();
+    for (const [at, slide] of slides.entries()) {
+      for (const path of slide.media) {
+        const hash = hashOf.get(path);
+        if (pictures.length >= maxPictures || !hash || seen.has(hash) || repeated(hash)) continue;
+        seen.add(hash);
+        const found = usable(bytesOf.get(path)!);
+        if (!found) continue;
+        pictures.push({ ...found, slide: at + 1, slideTitle: slide.title });
+        hasPicture.add(at + 1);
+      }
+    }
+    const text = slides.map((slide, at) => [
+      `Slide ${at + 1}${slide.title ? `: ${slide.title}` : ""}`,
+      ...slide.lines.map((text) => `- ${text}`),
+      hasPicture.has(at + 1) ? `(This slide has ${pictures.filter((picture) => picture.slide === at + 1).length === 1 ? "a picture" : "pictures"}: see the pictures from slide ${at + 1}.)` : "",
+      slide.notes ? `Speaker notes: ${slide.notes}` : "",
+    ].filter(Boolean).join("\n")).join("\n\n");
+    return { text, pictures };
+  } catch (error) {
+    console.warn("[SlideImages] couldn't read the slideshow:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 /** Copy a picture into the Blob store, where slides can show it. Null without a Blob token. */
 export async function storeSlideImage(image: Found, alt: string, credit = ""): Promise<SlideImage | null> {
   if (!process.env.BLOB_READ_WRITE_TOKEN) return null;

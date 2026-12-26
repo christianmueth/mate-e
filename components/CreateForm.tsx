@@ -44,7 +44,7 @@ export default function CreateForm({
     const file = files[0];
     const input = uploadRef.current;
     if (!file || !input) return;
-    if (!/\.(pptx|pdf|csv|tsv|tab|xlsx|json|srt|vtt|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|png|jpe?g|webp|gif)$/i.test(file.name)) {
+    if (!/\.(pptx|pdf|docx|csv|tsv|tab|xlsx|json|srt|vtt|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|png|jpe?g|webp|gif)$/i.test(file.name)) {
       toast.error("That file type isn't supported. Try a PDF, slides, a spreadsheet (CSV or Excel), image, audio, video or subtitles.");
       return;
     }
