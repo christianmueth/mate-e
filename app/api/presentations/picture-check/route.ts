@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma, safeUpsertUser } from "@/lib/db";
+import { getPresentation, listPresentations } from "@/lib/presentations";
+import { pictureFits } from "@/lib/presentationContent";
 import { auth } from "@clerk/nextjs/server";
 import { adoptedBlobToken, checkBlobTokens, describeBlobToken } from "@/lib/blobToken";
 import { findPhoto, illustrationProblem, imageGenerationAvailable, storeProblem } from "@/lib/slideImages";
@@ -91,5 +93,26 @@ export async function GET() {
   steps.push({ step: "Deck picture log", ok: logCheck.value === "ok", detail: logCheck.value === "ok" ? "can be saved (each new deck and picture pass adds an entry to recentDecks)" : `can't be saved: ${logCheck.value}` });
   const logs = user ? await prisma.analyticsEvent.findMany({ where: { userId: user.id, name: "presentation_picture_log" }, orderBy: { createdAt: "desc" }, take: 4, select: { createdAt: true, properties: true } }).catch(() => []) : [];
   const recentDecks = logs.map((entry) => ({ at: entry.createdAt.toISOString(), ...(entry.properties as Record<string, unknown>) }));
-  return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps, recentDecks }, { headers: { "Cache-Control": "no-store" } });
+  // The last three decks as they are saved: which slides have room for a picture, which have one
+  // and where it came from, and the notes under the deck.
+  const savedDecks = user
+    ? await (async () => {
+        const list = (await listPresentations(user.id).catch(() => [])).slice(0, 3);
+        const decks = await Promise.all(list.map((summary) => getPresentation(user.id, summary.id).catch(() => null)));
+        return decks.flatMap((deck) => {
+          if (!deck) return [];
+          const slides = deck.presentation.slides;
+          const kind = (credit?: string) => (!credit ? "yours" : /Pixabay/.test(credit) ? "Pixabay" : /Pexels/.test(credit) ? "Pexels" : /^Photo/.test(credit) ? "open photo" : /^Illustration/.test(credit) ? "AI" : "website");
+          return [{
+            title: deck.title.slice(0, 80),
+            slides: slides.length,
+            withRoom: slides.filter((slide) => slide.image || pictureFits(slide)).length,
+            withPicture: slides.filter((slide) => slide.image).length,
+            slideByslide: slides.map((slide, at) => `${at + 1} ${slide.layout}${slide.image ? ` [${kind(slide.image.credit)}]` : pictureFits(slide) ? " (room, none)" : ""}`).join(" | "),
+            notes: deck.presentation.made ?? [],
+          }];
+        });
+      })()
+    : [];
+  return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps, recentDecks, savedDecks }, { headers: { "Cache-Control": "no-store" } });
 }
