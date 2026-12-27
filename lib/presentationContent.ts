@@ -505,8 +505,8 @@ export function pictureFits(slide: Slide) {
       return false;
     case "stats":
     case "cards":
-      // Three side by side need the whole width.
-      return (slide.layout === "stats" ? slide.stats.length : slide.steps.length) <= 2;
+      // Up to three (beside a picture they stack as rows); four need the whole width.
+      return (slide.layout === "stats" ? slide.stats.length : slide.steps.length) <= 3;
     case "steps":
       return slide.steps.length <= 4;
     case "bullets":
@@ -817,7 +817,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   if (side && !asPanel) {
     const shapeOf = side.height / side.width;
     // Steps and cards need room for their text beside the label, so their picture column is narrower.
-    const roomy = slide.layout === "steps" || slide.layout === "cards" ? 0.8 : 1;
+    const rows = (slide.layout === "stats" ? slide.stats.length : slide.layout === "cards" ? slide.steps.length : 0) >= 3;
+    const roomy = !rows && (slide.layout === "steps" || slide.layout === "cards") ? 0.8 : 1;
     const columnW = (shapeOf < 0.8 ? 5.4 : shapeOf < 1.2 ? 4.6 : 3.8) * roomy;
     const box = within(side, { x: right - columnW, y: y + 0.05, w: columnW, h: 6.75 - y - 0.05 });
     picture(side, box);
@@ -826,6 +827,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   }
   const cw = contentRight - L;
   const h = 6.75 - y;
+  // Three figures or cards beside a picture don't fit side by side: they stack as rows.
+  const stacked = Boolean(side) && (slide.layout === "stats" ? slide.stats.length : slide.layout === "cards" ? slide.steps.length : 0) >= 3;
 
   if (slide.layout === "two_column") {
     const gap = 0.45;
@@ -843,6 +846,38 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
       shape({ x, y, w, h: cardH }, t.surface, "round");
       if (headed) one({ x: x + 0.4, y: y + 0.32, w: inner, h: 0.55 }, column.heading, t.accent, 20, 12, { edit: `columns.${at}.heading`, heading: true, valign: "middle" });
       text({ x: x + 0.4, y: y + (headed ? 1.05 : 0.35), w: inner, h: bodyH }, column.bullets.map((item) => ({ text: item, size, color: t.ink, font: t.font, bullet: t.accent })), { gap: 12, edit: { field: `columns.${at}.bullets`, raw: column.bullets } });
+    });
+  } else if (stacked && slide.layout === "stats") {
+    // Beside a picture, three figures stack as rows: the figure on the left, what it means beside it.
+    const gap = 0.22;
+    const rowH = Math.min(1.5, (h - gap * (slide.stats.length - 1)) / slide.stats.length);
+    const valueW = Math.min(2.6, cw * 0.36);
+    const labelW = cw - valueW - 0.7;
+    const size = Math.min(...slide.stats.map((item) => fit([item.value || "0"], valueW - 0.3, rowH - 0.2, 40, 16, { factor: headFactor })));
+    const labelSize = Math.min(...slide.stats.map((item) => fit([item.label], labelW, rowH - 0.2, 18, 9, { factor: body.w })));
+    const top0 = y + (h - (rowH * slide.stats.length + gap * (slide.stats.length - 1))) / 2.6;
+    slide.stats.forEach((item, at) => {
+      const top = top0 + at * (rowH + gap);
+      shape({ x: L, y: top, w: cw, h: rowH }, t.surface, "round");
+      text({ x: L + 0.25, y: top + 0.1, w: valueW - 0.3, h: rowH - 0.2 }, [{ text: item.value, size, color: t.accent, font: t.headingFont, bold: t.headingFont !== "impact" }], { valign: "middle", edit: field(`stats.${at}.value`, item.value) });
+      text({ x: L + valueW + 0.2, y: top + 0.1, w: labelW, h: rowH - 0.2 }, [{ text: item.label, size: labelSize, color: t.ink, font: t.font }], { valign: "middle", edit: field(`stats.${at}.label`, item.label) });
+    });
+  } else if (stacked && slide.layout === "cards") {
+    // Beside a picture, three cards stack as rows: an accent edge, the heading, its lines under it.
+    const cards = slide.steps.slice(0, 3);
+    const gap = 0.22;
+    const rowH = Math.min(1.75, (h - gap * (cards.length - 1)) / cards.length);
+    const inner = cw - 0.75;
+    const heads = cards.map((item) => (t.upper ? item.label.toUpperCase() : item.label));
+    const headSize = Math.min(...heads.map((value) => fit([value || "x"], inner, 0.5, 20, 11, { factor: headFactor })));
+    const textSize = Math.min(...cards.map((item) => fit([item.detail || "x"], inner, rowH - 0.75, 16, 9, { factor: body.w })));
+    const top0 = y + (h - (rowH * cards.length + gap * (cards.length - 1))) / 2.6;
+    cards.forEach((item, at) => {
+      const top = top0 + at * (rowH + gap);
+      shape({ x: L, y: top, w: cw, h: rowH }, t.surface, "round");
+      shape({ x: L, y: top, w: 0.09, h: rowH }, at % 2 ? t.accent2 : t.accent);
+      text({ x: L + 0.4, y: top + 0.12, w: inner, h: 0.5 }, [{ text: heads[at], size: headSize, color: t.ink, font: t.headingFont, bold: t.headingFont !== "impact" }], { valign: "middle", edit: field(`steps.${at}.label`, item.label, t.upper) });
+      text({ x: L + 0.4, y: top + 0.65, w: inner, h: rowH - 0.75 }, [{ text: item.detail, size: textSize, color: t.muted, font: t.font }], { edit: field(`steps.${at}.detail`, item.detail) });
     });
   } else if (slide.layout === "stats") {
     const gap = 0.4;
