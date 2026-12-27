@@ -10,7 +10,9 @@ import PendingPlanImport from "@/components/PendingPlanImport";
 import AgentJobsCard from "@/components/AgentJobsCard";
 import AutopilotCard from "@/components/AutopilotCard";
 import InboxCard from "@/components/InboxCard";
-import MemoryAndSchedules from "@/components/MemoryAndSchedules";
+import DoTabs from "@/components/DoTabs";
+import ProjectMemoryCard from "@/components/ProjectMemoryCard";
+import ScheduledInstructionsCard from "@/components/ScheduledInstructionsCard";
 import WelcomeBackCard from "@/components/WelcomeBackCard";
 import WorkspaceSectionNav from "@/components/WorkspaceSectionNav";
 import { getActiveWorkspaceProject } from "@/lib/activeWorkspaceProject";
@@ -104,30 +106,23 @@ export default async function WorkspacePage() {
   const doAssistantActions = buildDoAssistantActions(workspaceContext, primaryAction, memoryCard.workspaceName);
 
   return (
-    <AiSurface className="ai-stagger mx-auto flex max-w-5xl flex-col gap-6 p-6">
+    <AiSurface className="ai-stagger mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-6">
       <WorkspaceSectionNav currentPath="/do" projectName={memoryCard.workspaceName} />
 
       {welcomeBack ? <WelcomeBackCard projectId={welcomeBack.projectId} since={welcomeBack.since} /> : null}
 
       <PendingPlanImport />
 
-      <BriefingCard />
-
-      <AutopilotCard />
-
-      <InboxCard />
-
-      <div className="grid gap-6 lg:grid-cols-[1.45fr_1fr]">
-        <AssistantPanel quickActions={doAssistantActions} />
-        <GoalsCard />
-      </div>
-
-      <FollowUpsCard />
-
-      <AgentJobsCard />
-
-      <MemoryAndSchedules />
-
+      <DoTabs
+        aside={<AssistantPanel quickActions={doAssistantActions} />}
+        tabs={[
+          { id: "today", label: "Today", icon: "M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17M17 7l1.4-1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z", content: <><BriefingCard /><InboxCard /></> },
+          { id: "goals", label: "Goals", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-4a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z", content: <GoalsCard /> },
+          { id: "email", label: "Email", icon: "M4 6h16v12H4zM4 7l8 6 8-6", content: <FollowUpsCard /> },
+          { id: "autopilot", label: "Autopilot", icon: "M12 2v3m0 14v3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M2 12h3m14 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", content: <AutopilotCard /> },
+          { id: "jobs", label: "Jobs & memory", short: "Jobs", icon: "M4 7h16M4 12h16M4 17h10", content: <><AgentJobsCard /><ScheduledInstructionsCard /><ProjectMemoryCard /></> },
+        ]}
+      />
     </AiSurface>
   );
 }

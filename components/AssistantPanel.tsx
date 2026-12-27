@@ -353,7 +353,7 @@ export default function AssistantPanel({ quickActions }: { quickActions: QuickAc
         </div>
       ) : null}
 
-      <div className="mt-5 max-h-[32rem] space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
+      <div className="mt-5 max-h-[min(32rem,calc(100dvh-27rem))] min-h-[7rem] space-y-5 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
         {loading ? (
           <Skeleton label="Loading conversation…" rows={2} className="" />
         ) : turns.length === 0 && focus ? (

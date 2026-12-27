@@ -76,7 +76,7 @@ export default function ScheduledInstructionsCard() {
       const data = (await response.json().catch(() => null)) as { ok?: boolean; skipped?: boolean; message?: string; error?: string } | null;
       if (data?.skipped) toast(data.message || "Nothing to report today.");
       else if (!response.ok || !data?.ok) throw new Error(data?.error || "Couldn't run that.");
-      else toast.success("Done. The result is at the top of this page.");
+      else toast.success("Done. The result is under Today.");
       changed();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't run that.");
@@ -118,7 +118,7 @@ export default function ScheduledInstructionsCard() {
   return (
     <section aria-labelledby="schedules-heading" className="ai-card rounded-[1.75rem] border border-slate-200 bg-white p-6 shadow-sm">
       <h2 id="schedules-heading" className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500"><SectionIcon name="schedule" />Scheduled</h2>
-      <p className="mt-1 text-sm text-slate-600">Things Mate-E does on its own, on a schedule. Results show at the top of this page{emailWorks && briefing.emailEnabled ? " and by email" : ""}.</p>
+      <p className="mt-1 text-sm text-slate-600">Things Mate-E does on its own, on a schedule. Results show under Today{emailWorks && briefing.emailEnabled ? " and by email" : ""}.</p>
 
       <div className="mt-4 rounded-2xl bg-slate-50/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
