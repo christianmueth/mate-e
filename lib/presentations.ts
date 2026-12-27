@@ -442,10 +442,19 @@ export async function buildPresentation(input: {
   const issues = factIssues(presentation, sourceText);
   const issueList = issues.length ? `Unconfirmed in the draft (not in the material, project, files or research; use the source's figure or remove each):\n${issues.slice(0, 40).map((issue) => `- slide ${issue.slide}: ${issue.figures.join(", ")} in "${issue.text}"`).join("\n")}` : "";
 
+  // Pictures for the draft's slides that have none, searched while the editor reviews it (the review
+  // takes the longest): matched to the final slides by their titles afterwards.
+  const drawnSoFar = found.filter((item) => item.image.credit?.startsWith("Illustration")).length;
+  const earlyFill: Promise<Array<{ title: string; image: SlideImage }>> = input.visuals === false || !input.userId || left() < 110_000
+    ? Promise.resolve([])
+    : fillPictures(structuredClone(presentation), { run, userId: input.userId, projectId: input.projectId ?? null, timeoutMs: Math.min(100_000, left() - 90_000), illustrations: Math.max(0, maxIllustrations() - drawnSoFar), style: assets?.style?.imageStyle, exclude: found.flatMap((item) => ((item.image as { source?: string }).source ? [(item.image as { source?: string }).source!] : [])) })
+        .then((results) => results.map((item) => ({ title: item.slide.title, image: item.image })))
+        .catch(() => []);
+
   // 4. The editor's pass, when there's time: it returns the whole improved deck, or the draft stays.
   const late = await collectLate(review ? Math.min(25_000, left() - 60_000) : Math.min(20_000, left() - 3_000));
   found.push(...late);
-  if (review && left() > 85_000) {
+  if (review && left() > 120_000) {
     const reviewImages = [...images, ...late.map((item) => item.image)];
     const draft = JSON.stringify({ title, slides: slidesForPrompt(presentation, reviewImages) });
     const reviewPictures = late.length
@@ -459,7 +468,8 @@ export async function buildPresentation(input: {
       ],
       12_000,
       0.3,
-      { responseFormat: { type: "json_object" }, timeoutMs: left() - 40_000, run: { ...run, feature: `${run.feature}_review` } },
+      // Time is kept after it for the pictures and the line check.
+      { responseFormat: { type: "json_object" }, timeoutMs: left() - 80_000, run: { ...run, feature: `${run.feature}_review` } },
     );
     const revised = checked.ok ? parseObject(checked.content) : null;
     const better = revised ? normalizePresentation({ ...revised, ...look }, reviewImages) : null;
@@ -492,9 +502,13 @@ export async function buildPresentation(input: {
     const tracked = outlinePhotos.map((task) => task.then((value) => { if (value) lateOutline.push(value); }, () => undefined));
     await Promise.race([Promise.all(tracked), new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(8_000, left() - 80_000))))]);
   }
+  const early = await Promise.race([earlyFill, new Promise<Array<{ title: string; image: SlideImage }>>((resolve) => setTimeout(() => resolve([]), Math.max(0, Math.min(10_000, left() - 60_000))))]);
+  const earlyPlaced = placeForSlides(presentation, early);
+  found.push(...early.map((item) => ({ image: item.image, label: `a photo for the slide "${item.title}"`, mustUse: false })));
   const candidates = [...fromFile.map((image) => ({ image, topic: image.alt || "from the user's slideshow" })), ...found.map((item) => ({ image: item.image, topic: item.label })), ...lateOutline.filter((item) => !found.some((other) => pictureKey(other.image) === pictureKey(item.image))).map((item) => ({ image: item.image, topic: item.label })), ...attached.map((image) => ({ image, topic: `attached by the user${image.alt ? `: ${image.alt}` : ""}` }))];
   found.push(...lateOutline.filter((item) => !found.some((other) => pictureKey(other.image) === pictureKey(item.image))));
-  await arrangePictures(presentation, candidates, new Set(attached.map((image) => image.url)), run, Math.min(25_000, left() - 70_000));
+  await arrangePictures(presentation, candidates, new Set(attached.map((image) => image.url)), run, Math.min(25_000, left() - 45_000));
+  console.info("[Presentations] pictures after the editor:", JSON.stringify({ earlyFound: early.length, earlyPlaced, onSlides: presentation.slides.filter((slide) => slide.image).length, slides: presentation.slides.length, secondsLeft: Math.round(left() / 1000) }));
   const drawn = found.filter((item) => item.image.credit?.startsWith("Illustration")).length;
   const fillTask = input.visuals === false || !input.userId || left() < 40_000
     ? Promise.resolve([] as Array<{ slide: Slide; image: SlideImage }>)
@@ -573,6 +587,8 @@ export async function buildPresentation(input: {
     count(drawings) ? plural(count(drawings), "AI illustration") : "",
   ].filter(Boolean);
   if (pictureParts.length) made.push(`Pictures: ${pictureParts.join(", ")}.`);
+  const roomy = presentation.slides.filter((slide) => pictureFits(slide) || slide.image);
+  if (roomy.length) made.push(`Pictures on ${roomy.filter((slide) => slide.image).length} of the ${plural(roomy.length, "slide")} with room for one.`);
   if (picturesDropped) made.push(`Left out ${plural(picturesDropped, "photo")} that didn't clearly show ${picturesDropped === 1 ? "its" : "their"} subject.`);
   if (visualsTried && !found.length) made.push(`Looked for ${plural(visualsTried, "picture")} on the web and with AI, but none could be found or made this time.`);
   if (visualsTried && !count(drawings)) {
@@ -848,6 +864,7 @@ const ARRANGE_RULES = `You are the picture editor of a finished presentation. Yo
 - Match strictly: a picture goes only on a slide whose own point it shows. Slides left without one get a photo searched just for them afterwards, so never force a loose match to fill a slide.
 - A general picture of the deck's subject belongs only on the title slide (the most striking, representative one), a section opener or the closing.
 - Pictures from the user's slideshow or file (drawings, diagrams, screenshots, photos) each show one specific idea: put one only on a slide about that same idea, otherwise leave it out.
+- A picture labelled "a photo for the slide ..." was searched and chosen for that slide: keep it there unless it clearly doesn't show that slide's point.
 - Spread the pictures out. Leave out a picture that matches no slide's point, looks unprofessional, or is mostly text.
 - At most one picture per slide, each picture at most once. Only slides marked "room" can take one.
 - Pictures marked "must use" are the user's own: place every one of them, on the slide closest to its subject.
@@ -966,6 +983,33 @@ export async function fillPictures(
   await Promise.race([Promise.all(tasks), new Promise((resolve) => setTimeout(resolve, Math.max(0, left())))]);
   console.info("[Presentations] pictures topped up:", JSON.stringify({ roomy: roomy.length, wanted: chosen.length, found: results.length }));
   return [...results];
+}
+
+/**
+ * Pictures searched for a draft's slides go on the final slides with the same title (or, after a
+ * rewrite, the one sharing most of its words), when those have room and no picture. Returns how many.
+ */
+export function placeForSlides(presentation: Presentation, pictures: Array<{ title: string; image: SlideImage }>) {
+  let placed = 0;
+  for (const { title, image } of pictures) {
+    if (presentation.slides.some((slide) => slide.image && pictureKey(slide.image) === pictureKey(image))) continue;
+    const open = presentation.slides.filter((slide) => !slide.image && pictureFits(slide));
+    const wanted = topicWords(title);
+    let best = open.find((slide) => slide.title.trim().toLowerCase() === title.trim().toLowerCase());
+    if (!best) {
+      let bestScore = 0;
+      for (const slide of open) {
+        const have = topicWords(slide.title);
+        const score = [...wanted].filter((word) => have.has(word)).length;
+        if (score > bestScore && score >= Math.min(2, wanted.size)) [best, bestScore] = [slide, score];
+      }
+    }
+    if (!best) continue;
+    best.image = image;
+    if (best.layout === "bullets") best.layout = "image";
+    placed++;
+  }
+  return placed;
 }
 
 /** What makes two pictures the same: the same address, or (while a deck is built) the same photo found by two searches. */
