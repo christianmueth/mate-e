@@ -1,6 +1,52 @@
+import JSZip from "jszip";
 import PptxGenJS from "pptxgenjs";
 import { chartColors, chartSummary, type ChartSpec } from "@/lib/charts";
-import { deckStyle, FONTS, slideElements, SLIDE_H, SLIDE_W, type Presentation } from "@/lib/presentationContent";
+import { deckStyle, FONTS, slideElements, SLIDE_H, SLIDE_W, type ObjectShape, type Presentation, type SlideObject } from "@/lib/presentationContent";
+
+/** The user's own text boxes, shapes and pictures, as real PowerPoint objects. */
+function addObject(pptx: PptxGenJS, page: PptxGenJS.Slide, item: SlideObject, images: Map<string, string | null>) {
+  const { x, y, w, h } = item;
+  const rotate = item.rotate || undefined;
+  if (item.kind === "image") {
+    const data = item.image ? images.get(item.image.url) : null;
+    if (data) page.addImage({ data, x, y, w, h, rotate, altText: item.image?.alt || "Picture" });
+    return;
+  }
+  const types: Record<ObjectShape, PptxGenJS.SHAPE_NAME> = { rect: pptx.ShapeType.rect, round: pptx.ShapeType.roundRect, ellipse: pptx.ShapeType.ellipse, triangle: pptx.ShapeType.triangle, diamond: pptx.ShapeType.diamond, arrow: pptx.ShapeType.rightArrow, star: pptx.ShapeType.star5, line: pptx.ShapeType.line };
+  const fill = item.fill ? { color: item.fill } : { type: "none" as const };
+  const line = item.line && item.lineWidth > 0 ? { color: item.line, width: item.lineWidth } : { type: "none" as const };
+  if (item.kind === "shape" && item.shape === "line") {
+    page.addShape(pptx.ShapeType.line, { x, y, w, h, rotate, line: { color: item.line || "000000", width: item.lineWidth || 1 } });
+    return;
+  }
+  const shape = item.kind === "shape" ? types[item.shape ?? "rect"] : undefined;
+  if (!item.text.trim()) {
+    if (shape) page.addShape(shape, { x, y, w, h, rotate, fill, line, ...(item.shape === "round" ? { rectRadius: Math.min(w, h) * 0.16 } : {}) });
+    return;
+  }
+  const lines = item.text.split("\n");
+  page.addText(
+    lines.map((text, at) => ({ text, options: { breakLine: at < lines.length - 1, ...(item.bullets && text.trim() ? { bullet: true } : {}) } })),
+    {
+      x, y, w, h, rotate, ...(shape ? { shape } : {}), fill, line,
+      fontFace: FONTS[item.font].ppt, fontSize: item.size, color: item.color, bold: item.bold, italic: item.italic,
+      ...(item.underline ? { underline: { style: "sng" as const } } : {}),
+      align: item.align, valign: item.valign, wrap: true, margin: item.kind === "text" ? 4 : 6,
+    },
+  );
+}
+
+/** Slides the user hid stay in the file, hidden there too (PowerPoint's "Hide slide"). */
+async function hideSlides(file: Buffer, hidden: number[]) {
+  if (!hidden.length) return file;
+  const zip = await JSZip.loadAsync(file);
+  for (const at of hidden) {
+    const name = `ppt/slides/slide${at + 1}.xml`;
+    const xml = await zip.file(name)?.async("string");
+    if (xml && !/<p:sld\b[^>]*\bshow=/.test(xml)) zip.file(name, xml.replace(/<p:sld\b/, `<p:sld show="0"`));
+  }
+  return Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
+}
 
 /** The PowerPoint file of a presentation: real text boxes and shapes, so it can be edited there. */
 
@@ -89,12 +135,12 @@ export async function presentationToPptx(title: string, presentation: Presentati
   const style = deckStyle(presentation);
   pptx.theme = { headFontFace: FONTS[style.headingFont].ppt, bodyFontFace: FONTS[style.font].ppt };
 
-  const urls = [...new Set(presentation.slides.flatMap((slide) => (slide.image ? [slide.image.url] : [])))];
+  const urls = [...new Set(presentation.slides.flatMap((slide) => [...(slide.image ? [slide.image.url] : []), ...(slide.objects ?? []).flatMap((item) => (item.image ? [item.image.url] : []))]))];
   const images = new Map(await Promise.all(urls.map(async (url) => [url, await imageData(url)] as const)));
 
   presentation.slides.forEach((slide, index) => {
     const page = pptx.addSlide();
-    const { background, elements } = slideElements(slide, style, index);
+    const { background, elements, objects } = slideElements(slide, style, index);
     page.background = { color: background };
     for (const element of elements) {
       const { x, y, w, h } = element;
@@ -119,6 +165,7 @@ export async function presentationToPptx(title: string, presentation: Presentati
               color: para.color,
               bold: Boolean(para.bold),
               italic: Boolean(para.italic),
+              ...(para.underline ? { underline: { style: "sng" as const } } : {}),
               paraSpaceAfter: at < element.paras.length - 1 ? element.gap : 0,
               breakLine: at < element.paras.length - 1,
               ...(para.bullet ? { bullet: { indent: Math.round(para.size * 1.1) } } : {}),
@@ -128,9 +175,11 @@ export async function presentationToPptx(title: string, presentation: Presentati
         );
       }
     }
+    for (const item of objects) addObject(pptx, page, item, images);
     if (slide.notes) page.addNotes(slide.notes);
   });
 
   const file = await pptx.write({ outputType: "nodebuffer" });
-  return Buffer.isBuffer(file) ? file : Buffer.from(file as ArrayBuffer);
+  const buffer = Buffer.isBuffer(file) ? file : Buffer.from(file as ArrayBuffer);
+  return hideSlides(buffer, presentation.slides.flatMap((slide, at) => (slide.hidden ? [at] : [])));
 }

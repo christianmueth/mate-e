@@ -18,11 +18,51 @@ export const SLIDE_LAYOUTS = [
   { id: "quote", label: "Quote" },
   { id: "image", label: "Picture" },
   { id: "closing", label: "Closing" },
+  { id: "blank", label: "Blank" },
 ] as const;
 export type SlideLayout = (typeof SLIDE_LAYOUTS)[number]["id"];
 
 /** `credit` names where a picture came from (a photo's author and license, or "Illustration made with AI"). */
 export type SlideImage = { url: string; width: number; height: number; alt: string; credit?: string };
+
+/** Formatting the user gave a slide's own text (its title, or the rest of its text), over the look's. */
+export type TextFormat = { font?: FontId; scale?: number; color?: string; bold?: boolean; italic?: boolean; underline?: boolean; align?: "left" | "center" | "right" };
+export const OBJECT_SHAPES = [
+  { id: "rect", label: "Rectangle" },
+  { id: "round", label: "Rounded rectangle" },
+  { id: "ellipse", label: "Oval" },
+  { id: "triangle", label: "Triangle" },
+  { id: "diamond", label: "Diamond" },
+  { id: "arrow", label: "Arrow" },
+  { id: "star", label: "Star" },
+  { id: "line", label: "Line" },
+] as const;
+export type ObjectShape = (typeof OBJECT_SHAPES)[number]["id"];
+/**
+ * Something the user put on a slide themselves, over its layout, as in PowerPoint: a text box, a
+ * shape (which can hold text) or a picture. Positions and sizes are in inches; `rotate` in degrees.
+ * Colors are hex without "#"; an empty `fill` or `line` means none.
+ */
+export type SlideObject = {
+  id: string;
+  kind: "text" | "shape" | "image";
+  x: number; y: number; w: number; h: number; rotate: number;
+  shape?: ObjectShape;
+  fill: string;
+  line: string;
+  lineWidth: number;
+  text: string;
+  font: FontId;
+  size: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  align: "left" | "center" | "right";
+  valign: "top" | "middle" | "bottom";
+  bullets: boolean;
+  image?: SlideImage;
+};
 export type Slide = {
   layout: SlideLayout;
   title: string;
@@ -36,6 +76,11 @@ export type Slide = {
   image: SlideImage | null;
   chart: ChartSpec | null;
   notes: string;
+  /** What the user added or changed by hand, as in PowerPoint (all optional). */
+  objects?: SlideObject[];
+  format?: { title?: TextFormat; body?: TextFormat };
+  background?: string;
+  hidden?: boolean;
 };
 
 /**
@@ -304,36 +349,106 @@ function readBullets(raw: Record<string, unknown>) {
   return [];
 }
 
-function normalizeSlide(value: unknown, images: SlideImage[]): Slide | null {
+const MAX_OBJECTS = 40;
+const fontId = (value: unknown): FontId | undefined => (typeof value === "string" && Object.prototype.hasOwnProperty.call(FONTS, value) ? (value as FontId) : undefined);
+const between = (value: unknown, min: number, max: number, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback);
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** Formatting for a slide's own text, or undefined when there is none. */
+function readTextFormat(value: unknown): TextFormat | undefined {
   const raw = record(value);
+  const format: TextFormat = {};
+  const font = fontId(raw.font);
+  if (font) format.font = font;
+  if (typeof raw.scale === "number" && Number.isFinite(raw.scale) && raw.scale !== 1) format.scale = round2(between(raw.scale, 0.5, 2, 1));
+  const color = hex(raw.color);
+  if (color) format.color = color;
+  for (const key of ["bold", "italic", "underline"] as const) if (typeof raw[key] === "boolean") format[key] = raw[key] as boolean;
+  if (raw.align === "left" || raw.align === "center" || raw.align === "right") format.align = raw.align;
+  return Object.keys(format).length ? format : undefined;
+}
+
+/** A text box, shape or picture the user put on a slide, cleaned; null when it can't be shown. */
+export function readObject(value: unknown, at = 0): SlideObject | null {
+  const raw = record(value);
+  const kind = raw.kind === "text" || raw.kind === "shape" || raw.kind === "image" ? raw.kind : null;
+  if (!kind) return null;
+  const image = kind === "image" ? readImage(raw.image, []) : null;
+  if (kind === "image" && !image) return null;
+  const shape = OBJECT_SHAPES.some((item) => item.id === raw.shape) ? (raw.shape as ObjectShape) : "rect";
+  const w = round2(between(raw.w, shape === "line" ? 0.05 : 0.1, SLIDE_W * 2, 3));
+  const h = round2(between(raw.h, kind === "shape" && shape === "line" ? 0 : 0.1, SLIDE_H * 2, 1));
+  const text = kind === "image" ? "" : typeof raw.text === "string" ? raw.text.split(/\r?\n/).map((item) => line(item, 500)).join("\n").slice(0, 2000) : "";
+  const id = typeof raw.id === "string" && /^[\w-]{1,40}$/.test(raw.id) ? raw.id : `o${at}${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    id,
+    kind,
+    x: round2(between(raw.x, -SLIDE_W, SLIDE_W * 2, 1)),
+    y: round2(between(raw.y, -SLIDE_H, SLIDE_H * 2, 1)),
+    w,
+    h,
+    rotate: Math.round(((between(raw.rotate, -3600, 3600, 0) % 360) + 360) % 360),
+    ...(kind === "shape" ? { shape } : {}),
+    fill: typeof raw.fill === "string" && raw.fill === "" ? "" : hex(raw.fill) ?? (kind === "shape" ? "4472C4" : ""),
+    line: typeof raw.line === "string" && raw.line === "" ? "" : hex(raw.line) ?? (kind === "shape" && shape === "line" ? "4472C4" : ""),
+    lineWidth: round2(between(raw.lineWidth, 0, 20, kind === "shape" && shape === "line" ? 2 : 1)),
+    text,
+    font: fontId(raw.font) ?? "arial",
+    size: Math.round(between(raw.size, 6, 200, 18)),
+    color: hex(raw.color) ?? (kind === "shape" ? "FFFFFF" : "1F2937"),
+    bold: raw.bold === true,
+    italic: raw.italic === true,
+    underline: raw.underline === true,
+    align: raw.align === "center" || raw.align === "right" ? raw.align : kind === "shape" ? "center" : "left",
+    valign: raw.valign === "middle" || raw.valign === "bottom" || raw.valign === "top" ? raw.valign : kind === "shape" ? "middle" : "top",
+    bullets: raw.bullets === true,
+    ...(image ? { image } : {}),
+  };
+}
+
+/** `keepEmpty`: the user's own deck, where an empty slide or field is one they are still filling in. */
+function normalizeSlide(value: unknown, images: SlideImage[], keepEmpty = false): Slide | null {
+  const raw = record(value);
+  const keep = <T,>(items: T[], filled: (item: T) => boolean) => (keepEmpty ? items : items.filter(filled));
   const slide: Slide = {
     layout: SLIDE_LAYOUTS.some((item) => item.id === raw.layout) ? (raw.layout as SlideLayout) : "bullets",
     title: line(raw.title ?? raw.heading, 160),
     subtitle: line(raw.subtitle, 300),
     bullets: readBullets(raw),
-    columns: list(raw.columns).slice(0, 2).map((item) => ({ heading: line(record(item).heading, 80), bullets: bulletList(record(item).bullets, 6) })).filter((item) => item.heading || item.bullets.length),
-    stats: list(raw.stats).slice(0, 4).map((item) => ({ value: line(record(item).value, 24), label: line(record(item).label, 120) })).filter((item) => item.value || item.label),
+    columns: keep(list(raw.columns).slice(0, 2).map((item) => ({ heading: line(record(item).heading, 80), bullets: bulletList(record(item).bullets, 6) })), (item) => Boolean(item.heading || item.bullets.length)),
+    stats: keep(list(raw.stats).slice(0, 4).map((item) => ({ value: line(record(item).value, 24), label: line(record(item).label, 120) })), (item) => Boolean(item.value || item.label)),
     // "cards" keep their {heading, text} in the same place as steps.
-    steps: (list(raw.steps).length ? list(raw.steps) : list(raw.cards)).slice(0, 5).map((item) => ({ label: line(record(item).label ?? record(item).heading, 80), detail: line(record(item).detail ?? record(item).text, 240) })).filter((item) => item.label || item.detail),
+    steps: keep((list(raw.steps).length ? list(raw.steps) : list(raw.cards)).slice(0, 5).map((item) => ({ label: line(record(item).label ?? record(item).heading, 80), detail: line(record(item).detail ?? record(item).text, 240) })), (item) => Boolean(item.label || item.detail)),
     quote: line(raw.quote, 400),
     attribution: line(raw.attribution, 120),
     image: readImage(raw.image, images),
     chart: normalizeChart(raw.chart),
     notes: paragraphs(raw.notes, 3000),
   };
-  // A layout with nothing to fill it would be a blank slide: show what there is as bullets.
+  const objects = list(raw.objects).slice(0, MAX_OBJECTS).map((item, at) => readObject(item, at)).filter((item): item is SlideObject => Boolean(item));
+  if (objects.length) slide.objects = objects;
+  const format = { title: readTextFormat(record(raw.format).title), body: readTextFormat(record(raw.format).body) };
+  if (format.title || format.body) slide.format = Object.fromEntries(Object.entries(format).filter(([, item]) => item));
+  const background = hex(raw.background);
+  if (background) slide.background = background;
+  if (raw.hidden === true) slide.hidden = true;
+  // A layout with nothing to fill it would be a blank slide: show what there is as bullets. (A
+  // picture slide needs its picture; the user's other empty layouts are theirs to fill.)
   const empty = { two_column: !slide.columns.length, stats: !slide.stats.length, steps: !slide.steps.length, cards: !slide.steps.length, quote: !slide.quote, image: !slide.image, chart: !slide.chart } as Partial<Record<SlideLayout, boolean>>;
-  if (empty[slide.layout]) slide.layout = "bullets";
+  if (empty[slide.layout] && (!keepEmpty || slide.layout === "image")) slide.layout = "bullets";
   // A bullet slide can't show a picture: make it a picture slide, so the picture isn't lost.
   if (slide.layout === "bullets" && slide.image) slide.layout = "image";
-  const hasContent = slide.title || slide.subtitle || slide.bullets.length || slide.columns.length || slide.stats.length || slide.steps.length || slide.quote || slide.image || slide.chart;
-  return hasContent ? slide : null;
+  const hasContent = slide.title || slide.subtitle || slide.bullets.length || slide.columns.length || slide.stats.length || slide.steps.length || slide.quote || slide.image || slide.chart || objects.length;
+  return hasContent || keepEmpty ? slide : null;
 }
 
-/** A clean presentation from saved, edited or model-written data, or null when there are no slides. */
-export function normalizePresentation(value: unknown, images: SlideImage[] = []): Presentation | null {
+/**
+ * A clean presentation from saved, edited or model-written data, or null when there are no slides.
+ * `keepEmpty`: a deck as the user keeps it (empty slides and fields stay); a model's are tidied.
+ */
+export function normalizePresentation(value: unknown, images: SlideImage[] = [], options: { keepEmpty?: boolean } = {}): Presentation | null {
   const raw = record(value);
-  const slides = list(raw.slides).slice(0, MAX_SLIDES).map((item) => normalizeSlide(item, images)).filter((item): item is Slide => Boolean(item));
+  const slides = list(raw.slides).slice(0, MAX_SLIDES).map((item) => normalizeSlide(item, images, options.keepEmpty)).filter((item): item is Slide => Boolean(item));
   if (!slides.length) return null;
   const style = normalizeStyle(raw.style);
   const preset = typeof raw.theme === "string" && Object.prototype.hasOwnProperty.call(THEMES, raw.theme) ? (raw.theme as ThemeId) : null;
@@ -343,9 +458,10 @@ export function normalizePresentation(value: unknown, images: SlideImage[] = [])
   return { version: 1, theme, ...(style ? { style } : {}), ...(designed ? { designed } : {}), ...(made.length ? { made } : {}), slides };
 }
 
+/** A saved deck (or one the page holds): empty slides and fields the user is still filling in stay. */
 export function parsePresentation(json: string): Presentation | null {
   try {
-    return normalizePresentation(JSON.parse(json));
+    return normalizePresentation(JSON.parse(json), [], { keepEmpty: true });
   } catch {
     return null;
   }
@@ -381,8 +497,38 @@ function chartFromLines(lines: Array<{ label: string; value: string }>, title: s
 /** Plain text of the whole deck, for copy, search and previews. */
 export function presentationText(presentation: Presentation) {
   return presentation.slides
-    .map((slide, index) => [`Slide ${index + 1}: ${slide.title || "Untitled"}`, ...slideLines(slide).map((item) => `- ${item}`), slide.notes ? `Notes: ${slide.notes}` : ""].filter(Boolean).join("\n"))
+    .map((slide, index) => [`Slide ${index + 1}: ${slide.title || "Untitled"}`, ...slideLines(slide).map((item) => `- ${item}`), ...(slide.objects ?? []).flatMap((item) => (item.text.trim() ? item.text.split("\n").filter((text) => text.trim()).map((text) => `- ${text.trim()}`) : [])), slide.notes ? `Notes: ${slide.notes}` : ""].filter(Boolean).join("\n"))
     .join("\n\n");
+}
+
+/** What the user did by hand on a slide (their boxes, shapes, pictures, formatting, background, hidden). */
+export function handEdits(slide: Slide): Pick<Slide, "objects" | "format" | "background" | "hidden"> {
+  return { ...(slide.objects?.length ? { objects: slide.objects } : {}), ...(slide.format ? { format: slide.format } : {}), ...(slide.background ? { background: slide.background } : {}), ...(slide.hidden ? { hidden: true } : {}) };
+}
+/** A slide without what the user did by hand: what a model gets to rewrite. */
+export function withoutHandEdits(slide: Slide): Slide {
+  const rest = { ...slide };
+  delete rest.objects;
+  delete rest.format;
+  delete rest.background;
+  delete rest.hidden;
+  return rest;
+}
+/**
+ * After a model rewrote a deck: each slide gets back what the user did by hand on it, matched by
+ * its title (or by its place, when the slides are the same in number).
+ */
+export function carryHandEdits(before: Presentation, after: Presentation) {
+  const used = new Set<number>();
+  const key = (slide: Slide) => slide.title.trim().toLowerCase();
+  after.slides = after.slides.map((slide, at) => {
+    let from = before.slides.findIndex((item, index) => !used.has(index) && key(item) && key(item) === key(slide));
+    if (from < 0 && before.slides.length === after.slides.length && !used.has(at)) from = at;
+    if (from < 0) return slide;
+    used.add(from);
+    return { ...slide, ...handEdits(before.slides[from]) };
+  });
+  return after;
 }
 
 /** Switch a slide's layout, carrying its text into the new one when that has none yet. */
@@ -455,12 +601,13 @@ export const SLIDE_H = 7.5;
 type Box = { x: number; y: number; w: number; h: number };
 /** A slide field shown by a text box: "title", "subtitle", "bullets", "quote", "attribution", "columns.0.heading", "columns.0.bullets", "stats.1.value", "steps.2.detail"… */
 export type TextEdit = { field: string; raw: string | string[]; upper?: boolean };
-export type Para = { text: string; size: number; color: string; font: FontId; bold?: boolean; italic?: boolean; bullet?: string };
+export type Para = { text: string; size: number; color: string; font: FontId; bold?: boolean; italic?: boolean; underline?: boolean; bullet?: string };
 export type SlideElement =
   /** `opacity` (0 to 1) lets a picture show through, as on a full-slide photo. */
   | (Box & { kind: "shape"; fill: string; shape: "rect" | "round" | "circle"; opacity?: number })
   /** `edit` names the slide field the text shows (as typed, before capitals), so it can be edited on the slide. */
-  | (Box & { kind: "text"; paras: Para[]; align: "left" | "center"; valign: "top" | "middle"; gap: number; edit?: TextEdit })
+  /** `prompt`: an empty field shown as "Click to add..." while the deck is edited (never shown or saved otherwise). */
+  | (Box & { kind: "text"; paras: Para[]; align: "left" | "center" | "right"; valign: "top" | "middle"; gap: number; edit?: TextEdit; prompt?: boolean })
   /** "cover" fills the box and crops the picture's edges; "contain" (the box already has its shape) shows all of it. */
   | (Box & { kind: "image"; src: string; alt: string; fit: "contain" | "cover"; /** The picture's own height / width. */ aspect: number })
   | (Box & { kind: "chart"; chart: ChartSpec; dark: boolean; surface: string; ink: string; muted: string });
@@ -499,7 +646,10 @@ export function shownWhenFilling(image: SlideImage, box: { w: number; h: number 
  */
 export function pictureFits(slide: Slide) {
   if (/^(sources?|references?)\b/i.test(slide.title.trim())) return false;
+  // A slide the user arranged by hand (blank, or with their own boxes, shapes or pictures) is theirs.
+  if (slide.objects?.length) return false;
   switch (slide.layout) {
+    case "blank":
     case "chart":
     case "two_column":
       return false;
@@ -541,7 +691,44 @@ function hasBody(slide: Slide) {
   return Boolean(slide.subtitle || slide.bullets.length || slide.columns.length || slide.stats.length || slide.steps.length || slide.quote || slide.image || slide.chart);
 }
 
-export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: number): { background: string; elements: SlideElement[] } {
+const PROMPTS: Record<string, string> = { title: "Click to add title", subtitle: "Click to add subtitle", bullets: "Click to add text", quote: "Click to add a quote", attribution: "Who said it", heading: "Heading", value: "Number", label: "What it means", detail: "Click to add text" };
+function promptFor(field: string) {
+  const [name, , part] = field.split(".");
+  return PROMPTS[part ?? name] ?? PROMPTS[name] ?? "Click to add text";
+}
+
+/**
+ * Everything on a slide, as drawn on the page and in the PowerPoint file: the layout (`elements`,
+ * with the user's formatting of its text), the background, and the user's own text boxes, shapes
+ * and pictures over it (`objects`). `prompts`: while editing, empty fields show "Click to add...".
+ */
+export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: number, options: { prompts?: boolean } = {}): { background: string; elements: SlideElement[]; objects: SlideObject[] } {
+  const drawn = layoutElements(slide, theme, index, Boolean(options.prompts));
+  const format = slide.format;
+  const elements = format?.title || format?.body
+    ? drawn.elements.map((element) => {
+      if (element.kind !== "text" || !element.edit) return element;
+      const style = element.edit.field === "title" ? format.title : format.body;
+      if (!style) return element;
+      return {
+        ...element,
+        align: style.align ?? element.align,
+        paras: element.paras.map((para) => ({
+          ...para,
+          size: Math.round(para.size * (style.scale ?? 1) * 10) / 10,
+          color: style.color ?? para.color,
+          font: style.font ?? para.font,
+          bold: style.bold ?? para.bold,
+          italic: style.italic ?? para.italic,
+          underline: style.underline ?? para.underline,
+        })),
+      };
+    })
+    : drawn.elements;
+  return { background: slide.background ?? drawn.background, elements, objects: slide.objects ?? [] };
+}
+
+function layoutElements(slide: Slide, theme: ThemeId | DeckStyle, index: number, prompts: boolean): { background: string; elements: SlideElement[] } {
   const base: DeckStyle = typeof theme === "string" ? (THEMES[theme] ?? THEMES.ocean) : theme;
   const opening = slide.layout === "title" || slide.layout === "section" || slide.layout === "closing";
   // A dark canvas (all content slides, or every other one) draws them in the dark colors.
@@ -558,6 +745,12 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   const text = (box: Box, paras: Para[], options: { align?: "left" | "center"; valign?: "top" | "middle"; gap?: number; edit?: TextEdit } = {}) => {
     const filled = paras.filter((para) => para.text);
     if (filled.length) elements.push({ kind: "text", ...box, paras: filled, align: options.align ?? "left", valign: options.valign ?? "top", gap: options.gap ?? 0, ...(options.edit ? { edit: options.edit } : {}) });
+    // An empty field, while the deck is edited: a prompt to click into, in the field's own style.
+    else if (prompts && options.edit) {
+      const like = paras[0] ?? { size: 24, color: t.muted, font: t.font };
+      const size = Math.min(like.size, options.edit.field === "title" ? 40 : 24);
+      elements.push({ kind: "text", ...box, paras: [{ ...like, text: promptFor(options.edit.field), size }], align: options.align ?? "left", valign: options.valign ?? "top", gap: 0, edit: { ...options.edit, raw: Array.isArray(options.edit.raw) ? [] : "" }, prompt: true });
+    }
   };
   /** The edit for a field that holds one line of text. */
   const field = (name: string, raw: string, upper = false): TextEdit => ({ field: name, raw, ...(upper ? { upper } : {}) });
@@ -601,6 +794,9 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
   };
   /** A panel as tall as the slide, as wide as the picture's shape needs (within limits). */
   const panelWidth = (image: SlideImage, min: number, max: number) => Math.min(max, Math.max(min, SLIDE_H / (image.height / image.width)));
+
+  // A blank slide: only its background (and whatever the user puts on it).
+  if (slide.layout === "blank") return { background: darkSlide ? t.bg : t.surface, elements };
 
   // Title, section and closing slides, arranged by the style's frame.
   if (opening) {
@@ -736,6 +932,8 @@ export function slideElements(slide: Slide, theme: ThemeId | DeckStyle, index: n
     const centered = frame === "centered";
     shape({ x: centered ? SLIDE_W / 2 - 0.55 : M, y: 2.2, w: 1.1, h: 0.09 }, t.accent);
     one({ x: centered ? 1.2 : M, y: 2.55, w: centered ? SLIDE_W - 2.4 : 11, h: 3.1 }, slide.title, t.ink, 58, 24, { edit: "title", heading: true, valign: "top", align: centered ? "center" : "left" });
+    // While editing, the text a list or quote slide still needs can be typed in under the title.
+    if (prompts && (slide.layout === "bullets" || slide.layout === "quote")) text({ x: centered ? 1.2 : M, y: 5.75, w: centered ? SLIDE_W - 2.4 : 11, h: 0.9 }, [], { edit: { field: slide.layout, raw: slide.layout === "bullets" ? [] : "" }, align: centered ? "center" : "left" });
     pageNumber(t.muted);
     return { background: darkSlide ? t.bg : t.surface, elements };
   }

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { StaticObjects } from "@/components/SlideObjects";
 import { chartSvg } from "@/lib/charts";
 import { FONTS, slideElements, SLIDE_H, SLIDE_W, type DeckStyle, type Para, type Slide, type SlideElement, type ThemeId } from "@/lib/presentationContent";
 
@@ -13,6 +15,7 @@ function paraStyle(para: Para, last: boolean, gap: number) {
     color: `#${para.color}`,
     fontWeight: para.bold ? 700 : 400,
     fontStyle: para.italic ? "italic" : "normal",
+    textDecoration: para.underline ? "underline" : "none",
     marginBottom: last ? 0 : pt(gap),
     ...(para.bullet ? { paddingLeft: pt(para.size * 1.1), textIndent: `-${pt(para.size * 1.1)}` } : {}),
   } as const;
@@ -21,19 +24,24 @@ function paraStyle(para: Para, last: boolean, gap: number) {
 /**
  * One slide, drawn from the same layout as the PowerPoint file. Fills the width it is given.
  * `theme` is a preset or the deck's style (deckStyle). With `onEdit`, its text can be typed into
- * where it stands (each box saves when you leave it); with `onPicture`, its picture opens the
- * picture tools.
+ * where it stands (each box saves when you leave it, and empty ones say "Click to add..."); with
+ * `onPicture`, its picture opens the picture tools. `objects`: the user's own boxes, shapes and
+ * pictures are drawn on top (false when the editor draws them itself, as `children`).
  */
-export default function SlideView({ slide, theme, index, thumbnail = false, onEdit, onPicture }: {
+export default function SlideView({ slide, theme, index, thumbnail = false, onEdit, onPicture, onFocusField, objects = true, children }: {
   slide: Slide;
   theme: ThemeId | DeckStyle;
   index: number;
   thumbnail?: boolean;
   onEdit?: (field: string, value: string) => void;
   onPicture?: () => void;
+  /** Which of the slide's own text the cursor is in ("title" or "body"), for the formatting tools. */
+  onFocusField?: (group: "title" | "body") => void;
+  objects?: boolean;
+  children?: ReactNode;
 }) {
-  const { background, elements } = slideElements(slide, theme, index);
   const editable = Boolean(onEdit) && !thumbnail;
+  const { background, elements, objects: drawn } = slideElements(slide, theme, index, { prompts: editable });
   return (
     <div
       {...(thumbnail ? { "aria-hidden": true } : { role: "group", "aria-label": `Slide ${index + 1}: ${slide.title || "Untitled"}` })}
@@ -63,7 +71,9 @@ export default function SlideView({ slide, theme, index, thumbnail = false, onEd
             </button>
           );
         }
-        if (editable && element.edit) return <EditableText key={`${at}:${element.edit.field}:${JSON.stringify(element.edit.raw)}`} element={element} box={box} onEdit={onEdit!} />;
+        if (editable && element.edit) return <EditableText key={`${at}:${element.edit.field}:${JSON.stringify(element.edit.raw)}:${element.prompt ? "p" : ""}`} element={element} box={box} onEdit={onEdit!} onFocus={onFocusField} />;
+        // Prompts are only for editing.
+        if (element.prompt) return null;
         return (
           <div key={at} className="absolute flex flex-col" style={{ ...box, justifyContent: element.valign === "middle" ? "center" : "flex-start", textAlign: element.align }}>
             {element.paras.map((para, index) => (
@@ -75,6 +85,8 @@ export default function SlideView({ slide, theme, index, thumbnail = false, onEd
           </div>
         );
       })}
+      {objects ? <StaticObjects objects={drawn} decorative={thumbnail} /> : null}
+      {children}
     </div>
   );
 }
@@ -85,14 +97,15 @@ type TextElement = Extract<SlideElement, { kind: "text" }>;
  * A text box you can type into, like a slide in PowerPoint. It shows the field as typed (capital
  * headings stay capitals through CSS), keeps one line per paragraph for lists, and hands the
  * text back when you leave it. The slide remounts it after each change (by its key), so the
- * browser's own edits never pile up under React.
+ * browser's own edits never pile up under React. An empty field shows a grey prompt that clears
+ * when you click into it.
  */
-function EditableText({ element, box, onEdit }: { element: TextElement; box: Record<string, string>; onEdit: (field: string, value: string) => void }) {
+function EditableText({ element, box, onEdit, onFocus }: { element: TextElement; box: Record<string, string>; onEdit: (field: string, value: string) => void; onFocus?: (group: "title" | "body") => void }) {
   const edit = element.edit!;
   const list = Array.isArray(edit.raw);
-  const lines = list ? (edit.raw as string[]) : [edit.raw as string];
+  const lines = element.prompt ? [element.paras[0].text] : list ? (edit.raw as string[]) : [edit.raw as string];
   const style = element.paras[0];
-  const original = lines.join("\n");
+  const original = element.prompt ? "" : lines.join("\n");
   const label = edit.field.startsWith("title") ? "Slide title" : edit.field.replace(/\./g, " ").replace(/\b\d+\b/, (n) => String(Number(n) + 1));
   return (
     <div
@@ -101,11 +114,24 @@ function EditableText({ element, box, onEdit }: { element: TextElement; box: Rec
       role="textbox"
       aria-multiline={list}
       aria-label={`Edit ${label}`}
+      data-placeholder-field={edit.field}
       spellCheck
+      onFocus={(event) => {
+        onFocus?.(edit.field === "title" ? "title" : "body");
+        // A prompt clears for typing, in the field's own color.
+        if (element.prompt) {
+          event.currentTarget.innerText = "";
+          event.currentTarget.style.opacity = "1";
+        }
+      }}
       onBlur={(event) => {
         const text = (event.currentTarget.innerText ?? "").replace(/\u00a0/g, " ");
         const next = list ? text : text.replace(/\s*\n\s*/g, " ");
         if (next.trim() !== original.trim()) onEdit(edit.field, next);
+        else if (element.prompt) {
+          event.currentTarget.innerText = element.paras[0].text;
+          event.currentTarget.style.opacity = "";
+        }
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -121,17 +147,18 @@ function EditableText({ element, box, onEdit }: { element: TextElement; box: Rec
         event.preventDefault();
         document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
       }}
-      className="absolute flex cursor-text flex-col rounded-[2px] outline-none ring-teal-400/70 hover:ring-1 focus:ring-2"
+      className={`absolute flex cursor-text flex-col rounded-[2px] outline-none ring-teal-400/70 hover:ring-1 focus:ring-2 ${element.prompt ? "opacity-50 outline-1 outline-dashed outline-offset-2 outline-slate-400/60" : ""}`}
       style={{ ...box, justifyContent: element.valign === "middle" ? "center" : "flex-start", textAlign: element.align, textTransform: edit.upper ? "uppercase" : undefined }}
     >
       {lines.map((line, at) => {
         const para = element.paras[at] ?? style;
+        const bullet = para.bullet && !element.prompt;
         return (
           <p
             key={at}
             // The bullet is drawn by CSS, so the typed text holds only the words.
-            className={`[overflow-wrap:anywhere] ${para.bullet ? "before:inline-block before:w-[var(--bullet-w)] before:content-['•'] before:[text-indent:0]" : ""}`}
-            style={{ ...paraStyle({ ...para, text: line }, at === lines.length - 1, element.gap), ...(para.bullet ? { ["--bullet-w" as string]: pt(para.size * 1.1) } : {}) }}
+            className={`[overflow-wrap:anywhere] ${bullet ? "before:inline-block before:w-[var(--bullet-w)] before:content-['•'] before:[text-indent:0]" : ""}`}
+            style={{ ...paraStyle({ ...para, text: line }, at === lines.length - 1, element.gap), ...(bullet ? { ["--bullet-w" as string]: pt(para.size * 1.1) } : {}) }}
           >
             {line}
           </p>

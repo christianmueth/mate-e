@@ -3,7 +3,7 @@ import { callLLMResult, type MessageContent } from "@/lib/aiClient";
 import { CHART_FORMAT } from "@/lib/charts";
 import type { AssistantTurn, CaptureRevision } from "@/lib/captureAssistant";
 import { assignCaptureSlug, MAX_CAPTURE_TITLE, type CaptureSummary } from "@/lib/captures";
-import { deckStyle, normalizePresentation, normalizeStyle, parsePresentation, pictureFits, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type Slide, type SlideImage } from "@/lib/presentationContent";
+import { carryHandEdits, deckStyle, normalizePresentation, normalizeStyle, parsePresentation, pictureFits, presetFor, presentationText, slideLines, THEMES, type DeckStyle, type Presentation, type Slide, type SlideImage, withoutHandEdits } from "@/lib/presentationContent";
 import type { Source } from "@/lib/webResearch";
 import { applyLineFixes, deckLines, factIssues, removeUnsupported, type LineFix } from "@/lib/factCheck";
 
@@ -1341,7 +1341,8 @@ export async function revisePresentation(input: { title: string; presentation: P
   // Pictures travel as numbers so the model can't mangle their addresses. Empty fields are left out.
   const images: SlideImage[] = [];
   const slides = input.presentation.slides.map((slide) => {
-    const used = Object.entries(slide).filter(([, value]) => (Array.isArray(value) ? value.length : value));
+    // What the user did by hand (their boxes, shapes, formatting) isn't the model's to rewrite: it comes back after.
+    const used = Object.entries(withoutHandEdits(slide)).filter(([, value]) => (Array.isArray(value) ? value.length : value));
     return Object.fromEntries(used.map(([key, value]) => (key === "image" ? [key, images.push(value as SlideImage)] : [key, value])));
   });
   const history = (Array.isArray(input.history) ? input.history : [])
@@ -1367,7 +1368,8 @@ export async function revisePresentation(input: { title: string; presentation: P
   const theme = typeof data.theme === "string" && (data.theme in THEMES || (data.theme === "custom" && style)) ? data.theme : normalizeStyle(data.style) ? "custom" : input.presentation.theme;
   // The look made for the deck is kept when a new one replaces it, and so is the note on what went in.
   const designed = input.presentation.designed ?? (normalizeStyle(data.style) ? input.presentation.style : undefined);
-  const revised = data.changed === false ? null : normalizePresentation({ ...data, theme, style, designed, made: input.presentation.made }, images);
+  const rewritten = data.changed === false ? null : normalizePresentation({ ...data, theme, style, designed, made: input.presentation.made }, images);
+  const revised = rewritten ? carryHandEdits(input.presentation, rewritten) : null;
   if (!revised) {
     const reply = [data.reply, data.summary].find((value): value is string => typeof value === "string" && Boolean(value.trim()));
     return { ok: true, changed: false, reply: reply?.trim() || "I didn't find anything to change. Try describing the edit you want." };

@@ -44,13 +44,15 @@ async function shrink(file: File): Promise<Blob> {
  * The picture tools for one slide: upload your own, find a free-to-use photo (and another, and
  * another), make an AI picture from a description, or take the picture off.
  */
-export default function PicturePanel({ slideNumber, title, image, imageStyle, onSet, onClose }: {
+export default function PicturePanel({ slideNumber, title, image, imageStyle, onSet, onClose, heading }: {
   slideNumber: number;
   title: string;
   image: SlideImage | null;
   imageStyle?: string;
   onSet: (image: SlideImage | null) => void;
   onClose: () => void;
+  /** The panel's name, when it inserts a picture rather than setting the slide's own. */
+  heading?: string;
 }) {
   const [query, setQuery] = useState(title.slice(0, 80));
   const [prompt, setPrompt] = useState(title ? `An illustration of: ${title}` : "");
@@ -114,9 +116,9 @@ export default function PicturePanel({ slideNumber, title, image, imageStyle, on
   }
 
   return (
-    <section aria-label={`Picture for slide ${slideNumber}`} className="mt-3 rounded-xl border border-teal-200 bg-teal-50/40 p-3">
+    <section aria-label={heading ?? `Picture for slide ${slideNumber}`} className="mt-3 rounded-xl border border-teal-200 bg-teal-50/40 p-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-800">Picture for slide {slideNumber}</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-800">{heading ?? `Picture for slide ${slideNumber}`}</h2>
         <button type="button" onClick={onClose} className="rounded-full px-2 py-0.5 text-xs font-medium text-slate-600 hover:text-slate-950">Close</button>
       </div>
       {image?.credit ? <p className="mt-1 text-[11px] text-slate-600">Now: {image.credit}</p> : null}
