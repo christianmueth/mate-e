@@ -545,6 +545,9 @@ export async function buildPresentation(input: {
   found.push(...lateOutline.filter((item) => !found.some((other) => pictureKey(other.image) === pictureKey(item.image))));
   await arrangePictures(presentation, candidates, new Set(attached.map((image) => image.url)), run, Math.min(25_000, left() - 45_000));
   console.info("[Presentations] pictures after the editor:", JSON.stringify({ earlyFound: early.length, earlyPlaced, onSlides: presentation.slides.filter((slide) => slide.image).length, slides: presentation.slides.length, secondsLeft: Math.round(left() / 1000) }));
+  // Each picture looked at beside its own slide, while the lines are checked: those that don't share
+  // the slide's meaning come off afterwards.
+  const meaningTask = checkPictureMeaning(presentation, new Set(attached.map((image) => image.url)), run, Math.min(40_000, left() - 18_000)).catch(() => [] as string[]);
   const drawn = found.filter((item) => item.image.credit?.startsWith("Illustration")).length;
   const fillTask = input.visuals === false || !input.userId || left() < 40_000
     ? Promise.resolve([] as Array<{ slide: Slide; image: SlideImage }>)
@@ -582,6 +585,8 @@ export async function buildPresentation(input: {
     if (slide.layout === "bullets") slide.layout = "image";
     found.push({ image, label: slide.title, mustUse: false });
   }
+  const offMeaning = takePicturesOff(presentation, await meaningTask);
+  mark(`meaning check took off ${offMeaning}`);
   moveMisplacedPictures(presentation, new Set(attached.map((image) => image.url)));
   dropRepeatedPictures(presentation);
   dropPictureOnlySlides(presentation);
@@ -726,7 +731,7 @@ export async function illustratePresentation(presentation: Presentation, options
   const placed: Array<{ slide: number; image: SlideImage; label: string }> = [];
   const tasks = visuals.map(async (visual) => {
     const target = slides[visual.slide - 1];
-    const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, Math.max(5_000, left() - 5_000)), { choose: photoChooser(`"${target.title}": ${slideLines(target).join(" / ").slice(0, 300)} (looking for: ${visual.query})`, run) }).then((found) => counted(run, found)).catch(() => null) : null;
+    const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, Math.max(5_000, left() - 5_000)), { choose: photoChooser(`In a deck about "${slides[0]?.title ?? ""}", the slide "${target.title}": ${slideLines(target).join(" / ").slice(0, 250)}${target.notes ? ` (the presenter says: ${target.notes.replace(/\s+/g, " ").slice(0, 220)})` : ""} (looking for: ${visual.query})`, run) }).then((found) => counted(run, found)).catch(() => null) : null;
     const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0 && left() > 25_000;
     if (canDraw) illustrationsLeft--;
     const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId: options.userId, projectId: options.projectId, timeoutMs: left() - 3_000, style: imageStyle || undefined }).then((made) => drew(run, made)).catch(() => null) : null);
@@ -761,6 +766,10 @@ export async function illustratePresentation(presentation: Presentation, options
   dropPictureOnlySlides(presentation);
   // The picture editor looks at them all beside the slides (the user's own pictures, without a credit, stay in).
   await arrangePictures(presentation, placed.map((item) => ({ image: item.image, topic: item.label })), new Set(presentation.slides.flatMap((slide) => (slide.image && !slide.image.credit ? [slide.image.url] : []))), run, Math.min(25_000, left() - 2_000));
+  // Then each picture beside its own slide: those that don't share its meaning come off, and their
+  // slides can get a photo searched just for them below.
+  const offMeaning = takePicturesOff(presentation, await checkPictureMeaning(presentation, new Set(), run, Math.min(25_000, left() - 60_000)));
+  if (offMeaning) log.steps.push(`meaning check took off ${offMeaning}`);
   // Still short of about two thirds of the slides with room: a photo searched for each empty slide.
   if (left() > 30_000) {
     const drawn = placed.filter((item) => item.image.credit?.startsWith("Illustration")).length;
@@ -821,14 +830,21 @@ export function placeUnusedPictures(presentation: Presentation, pictures: Array<
   const used = new Set(presentation.slides.flatMap((slide) => (slide.image ? [pictureKey(slide.image)] : [])));
   const items = pictures.map((item) => ("image" in item ? item : { image: item, topic: item.alt })).filter((item) => !used.has(pictureKey(item.image)));
   const slides = presentation.slides;
+  // Words of the deck's own subject (its title, or on many slides, like the product's name) say
+  // nothing about which slide a picture belongs on: a match needs words particular to the slide.
+  const slideWords = slides.map((slide) => topicWords(`${slide.title} ${slide.subtitle} ${slideLines(slide).join(" ")}`));
+  const common = new Set(slides.length >= 4 ? [...topicWords(slides[0]?.title ?? "")] : []);
+  const counts = new Map<string, number>();
+  for (const words of slideWords) for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1);
+  for (const [word, count] of counts) if (slides.length >= 4 && count > Math.max(2, slides.length * 0.3)) common.add(word);
   let placed = 0;
   for (const { image, topic } of items) {
-    const wanted = topicWords(`${topic} ${image.alt}`);
+    const wanted = new Set([...topicWords(`${topic} ${image.alt}`)].filter((word) => !common.has(word)));
     let best = -1;
     let bestScore = 0;
     slides.forEach((slide, at) => {
       if (slide.image || !pictureFits(slide)) return;
-      const have = topicWords(`${slide.title} ${slide.subtitle} ${slideLines(slide).join(" ")}`);
+      const have = slideWords[at];
       let score = [...wanted].filter((word) => have.has(word)).length;
       if (!score) return;
       if (slides[at - 1]?.image || slides[at + 1]?.image) score -= 0.5;
@@ -864,8 +880,8 @@ export function moveMisplacedPictures(presentation: Presentation, keep: Set<stri
 const CHOOSE_RULES = `You pick the photo for one slide of a presentation. You get what the slide is about and a few numbered candidate photos (with their titles).
 Pick the one a viewer would immediately connect with this slide's specific subject, and that belongs in this deck's world (its industry, audience and setting: a deck about software for small businesses wants real people working, not science fiction): it shows the thing, place, activity or people the slide talks about. Among those, prefer a clear, well-lit, professional, current-looking photo with one obvious subject; a wide (landscape) one suits slides best.
 Never pick: a different subject that merely shares a word, a photo that is mostly text, signs or a document, a map, diagram, chart, logo or screenshot, a blurry, dark, tiny-looking or oddly cropped photo, an old archival photo when the subject is current, or a photo whose main subject is an identifiable person when the slide isn't about that person.
-Among photos that relate to the subject, pick the best one; a good photo of the general subject (the product, place, people or industry the slide talks about) is fine. Answer 0 only when none relates to the slide's subject at all: an illustration will be made instead.
-Reply with JSON only: {"best": <number, or 0>, "why": "a few words"}`;
+The photo must share or support the slide's meaning, not just its topic: a viewer should see at once how it goes with what this slide says (its claim, step or example). A photo that tells a different story (people asking an investor for money on a slide about how a product works; a celebration on a slide about a problem) or that only fits the deck's general topic does not belong. Among photos that do, pick the best one. Answer 0 when none does: an illustration made for this slide will be used instead, which is better than a loose match.
+Reply with JSON only: {"best": <number, or 0>, "why": "how the chosen photo goes with the slide's point, in a few words"}`;
 
 /** A chooser that looks at a search's candidate photos beside what the slide is about, and picks one (or none). */
 function photoChooser(about: string, run: Run) {
@@ -915,9 +931,50 @@ export async function checkPictures<T extends { image: SlideImage; label: string
   if (kept.length < items.length) console.info("[Presentations] pictures dropped by the check:", JSON.stringify(data.why ?? {}).slice(0, 400));
   return { kept, dropped: items.length - kept.length };
 }
+const MEANING_RULES = `You check the pictures of a finished presentation. Each numbered slide gives its title, its points and what the presenter says; its picture is attached, in the same order.
+A picture belongs when it shares or supports the slide's meaning: a viewer sees at once how it goes with what this slide says (the same thing, place, people or activity, or a scene that makes its point visible). On the title or closing slide, a picture of the deck's overall subject belongs.
+Take a picture off when it tells a different story or idea than its slide (for example, someone asking an investor for money on a slide about how a product works), fits only the deck's general topic or a shared word, or would make the audience wonder why it is there. When a picture fits clearly but loosely, keep it.
+Reply with JSON only: {"drop": [the numbers of the slides whose picture should come off], "why": {"<number>": "a few words, for each one dropped"}}`;
+
+/**
+ * The last look at the pictures: each one beside its own slide, and those that don't share or
+ * support the slide's meaning come off. The user's own pictures (`keep`, or without a credit) stay.
+ * Returns the addresses of the pictures to take off; without an answer in time, none.
+ */
+export async function checkPictureMeaning(presentation: Presentation, keep: Set<string>, run: Run, timeoutMs: number): Promise<string[]> {
+  if (timeoutMs < 8_000) return [];
+  const items = presentation.slides.filter((slide) => slide.image && slide.image.credit && !keep.has(slide.image.url)).slice(0, 14);
+  if (!items.length) return [];
+  const list = items.map((slide, at) => `${at + 1}. ${presentation.slides.indexOf(slide) === 0 ? "(title slide) " : ""}${slide.title}${slideLines(slide).length ? ` | ${slideLines(slide).join(" / ").slice(0, 220)}` : ""}${slide.notes ? ` | presenter: ${slide.notes.replace(/\s+/g, " ").slice(0, 200)}` : ""}`).join("\n");
+  const content: MessageContent = [
+    { type: "text", text: `Deck: ${presentation.slides[0]?.title ?? ""}\n\nSlides with a picture, numbered from 1:\n${list}` },
+    ...items.map((slide) => ({ type: "image_url" as const, image_url: { url: slide.image!.url, detail: "low" as const } })),
+  ];
+  const answer = await callWriter([{ role: "system", content: MEANING_RULES }, { role: "user", content }], 500, 0, { responseFormat: { type: "json_object" }, timeoutMs, run: { ...run, feature: `${run.feature}_meaning` } }).catch(() => null);
+  const data = answer?.ok ? parseObject(answer.content) : null;
+  if (!data || !Array.isArray(data.drop)) return [];
+  const drop = data.drop.map((value) => Math.round(Number(value)) - 1).filter((at) => items[at]);
+  // An answer that would strip most pictures is broken, not a judgement.
+  if (drop.length > Math.max(2, items.length / 2)) return [];
+  if (drop.length) console.info("[Presentations] pictures taken off by the meaning check:", JSON.stringify(data.why ?? {}).slice(0, 400));
+  return drop.map((at) => items[at].image!.url);
+}
+
+/** Takes the given pictures off their slides. Returns how many came off. */
+export function takePicturesOff(presentation: Presentation, urls: string[]) {
+  let removed = 0;
+  for (const slide of presentation.slides) {
+    if (!slide.image || !urls.includes(slide.image.url)) continue;
+    slide.image = null;
+    if (slide.layout === "image") slide.layout = "bullets";
+    removed++;
+  }
+  return removed;
+}
+
 const ARRANGE_RULES = `You are the picture editor of a finished presentation. You see its slides and its numbered pictures (each with what it was found or made for). Decide which picture goes on which slide.
 - Look at each picture itself, not only its label: put it on the slide whose specific subject a viewer would connect it to at a glance. A photo of a warehouse belongs on the slide about the warehouse, not the slide about pricing. Labels can be wrong; trust what the picture shows.
-- Match strictly: a picture goes only on a slide whose own point it shows. Slides left without one get a photo searched just for them afterwards, so never force a loose match to fill a slide.
+- Match strictly: a picture goes only on a slide whose own point it shows. Its story must agree with what the slide says: a picture about money, funding or a deal never goes on a slide about how a product works, a problem slide never gets a celebration. Slides left without one get a photo searched just for them afterwards, so never force a loose match to fill a slide.
 - A general picture of the deck's subject belongs only on the title slide (the most striking, representative one), a section opener or the closing.
 - Pictures from the user's slideshow or file (drawings, diagrams, screenshots, photos) each show one specific idea: put one only on a slide about that same idea, otherwise leave it out.
 - A picture labelled "a photo for the slide ..." was searched and chosen for that slide: keep it there unless it clearly doesn't show that slide's point.
