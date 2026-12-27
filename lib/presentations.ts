@@ -158,7 +158,7 @@ export async function recordPictureLog(userId: string | null | undefined, stage:
   const properties = { stage, slides: presentation.slides.length, roomy: roomy.length, pictured: roomy.filter((slide) => slide.image).length, ...log, ...extra };
   console.info("[Presentations] picture log:", JSON.stringify(properties));
   if (!userId) return;
-  await prisma.analyticsEvent.create({ data: { userId, name: "presentation_picture_log", properties: JSON.parse(JSON.stringify(properties)) } }).catch(() => undefined);
+  await prisma.analyticsEvent.create({ data: { userId, name: "presentation_picture_log", properties: JSON.parse(JSON.stringify(properties)) } }).catch((error) => console.warn("[Presentations] picture log not saved:", error instanceof Error ? error.message : error));
 }
 
 /** At most this many AI illustrations per deck (each is a paid image request). */

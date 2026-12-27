@@ -77,6 +77,18 @@ export async function GET() {
 
   // What happened to the pictures of the last few decks (made, or given pictures), newest first.
   const user = await safeUpsertUser(userId, { id: true }).catch(() => null);
+  // The picture log can be saved and read back (a test entry, removed again).
+  const logCheck = await timed(async () => {
+    if (!user) return "no user record";
+    try {
+      const entry = await prisma.analyticsEvent.create({ data: { userId: user.id, name: "presentation_picture_log_test", properties: { test: true } } });
+      await prisma.analyticsEvent.delete({ where: { id: entry.id } });
+      return "ok";
+    } catch (error) {
+      return error instanceof Error ? error.message.slice(0, 200) : String(error);
+    }
+  });
+  steps.push({ step: "Deck picture log", ok: logCheck.value === "ok", detail: logCheck.value === "ok" ? "can be saved (each new deck and picture pass adds an entry to recentDecks)" : `can't be saved: ${logCheck.value}` });
   const logs = user ? await prisma.analyticsEvent.findMany({ where: { userId: user.id, name: "presentation_picture_log" }, orderBy: { createdAt: "desc" }, take: 4, select: { createdAt: true, properties: true } }).catch(() => []) : [];
   const recentDecks = logs.map((entry) => ({ at: entry.createdAt.toISOString(), ...(entry.properties as Record<string, unknown>) }));
   return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps, recentDecks }, { headers: { "Cache-Control": "no-store" } });
