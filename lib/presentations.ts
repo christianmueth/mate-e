@@ -129,7 +129,37 @@ const MAX_SOURCES = 8;
 type OutlineSlide = { title: string; layout: string; covers: string; picture: string; query: string };
 type DeckPlan = { audience: string; goal: string; storyline: string; tone: string; outline: OutlineSlide[] };
 type DeckAssets = { research: string[]; visuals: Array<{ for: string; query: string; prompt: string }>; style: DeckStyle | null };
-type Run = { feature: string; trigger: "chat" | "schedule" | "monitor"; userId?: string | null; projectId?: string | null };
+type Run = { feature: string; trigger: "chat" | "schedule" | "monitor"; userId?: string | null; projectId?: string | null; log?: PictureLog };
+
+/** What happened to a deck's pictures, step by step: kept so a short deck can be explained. */
+export type PictureLog = { searches: number; photos: number; picked: number; noneFit: number; chooserFailed: number; illustrationsTried: number; illustrationsMade: number; steps: string[] };
+export function newPictureLog(): PictureLog {
+  return { searches: 0, photos: 0, picked: 0, noneFit: 0, chooserFailed: 0, illustrationsTried: 0, illustrationsMade: 0, steps: [] };
+}
+/** A photo search finished: counted. */
+function counted<T>(run: Run, photo: T | null) {
+  if (run.log) {
+    run.log.searches++;
+    if (photo) run.log.photos++;
+  }
+  return photo;
+}
+/** An illustration was asked for: counted. */
+function drew<T>(run: Run, image: T | null) {
+  if (run.log) {
+    run.log.illustrationsTried++;
+    if (image) run.log.illustrationsMade++;
+  }
+  return image;
+}
+/** The picture log, saved for the picture check page (never in the way of the deck). */
+export async function recordPictureLog(userId: string | null | undefined, stage: string, presentation: Presentation, log: PictureLog, extra: Record<string, unknown> = {}) {
+  const roomy = presentation.slides.filter((slide) => pictureFits(slide) || slide.image);
+  const properties = { stage, slides: presentation.slides.length, roomy: roomy.length, pictured: roomy.filter((slide) => slide.image).length, ...log, ...extra };
+  console.info("[Presentations] picture log:", JSON.stringify(properties));
+  if (!userId) return;
+  await prisma.analyticsEvent.create({ data: { userId, name: "presentation_picture_log", properties: JSON.parse(JSON.stringify(properties)) } }).catch(() => undefined);
+}
 
 /** At most this many AI illustrations per deck (each is a paid image request). */
 function maxIllustrations() {
@@ -280,7 +310,9 @@ export async function buildPresentation(input: {
   const started = Date.now();
   const budget = input.timeoutMs ?? 100_000;
   const left = () => budget - (Date.now() - started);
-  const run = { feature: input.feature, trigger: input.trigger ?? "chat", userId: input.userId, projectId: input.projectId ?? null } as const;
+  const log = newPictureLog();
+  const run = { feature: input.feature, trigger: input.trigger ?? "chat", userId: input.userId, projectId: input.projectId ?? null, log } as const;
+  const mark = (step: string) => log.steps.push(`${step} (${Math.round(left() / 1000)}s left)`);
   const attached = input.images ?? [];
   // A website the material names (a product, a company) is read first: slides about it say what
   // it really says, and its preview picture can go on them.
@@ -346,10 +378,10 @@ export async function buildPresentation(input: {
     const gatherStart = Date.now();
     const tasks = visuals.map(async (visual): Promise<LabelledImage | null> => {
       // Photos are free: look for one even when an illustration was planned, then draw if none fits.
-      const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, gatherMs), { choose: photoChooser(`${visual.for || "the deck as a whole"} (looking for: ${visual.query})`, run) }).catch(() => null) : null;
+      const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, gatherMs), { choose: photoChooser(`${visual.for || "the deck as a whole"} (looking for: ${visual.query})`, run) }).then((found) => counted(run, found)).catch(() => null) : null;
       const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0;
       if (canDraw) illustrationsLeft--;
-      const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId, projectId: input.projectId, timeoutMs: drawMs - (Date.now() - gatherStart), style: imageStyle }).catch(() => null) : null);
+      const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId, projectId: input.projectId, timeoutMs: drawMs - (Date.now() - gatherStart), style: imageStyle }).then((made) => drew(run, made)).catch(() => null) : null);
       return image ? { image, label: `${photo ? "a photo" : "an illustration"} for "${visual.for || "the deck"}": ${photo ? image.alt : visual.prompt}`, mustUse: false } : null;
     });
     const ready: Array<LabelledImage | null | undefined> = tasks.map(() => undefined);
@@ -388,6 +420,7 @@ export async function buildPresentation(input: {
 
   // 3. The slides, once the outline is in (it was being written while research and pictures came in).
   const plan = await outlineTask;
+  mark(`gathered ${found.length} pictures`);
   // While the slides are written, photos are looked for the outline's own slides that nothing found
   // so far shows: the picture editor at the end can then match pictures to the real slides.
   let outlinePhotos: Array<Promise<LabelledImage | null>> = [];
@@ -402,7 +435,7 @@ export async function buildPresentation(input: {
         return words.size > 0 && !have.some((set) => [...words].filter((word) => set.has(word)).length >= Math.ceil(words.size / 2));
       })
       .slice(0, Math.max(0, 16 - found.length - attached.length));
-    outlinePhotos = wanted.map((slide) => findPhoto(slide.query, 26_000, { exclude, choose: photoChooser(`"${slide.title}": ${slide.covers} (looking for: ${slide.query})`, run) }).then((image) => (image ? { image, label: `a photo for the slide "${slide.title}": ${image.alt}`, mustUse: false } : null)).catch(() => null));
+    outlinePhotos = wanted.map((slide) => findPhoto(slide.query, 26_000, { exclude, choose: photoChooser(`"${slide.title}": ${slide.covers} (looking for: ${slide.query})`, run) }).then((found) => counted(run, found)).then((image) => (image ? { image, label: `a photo for the slide "${slide.title}": ${image.alt}`, mustUse: false } : null)).catch(() => null));
   }
   const labelled: LabelledImage[] = [
     ...attached.map((image) => ({ image, label: `attached by the user${image.alt ? `: ${image.alt}` : ""}`, mustUse: true })),
@@ -442,6 +475,7 @@ export async function buildPresentation(input: {
   const issues = factIssues(presentation, sourceText);
   const issueList = issues.length ? `Unconfirmed in the draft (not in the material, project, files or research; use the source's figure or remove each):\n${issues.slice(0, 40).map((issue) => `- slide ${issue.slide}: ${issue.figures.join(", ")} in "${issue.text}"`).join("\n")}` : "";
 
+  mark(`draft written, ${presentation.slides.filter((slide) => slide.image).length} pictures on it`);
   // Pictures for the draft's slides that have none, searched while the editor reviews it (the review
   // takes the longest): matched to the final slides by their titles afterwards.
   const drawnSoFar = found.filter((item) => item.image.credit?.startsWith("Illustration")).length;
@@ -504,6 +538,7 @@ export async function buildPresentation(input: {
   }
   const early = await Promise.race([earlyFill, new Promise<Array<{ title: string; image: SlideImage }>>((resolve) => setTimeout(() => resolve([]), Math.max(0, Math.min(10_000, left() - 60_000))))]);
   const earlyPlaced = placeForSlides(presentation, early);
+  mark(`reviewed; early top-up found ${early.length}, placed ${earlyPlaced}`);
   found.push(...early.map((item) => ({ image: item.image, label: `a photo for the slide "${item.title}"`, mustUse: false })));
   const candidates = [...fromFile.map((image) => ({ image, topic: image.alt || "from the user's slideshow" })), ...found.map((item) => ({ image: item.image, topic: item.label })), ...lateOutline.filter((item) => !found.some((other) => pictureKey(other.image) === pictureKey(item.image))).map((item) => ({ image: item.image, topic: item.label })), ...attached.map((image) => ({ image, topic: `attached by the user${image.alt ? `: ${image.alt}` : ""}` }))];
   found.push(...lateOutline.filter((item) => !found.some((other) => pictureKey(other.image) === pictureKey(item.image))));
@@ -538,6 +573,7 @@ export async function buildPresentation(input: {
 
   // The pictures the top-up found go on the slides they were found for, when those still have room.
   const filled = await fillTask;
+  mark(`second top-up found ${filled.length}`);
   for (const { slide, image } of filled) {
     if (!presentation.slides.includes(slide) || slide.image || !pictureFits(slide)) continue;
     if (presentation.slides.some((other) => other.image && pictureKey(other.image) === pictureKey(image))) continue;
@@ -602,6 +638,7 @@ export async function buildPresentation(input: {
   if (!picturesOnly) made.push(unconfirmed ? `Checked every figure and quote against your material and the research, and rewrote or removed ${plural(unconfirmed, "line")} that couldn't be confirmed.` : "Checked every figure and quote against your material and the research.");
   if (input.fileNote) made.push(input.fileNote);
   presentation.made = made.slice(0, 6);
+  await recordPictureLog(input.userId, "new deck", presentation, log, { fromFile: fromFile.length, attached: attached.length, review });
   console.info("[Presentations] built:", JSON.stringify({ outline: Boolean(plan), assets: Boolean(assets), questions: questions.length, sources: sources.length, visualsTried, found: found.length, fromFile: fromFile.length, unconfirmedInDraft: issues.length, removed: unconfirmed, slides: presentation.slides.length, seconds: Math.round((Date.now() - started) / 1000) }));
   return { title: cleanTitle(title, input.fallbackTitle || presentation.slides[0].title), presentation, sources };
 }
@@ -642,7 +679,8 @@ export function mergePictures(latest: Presentation, before: Presentation, after:
 export async function illustratePresentation(presentation: Presentation, options: { userId: string; projectId?: string | null; timeoutMs: number; feature?: string }) {
   const deadline = Date.now() + options.timeoutMs;
   const left = () => deadline - Date.now();
-  const run = { feature: options.feature ?? "presentation_pictures", trigger: "chat" as const, userId: options.userId, projectId: options.projectId ?? null };
+  const log = newPictureLog();
+  const run = { feature: options.feature ?? "presentation_pictures", trigger: "chat" as const, userId: options.userId, projectId: options.projectId ?? null, log };
   // First the deck is tidied (no picture twice, no slide that is only a picture), so freed slides can get one.
   dropRepeatedPictures(presentation);
   dropPictureOnlySlides(presentation);
@@ -677,10 +715,10 @@ export async function illustratePresentation(presentation: Presentation, options
   const placed: Array<{ slide: number; image: SlideImage; label: string }> = [];
   const tasks = visuals.map(async (visual) => {
     const target = slides[visual.slide - 1];
-    const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, Math.max(5_000, left() - 5_000)), { choose: photoChooser(`"${target.title}": ${slideLines(target).join(" / ").slice(0, 300)} (looking for: ${visual.query})`, run) }).catch(() => null) : null;
+    const photo = visual.query ? await findPhoto(visual.query, Math.min(26_000, Math.max(5_000, left() - 5_000)), { choose: photoChooser(`"${target.title}": ${slideLines(target).join(" / ").slice(0, 300)} (looking for: ${visual.query})`, run) }).then((found) => counted(run, found)).catch(() => null) : null;
     const canDraw = !photo && Boolean(visual.prompt) && illustrationsLeft > 0 && left() > 25_000;
     if (canDraw) illustrationsLeft--;
-    const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId: options.userId, projectId: options.projectId, timeoutMs: left() - 3_000, style: imageStyle || undefined }).catch(() => null) : null);
+    const image = photo ?? (canDraw ? await generateIllustration(visual.prompt, { userId: options.userId, projectId: options.projectId, timeoutMs: left() - 3_000, style: imageStyle || undefined }).then((made) => drew(run, made)).catch(() => null) : null);
     if (image) placed.push({ slide: visual.slide, image, label: `${visual.query || visual.prompt} (for the slide "${slides[visual.slide - 1].title}")` });
   });
   await Promise.race([Promise.all(tasks), new Promise((resolve) => setTimeout(resolve, Math.max(0, left() - 2_000)))]);
@@ -729,7 +767,8 @@ export async function illustratePresentation(presentation: Presentation, options
     ? `Added ${added} picture${added === 1 ? "" : "s"} (${[photos ? `${photos} free-to-use photo${photos === 1 ? "" : "s"} from the web` : "", placed.length - photos ? `${placed.length - photos} AI illustration${placed.length - photos === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ")}).`
     : `Looked for pictures for ${visuals.length} slide${visuals.length === 1 ? "" : "s"} but none could be found or made this time${illustrationProblem() ? ` (the image service answered: ${illustrationProblem()})` : ""}.`;
   presentation.made = [...(presentation.made ?? []).filter((line) => !/^(Added \d+ picture|Looked for pictures)/.test(line)), note].slice(-8);
-  console.info("[Presentations] pictures added:", JSON.stringify({ planned: visuals.length, found: placed.length, added }));
+  log.steps.push(`planned ${visuals.length}, found ${placed.length}, added ${added} (${Math.round(left() / 1000)}s left)`);
+  await recordPictureLog(options.userId, "add pictures", presentation, log);
   return { presentation, added, note };
 }
 
@@ -826,13 +865,19 @@ function photoChooser(about: string, run: Run) {
     ];
     const answer = await callWriter([{ role: "system", content: CHOOSE_RULES }, { role: "user", content }], 150, 0, { responseFormat: { type: "json_object" }, timeoutMs: Math.min(15_000, timeoutMs), run: { ...run, feature: `${run.feature}_choose` } }).catch(() => null);
     const data = answer?.ok ? parseObject(answer.content) : null;
-    if (!data) return null;
-    const best = Math.round(Number(data.best));
+    const best = data ? Math.round(Number(data.best)) : NaN;
     if (best === 0) {
-      console.info("[Presentations] no candidate photo fits:", about.slice(0, 80), "|", String(data.why ?? "").slice(0, 120));
+      if (run.log) run.log.noneFit++;
+      console.info("[Presentations] no candidate photo fits:", about.slice(0, 80), "|", String(data?.why ?? "").slice(0, 120));
       return -1;
     }
-    return best >= 1 && best <= candidates.length ? best - 1 : null;
+    if (best >= 1 && best <= candidates.length) {
+      if (run.log) run.log.picked++;
+      return best - 1;
+    }
+    if (run.log) run.log.chooserFailed++;
+    if (!answer?.ok) console.warn("[Presentations] photo chooser failed:", answer ? answer.reason : "no answer");
+    return null;
   };
 }
 
@@ -972,11 +1017,11 @@ export async function fillPictures(
   const tasks = chosen.map(async ({ slide, at }) => {
     const plan = asked.get(at + 1) ?? { query: titleQuery(slide.title), prompt: `An editorial illustration of: ${slide.title}` };
     const about = `"${slide.title}": ${slideLines(slide).join(" / ").slice(0, 300)} (looking for: ${plan.query})`;
-    const photo = plan.query && left() > 8_000 ? await findPhoto(plan.query, Math.min(26_000, left() - 2_000), { exclude: options.exclude, choose: photoChooser(about, options.run) }).catch(() => null) : null;
+    const photo = plan.query && left() > 8_000 ? await findPhoto(plan.query, Math.min(26_000, left() - 2_000), { exclude: options.exclude, choose: photoChooser(about, options.run) }).then((found) => counted(options.run, found)).catch(() => null) : null;
     let image: SlideImage | null = photo;
     if (!image && plan.prompt && illustrationsLeft > 0 && left() > 20_000) {
       illustrationsLeft--;
-      image = await generateIllustration(plan.prompt, { userId: options.userId, projectId: options.projectId ?? undefined, timeoutMs: left() - 1_000, style: options.style }).catch(() => null);
+      image = await generateIllustration(plan.prompt, { userId: options.userId, projectId: options.projectId ?? undefined, timeoutMs: left() - 1_000, style: options.style }).then((made) => drew(options.run, made)).catch(() => null);
     }
     if (image) results.push({ slide, image });
   });

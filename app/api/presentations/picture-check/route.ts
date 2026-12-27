@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prisma, safeUpsertUser } from "@/lib/db";
 import { auth } from "@clerk/nextjs/server";
 import { adoptedBlobToken, checkBlobTokens, describeBlobToken } from "@/lib/blobToken";
 import { findPhoto, illustrationProblem, imageGenerationAvailable, storeProblem } from "@/lib/slideImages";
@@ -74,5 +75,9 @@ export async function GET() {
       : `no key in the right form (Blob read-write keys start with vercel_blob_rw_). ${describeBlobToken()}. Other key names on this server: ${Object.keys(process.env).filter((name) => /BLOB|READ_WRITE/i.test(name) && name !== "BLOB_READ_WRITE_TOKEN").join(", ") || "none"}`,
   });
 
-  return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps }, { headers: { "Cache-Control": "no-store" } });
+  // What happened to the pictures of the last few decks (made, or given pictures), newest first.
+  const user = await safeUpsertUser(userId, { id: true }).catch(() => null);
+  const logs = user ? await prisma.analyticsEvent.findMany({ where: { userId: user.id, name: "presentation_picture_log" }, orderBy: { createdAt: "desc" }, take: 4, select: { createdAt: true, properties: true } }).catch(() => []) : [];
+  const recentDecks = logs.map((entry) => ({ at: entry.createdAt.toISOString(), ...(entry.properties as Record<string, unknown>) }));
+  return NextResponse.json({ ok: steps.every((item) => item.ok || item.step.startsWith("Openverse") || item.step.startsWith("Blob")), steps, recentDecks }, { headers: { "Cache-Control": "no-store" } });
 }

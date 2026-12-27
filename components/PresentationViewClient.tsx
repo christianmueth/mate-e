@@ -13,7 +13,7 @@ import LookPicker from "@/components/LookPicker";
 import PicturePanel from "@/components/PicturePanel";
 import SlideEditor from "@/components/SlideEditor";
 import SlideView from "@/components/SlideView";
-import { applyTextEdit, changeLayout, deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, presentationText, type DeckStyle, type Presentation, type Slide, type SlideImage, type ThemeId } from "@/lib/presentationContent";
+import { applyTextEdit, changeLayout, deckStyle, emptySlide, MAX_SLIDES, normalizePresentation, parsePresentation, pictureFits, presentationText, type DeckStyle, type Presentation, type Slide, type SlideImage, type ThemeId } from "@/lib/presentationContent";
 import { presentationHref } from "@/lib/routes";
 
 type Item = { id: string; slug: string; title: string; source: string | null; createdAt: string; presentation: Presentation };
@@ -166,14 +166,17 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
       setAddingPictures(false);
     }
   }
-  // A deck without a single picture (written by a background job, or before pictures worked) gets
-  // them the first time it is opened; the note under the title then says how it went, so it runs once.
+  // A deck with pictures on fewer than about two thirds of the slides with room for one gets a
+  // picture pass of its own (with its own time) the first time it is opened, a new deck included;
+  // the note under the title then says how it went, so it runs once.
   useEffect(() => {
     if (autoPictures.current) return;
     autoPictures.current = true;
     const deck = initial.presentation;
     const tried = (deck.made ?? []).some((line) => /^(Added \d+ picture|Looked for pictures)/.test(line));
-    if (!tried && !deck.slides.some((entry) => entry.image)) void addPictures(true);
+    const roomy = deck.slides.filter((entry) => entry.image || pictureFits(entry));
+    const short = roomy.filter((entry) => entry.image).length < Math.ceil(roomy.length * (2 / 3));
+    if (!tried && short) void addPictures(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the deck as it was opened
   }, []);
 
