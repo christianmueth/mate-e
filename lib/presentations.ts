@@ -594,17 +594,26 @@ export async function buildPresentation(input: {
     const at = presentation.slides.at(-1)?.layout === "closing" ? presentation.slides.length - 1 : presentation.slides.length;
     presentation.slides.splice(at, 0, ...extra);
   }
+  // A picture slide with nothing but its title gets a line or two of supporting text from its notes.
+  captionPictureSlides(presentation);
   // One Sources slide, last: the web research the deck was built on (numbered as the slides cite
   // it), then any sources from the user's own material. Every Sources or References slide the
   // model wrote is folded into it, so there is never a second one.
   const ours = sources.map((source, at) => `[${at + 1}] ${source.title}: ${source.url}`);
   const seen = new Set<string>();
-  const sourceLines = [...ours, ...theirs.filter((text) => !sources.some((source) => text.includes(source.url)))].filter((text) => {
-    const key = text.toLowerCase().replace(/^\[\d+\]\s*/, "").replace(/\W+/g, "");
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, 16);
+  for (const text of ours) seen.add(text.toLowerCase().replace(/^\[\d+\]\s*/, "").replace(/\W+/g, ""));
+  // The sources the model listed keep no numbers of their own: they are numbered on from the research
+  // ones, so the list counts up across the Sources slides without repeating a number.
+  const extraLines = theirs
+    .filter((text) => !sources.some((source) => text.includes(source.url)))
+    .map((text) => text.replace(/^\s*(\[\d+\]|\d+[.)])\s*/, "").trim())
+    .filter((text) => {
+      const key = text.toLowerCase().replace(/\W+/g, "");
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const sourceLines = [...ours, ...extraLines.map((text, at) => `[${ours.length + at + 1}] ${text}`)].slice(0, 16);
   for (let at = 0; at < sourceLines.length; at += 8) {
     const slide = normalizePresentation({ slides: [{ layout: "bullets", title: at ? "Sources (continued)" : "Sources", bullets: sourceLines.slice(at, at + 8) }] })?.slides[0];
     if (slide) presentation.slides.push(slide);
@@ -685,6 +694,7 @@ export async function illustratePresentation(presentation: Presentation, options
   // First the deck is tidied (no picture twice, no slide that is only a picture), so freed slides can get one.
   dropRepeatedPictures(presentation);
   dropPictureOnlySlides(presentation);
+  captionPictureSlides(presentation);
   const slides = presentation.slides;
   const isSources = (slide: Slide) => /^(sources?|references?)\b/i.test(slide.title.trim());
   const outline = slides.map((slide, at) => `${at + 1}. [${slide.layout}] ${slide.title}${slide.image ? " (has a picture)" : ""}${isSources(slide) ? " (sources)" : ""}\n   ${slideLines(slide).join(" / ").slice(0, 300)}`).join("\n");
@@ -852,7 +862,7 @@ export function moveMisplacedPictures(presentation: Presentation, keep: Set<stri
 }
 
 const CHOOSE_RULES = `You pick the photo for one slide of a presentation. You get what the slide is about and a few numbered candidate photos (with their titles).
-Pick the one a viewer would immediately connect with this slide's specific subject: it shows the thing, place, activity or people the slide talks about. Among those, prefer a clear, well-lit, professional, current-looking photo with one obvious subject; a wide (landscape) one suits slides best.
+Pick the one a viewer would immediately connect with this slide's specific subject, and that belongs in this deck's world (its industry, audience and setting: a deck about software for small businesses wants real people working, not science fiction): it shows the thing, place, activity or people the slide talks about. Among those, prefer a clear, well-lit, professional, current-looking photo with one obvious subject; a wide (landscape) one suits slides best.
 Never pick: a different subject that merely shares a word, a photo that is mostly text, signs or a document, a map, diagram, chart, logo or screenshot, a blurry, dark, tiny-looking or oddly cropped photo, an old archival photo when the subject is current, or a photo whose main subject is an identifiable person when the slide isn't about that person.
 Among photos that relate to the subject, pick the best one; a good photo of the general subject (the product, place, people or industry the slide talks about) is fine. Answer 0 only when none relates to the slide's subject at all: an illustration will be made instead.
 Reply with JSON only: {"best": <number, or 0>, "why": "a few words"}`;
@@ -976,12 +986,14 @@ export async function arrangePictures(presentation: Presentation, extra: TopicPi
 }
 
 const FILL_RULES = `You find photos for slides of a finished presentation that have no picture yet. For each listed slide, think about what it says and what a viewer would expect to see beside it, then write:
-- "query": a photo search of 2 to 5 plain words naming what is literally in a photo that shows this slide's point: a real place, object, product type, people doing a specific activity, or a scene. For example, a slide about getting hours back each week: "relaxed professional laptop coffee"; a slide about rolling out to warehouses: "warehouse workers scanning boxes". Never a metaphor or abstract idea (growth, success, efficiency), never a logo, screenshot, chart or words.
+- "query": a photo search of 2 to 5 plain words naming what is literally in a photo that shows this slide's point: a real place, object, product type, people doing a specific activity, or a scene, in the deck's world (its industry, audience and setting), so the audience sees the connection to the slide at once. For example, a slide about getting hours back each week: "relaxed professional laptop coffee"; a slide about rolling out to warehouses: "warehouse workers scanning boxes". Never a metaphor or abstract idea (growth, success, efficiency), never a logo, screenshot, chart or words.
 - "prompt": one concrete sentence describing an illustration of the same thing, for when no photo fits.
 Reply with JSON only: {"slides": [{"slide": <number>, "query": "...", "prompt": "..."}]}`;
 
 /** The share of slides with room that should have a picture. */
-const PICTURE_SHARE = 2 / 3;
+const PICTURE_SHARE = 3 / 4;
+/** And at least this share of the whole deck, when it has room. */
+const DECK_PICTURE_SHARE = 0.6;
 
 /**
  * Tops a deck up to about two thirds of its slides with room having a picture: for each slide
@@ -999,7 +1011,7 @@ export async function fillPictures(
   const roomy = slides.filter((slide) => pictureFits(slide));
   // About two thirds of the slides with room, and at least half of the whole deck when there is room for that.
   const content = slides.filter((slide) => !/^(sources?|references?)\b/i.test(slide.title.trim()));
-  const target = Math.max(Math.ceil(roomy.length * PICTURE_SHARE), Math.min(roomy.length, Math.ceil(content.length / 2)));
+  const target = Math.max(Math.ceil(roomy.length * PICTURE_SHARE), Math.min(roomy.length, Math.ceil(content.length * DECK_PICTURE_SHARE)));
   const need = target - roomy.filter((slide) => slide.image).length;
   if (need <= 0 || left() < 15_000) return [];
   // The title slide first, then slides whose neighbours have no picture, in deck order.
@@ -1007,7 +1019,8 @@ export async function fillPictures(
   const open = slides.map((slide, at) => ({ slide, at })).filter(({ slide }) => !slide.image && pictureFits(slide));
   const ranked = [...open].sort((a, b) => Number(b.at === 0) - Number(a.at === 0) || Number(pictured(a.at - 1) || pictured(a.at + 1)) - Number(pictured(b.at - 1) || pictured(b.at + 1)) || a.at - b.at);
   const chosen = ranked.slice(0, need).sort((a, b) => a.at - b.at);
-  const list = chosen.map(({ slide, at }) => `${at + 1}. [${slide.layout}] ${slide.title}${slideLines(slide).length ? ` | ${slideLines(slide).join(" / ").slice(0, 300)}` : ""}`).join("\n");
+  const list = chosen.map(({ slide, at }) => `${at + 1}. [${slide.layout}] ${slide.title}${slideLines(slide).length ? ` | ${slideLines(slide).join(" / ").slice(0, 300)}` : ""}${slide.notes ? `\n   Presenter says: ${slide.notes.replace(/\s+/g, " ").slice(0, 300)}` : ""}`).join("\n");
+  const deckTitle = presentation.slides[0]?.title ?? "";
   const answer = await callWriter([{ role: "system", content: FILL_RULES }, { role: "user", content: `Deck: ${presentation.slides[0]?.title ?? ""}\n\nSlides without a picture:\n${list}` }], 900, 0.2, { responseFormat: { type: "json_object" }, timeoutMs: Math.min(15_000, left() - 10_000), run: { ...options.run, feature: `${options.run.feature}_fill` } }).catch(() => null);
   const data = answer?.ok ? parseObject(answer.content) : null;
   const asked = new Map<number, { query: string; prompt: string }>();
@@ -1020,7 +1033,7 @@ export async function fillPictures(
   const results: Array<{ slide: Slide; image: SlideImage }> = [];
   const tasks = chosen.map(async ({ slide, at }) => {
     const plan = asked.get(at + 1) ?? { query: titleQuery(slide.title), prompt: `An editorial illustration of: ${slide.title}` };
-    const about = `"${slide.title}": ${slideLines(slide).join(" / ").slice(0, 300)} (looking for: ${plan.query})`;
+    const about = `In a deck about "${deckTitle}", the slide "${slide.title}": ${slideLines(slide).join(" / ").slice(0, 250)}${slide.notes ? ` (the presenter says: ${slide.notes.replace(/\s+/g, " ").slice(0, 220)})` : ""} (looking for: ${plan.query})`;
     const photo = plan.query && left() > 8_000 ? await findPhoto(plan.query, Math.min(26_000, left() - 2_000), { exclude: options.exclude, choose: photoChooser(about, options.run) }).then((found) => counted(options.run, found)).catch(() => null) : null;
     let image: SlideImage | null = photo;
     if (!image && plan.prompt && illustrationsLeft > 0 && left() > 20_000) {
@@ -1090,6 +1103,23 @@ export function dropRepeatedPictures(presentation: Presentation) {
     }
   }
   return removed;
+}
+
+/**
+ * A picture slide with nothing but its title gets supporting text: the first one or two short
+ * sentences of what the presenter says on it (its notes, checked like every other line). Returns how
+ * many slides got text.
+ */
+export function captionPictureSlides(presentation: Presentation) {
+  let captioned = 0;
+  for (const slide of presentation.slides) {
+    if (slide.layout !== "image" || !slide.image || slide.bullets.length || slide.subtitle.trim()) continue;
+    const sentences = slide.notes.replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 20 && sentence.length <= 170);
+    if (!sentences.length) continue;
+    slide.bullets = sentences.slice(0, sentences[1] && sentences[0].length + sentences[1].length < 220 ? 2 : 1);
+    captioned++;
+  }
+  return captioned;
 }
 
 /** Titles that say nothing but "here are pictures". */

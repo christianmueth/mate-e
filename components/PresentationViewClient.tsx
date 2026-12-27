@@ -176,7 +176,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
     const tried = (deck.made ?? []).some((line) => /^(Added \d+ picture|Looked for pictures)/.test(line));
     const roomy = deck.slides.filter((entry) => entry.image || pictureFits(entry));
     const content = deck.slides.filter((entry) => !/^(sources?|references?)\b/i.test(entry.title.trim()));
-    const target = Math.max(Math.ceil(roomy.length * (2 / 3)), Math.min(roomy.length, Math.ceil(content.length / 2)));
+    const target = Math.max(Math.ceil(roomy.length * (3 / 4)), Math.min(roomy.length, Math.ceil(content.length * 0.6)));
     const short = roomy.filter((entry) => entry.image).length < target;
     if (!tried && short) void addPictures(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the deck as it was opened
