@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { LogoMark } from "@/components/AnimatedLogo";
 import { confirmDialog } from "@/components/AppDialog";
 import CaptureAssistant, { type CapturePreview } from "@/components/CaptureAssistant";
+import DeckSwitcher from "@/components/DeckSwitcher";
 import DeckRibbon, { type FormatPatch, type FormatState, type RibbonApi, type RibbonTab } from "@/components/DeckRibbon";
 import LookPicker from "@/components/LookPicker";
 import PicturePanel from "@/components/PicturePanel";
@@ -20,6 +21,7 @@ import { presentationHref } from "@/lib/routes";
 
 type Item = { id: string; slug: string; title: string; source: string | null; createdAt: string; presentation: Presentation };
 type Doc = { title: string; presentation: Presentation };
+const ASSISTANT_KEY = "mate-e:deck-assistant";
 type History = { doc: Doc; past: Doc[]; future: Doc[]; mergeKey: string | null; mergeAt: number };
 type HistoryAction =
   | { type: "change"; update: (doc: Doc) => Doc; merge?: string; now: number }
@@ -91,7 +93,18 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(true);
   const [contentOpen, setContentOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(true);
+  const [assistantOpen, setAssistantOpenState] = useState(true);
+  // Whether the Mate-E panel is open is remembered for next time.
+  const setAssistantOpen = useCallback((next: boolean | ((value: boolean) => boolean)) => {
+    setAssistantOpenState((value) => {
+      const open = typeof next === "function" ? next(value) : next;
+      try { window.localStorage.setItem(ASSISTANT_KEY, open ? "open" : "closed"); } catch { /* not remembered */ }
+      return open;
+    });
+  }, []);
+  useEffect(() => {
+    try { if (window.localStorage.getItem(ASSISTANT_KEY) === "closed") setAssistantOpenState(false); } catch { /* storage blocked */ }
+  }, []);
   const [showFrom, setShowFrom] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; kind: "slide" | "object" | "canvas"; slide: number } | null>(null);
   const [downloading, setDownloading] = useState<"pptx" | "notes" | null>(null);
@@ -574,6 +587,7 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
       {/* Title bar */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-2 sm:gap-2 sm:px-3">
         <Link href="/capture?make=presentation" className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-950" title="Back to Capture">←</Link>
+        <DeckSwitcher currentId={initial.id} beforeLeave={saveNow} />
         <input
           value={title}
           readOnly={readOnly}
@@ -586,6 +600,11 @@ export default function PresentationViewClient({ initial }: { initial: Item }) {
           <button type="button" onClick={api.undo} disabled={!api.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-30"><svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
           <button type="button" onClick={api.redo} disabled={!api.canRedo} title="Redo (Ctrl+Y)" aria-label="Redo" className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-30"><svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" /></svg></button>
         </div>
+        {!assistantOpen ? (
+          <button type="button" onClick={() => setAssistantOpen(true)} aria-controls="capture-assistant-panel" title="Open the Mate-E panel" className="hidden items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 py-1 pl-1 pr-3 text-sm font-medium text-teal-950 hover:bg-teal-100 md:inline-flex">
+            <LogoMark small />Edit with Mate-E
+          </button>
+        ) : null}
         <button type="button" onClick={() => api.present(false)} title="Present from this slide (Shift+F5)" className="inline-flex items-center gap-1.5 rounded-full bg-sky-700 px-3 py-1.5 text-sm sm:px-3.5 font-medium text-white hover:bg-sky-800">
           <svg viewBox="0 0 24 24" width={14} height={14} fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>Present
         </button>
