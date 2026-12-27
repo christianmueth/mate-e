@@ -304,7 +304,10 @@ export async function findPhoto(query: string, timeoutMs = 15_000, options: { ex
   const skip = new Set(options.exclude ?? []);
   const wanted = options.choose ? 6 : 3;
   const each = Math.max(5_000, Math.floor(timeoutMs / (options.choose ? 3 : 2)));
-  let candidates = openverseBusyUntil < Date.now() ? await openverseCandidates(query, each, skip) : [];
+  // Stock photo libraries first when a key is set (modern, professional photos, free to use), then
+  // the open libraries.
+  let candidates = await stockCandidates(query, Math.min(each, 8_000), skip);
+  if (candidates.length < wanted && openverseBusyUntil < Date.now() && deadline - Date.now() > 4_000) candidates = [...candidates, ...(await openverseCandidates(query, Math.min(each, deadline - Date.now()), skip))];
   if (candidates.length < wanted && deadline - Date.now() > 4_000) candidates = [...candidates, ...(await commonsCandidates(query, Math.max(4_000, Math.min(each, deadline - Date.now())), skip))];
   // A long search often finds nothing: once more with its first two words ("busy cafe laptop" → "busy cafe").
   const shorter = query.trim().split(/\s+/).slice(0, 2).join(" ");
@@ -331,6 +334,56 @@ export async function findPhoto(query: string, timeoutMs = 15_000, options: { ex
     return stored ? { ...stored, source: candidate.source, ...(chosen ? { chosen: true } : {}) } : null;
   }
   return null;
+}
+
+/** Which stock photo libraries have a key here (PIXABAY_API_KEY, PEXELS_API_KEY). */
+export function stockPhotoSources() {
+  return [process.env.PIXABAY_API_KEY?.trim() ? "Pixabay" : "", process.env.PEXELS_API_KEY?.trim() ? "Pexels" : ""].filter(Boolean);
+}
+
+/**
+ * Candidates from the stock photo libraries that have a key, asked at the same time: Pixabay
+ * (pictures may be downloaded and kept, not linked to) and Pexels. Both free to use; credited anyway.
+ */
+async function stockCandidates(query: string, timeoutMs: number, skip: Set<string>): Promise<PhotoCandidate[]> {
+  const search = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!search) return [];
+  const pixabayKey = process.env.PIXABAY_API_KEY?.trim();
+  const pexelsKey = process.env.PEXELS_API_KEY?.trim();
+  const pixabay = async (): Promise<PhotoCandidate[]> => {
+    if (!pixabayKey) return [];
+    const api = new URL("https://pixabay.com/api/");
+    for (const [key, value] of Object.entries({ key: pixabayKey, q: search, image_type: "photo", orientation: "horizontal", safesearch: "true", per_page: "12", min_width: "1200" })) api.searchParams.set(key, value);
+    const response = await fetch(api, { signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+    if (!response?.ok) return [];
+    type Hit = { id?: number; tags?: string; webformatURL?: string; largeImageURL?: string; imageWidth?: number; imageHeight?: number; user?: string };
+    const data = (await response.json().catch(() => null)) as { hits?: Hit[] } | null;
+    return (data?.hits ?? [])
+      .filter((hit) => hit.largeImageURL && hit.webformatURL && !skip.has(hit.largeImageURL))
+      .slice(0, 6)
+      .map((hit) => ({ preview: hit.webformatURL!, title: hit.tags || search, download: hit.largeImageURL!, credit: `Photo: ${hit.user ? `${plain(hit.user).slice(0, 60)}, ` : ""}via Pixabay`, source: hit.largeImageURL!, width: hit.imageWidth ?? 1600, height: hit.imageHeight ?? 900 }));
+  };
+  const pexels = async (): Promise<PhotoCandidate[]> => {
+    if (!pexelsKey) return [];
+    const api = new URL("https://api.pexels.com/v1/search");
+    for (const [key, value] of Object.entries({ query: search, orientation: "landscape", per_page: "12" })) api.searchParams.set(key, value);
+    const response = await fetch(api, { headers: { Authorization: pexelsKey }, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+    if (!response?.ok) return [];
+    type Photo = { width?: number; height?: number; alt?: string; photographer?: string; src?: { medium?: string; large2x?: string } };
+    const data = (await response.json().catch(() => null)) as { photos?: Photo[] } | null;
+    return (data?.photos ?? [])
+      .filter((photo) => photo.src?.large2x && photo.src.medium && !skip.has(photo.src.large2x))
+      .slice(0, 6)
+      .map((photo) => ({ preview: photo.src!.medium!, title: photo.alt || search, download: photo.src!.large2x!, credit: `Photo: ${photo.photographer ? `${plain(photo.photographer).slice(0, 60)}, ` : ""}via Pexels`, source: photo.src!.large2x!, width: photo.width ?? 1600, height: photo.height ?? 900 }));
+  };
+  try {
+    const [a, b] = await Promise.all([pixabay(), pexels()]);
+    // Alternated, so both libraries are among the first few candidates.
+    return Array.from({ length: Math.max(a.length, b.length) }, (_, at) => [a[at], b[at]]).flat().filter((item): item is PhotoCandidate => Boolean(item));
+  } catch (error) {
+    console.warn("[SlideImages] stock photo search failed:", error instanceof Error ? error.message : error);
+    return [];
+  }
 }
 
 /** Titles and descriptions of things that aren't photos of a subject: maps, diagrams, logos, documents... */

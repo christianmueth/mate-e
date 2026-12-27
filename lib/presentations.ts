@@ -81,7 +81,7 @@ Pictures (each is listed with what it shows or was found for):
 - Every slide says something in words: never a slide that is only a picture (no "In pictures", "Gallery" or "Screenshots" slides). A picture slide's title states its point.
 - Never on chart, two_column or Sources slides, or on slides with 6 or more bullets, 3 or more stats or cards, or 5 steps: they need the whole slide.
 - Put every picture the user attached in the deck, and the pictures from their slideshow or file on the slides about what they show (skip logos, icons and decoration). Use each picture once: never the same picture on two slides.
-- Pictures make a deck: aim for about half to two thirds of the slides with a picture, spread through the deck, whenever there are pictures that fit. Match each to the slide whose specific subject it shows (a photo of a warehouse goes on the slide about the warehouse, not the one about pricing); a general picture of the deck's subject suits the title, a section opener or the closing. A found photo or illustration that fits no slide is left out.
+- Pictures make a deck: aim for a picture on about two thirds of the slides (more for a visual subject), spread through the deck. Match each to the slide whose specific subject it shows (a photo of a warehouse goes on the slide about the warehouse, not the one about pricing); a general picture of the deck's subject suits the title, a section opener or the closing. A found photo or illustration that fits no slide is left out.
 
 Length: what was asked (a talk of N minutes is about N slides, a little fewer for long minutes). Otherwise fit the length to the material and purpose, never a habitual number: a quick update, a single idea or short material, 5 to 7 slides; a typical pitch, proposal or briefing, 8 to 12; a deep dive, lecture, training or long material, 13 to 20; building on a slideshow, at least as many content slides as it has. Never pad and never cram. At most 25.
 When the material, files or research have data (a table, a spreadsheet, a series of figures) and a visual would help, show it with "chart" slides built from those exact numbers. Never chart made-up numbers.`;
@@ -98,14 +98,14 @@ Go through the draft against that standard and fix, in this order:
 1. Repetition: merge or cut slides that make the same point; replace them with a point the material supports that the deck is missing.
 2. Flow and angle: reorder slides and sharpen titles so the deck reads as one argument with one through-line; move a founder, team or speaker slide to right after the opening; turn feature lists into what each feature does for the audience (merge feature-catalog slides into at most one); delete hollow transitions in the notes.
 3. Thin or generic slides: give each the specific facts, figures, names and examples from the material, files or research, or a richer layout, or merge it.
-4. Pictures: keep every picture the user attached and put their slideshow's pictures on the slides about what they show. Move a picture that doesn't match its slide's point to the slide it does match, or drop it; take pictures off chart, two_column and crowded slides; give unused pictures to the slides whose subject they show, so about half to two thirds of the slides have one. Each picture once.
+4. Pictures: keep every picture the user attached and put their slideshow's pictures on the slides about what they show. Move a picture that doesn't match its slide's point to the slide it does match, or drop it; take pictures off chart, two_column and crowded slides; give unused pictures to the slides whose subject they show, so about two thirds of the slides have one. Each picture once.
 5. Rhythm: no more than two plain "bullets" slides in a row.
 Keep what is already strong, the length asked for, and every [n] citation with the line it supports.`;
 
 const PLANNER_RULES = `You plan a presentation before it is written. Read the user's material, their project and the pictures available, then reply with JSON only:
 {"audience": "who will see it", "goal": "what they should think or do afterwards", "storyline": "the one idea the deck argues, in a sentence", "tone": "a few words, e.g. confident and warm, or crisp and analytical",
  "outline": [{"title": "the slide's point as a short claim", "layout": "title, cards, bullets, two_column, stats, chart, steps, quote, image or closing", "covers": "one or two short sentences: the facts, figures, names and examples it uses, only ones stated in the material or project (never guessed), or what web research should look for", "picture": "the picture that shows this slide's point: a user's or slideshow picture (by its label), a photo of a specific real thing, or none (always none for chart, two_column and crowded slides)", "query": "when the picture is a photo to find: 2 to 5 plain words naming what is literally in it (a place, object, product type, people at work, a scene), else empty"}]}
-The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. Decide the angle first (the storyline): what the audience gets, told through one through-line, not a tour of features. For a pitch or a product, an arc such as: the hook, who is behind it (founder or team, slide 2 or 3), the problem and its cost, what changes for the audience (benefits, each proven by features), how it works, proof, why now and the plan, the ask. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise choose it from the material and purpose (5 to 7 for a quick or narrow deck, 8 to 12 for a typical one, 13 to 20 for a deep or long one), never a habitual number. Give a picture to the title slide and to about half to two thirds of the others, each showing that slide's specific subject.`;
+The outline: one slide per distinct point, in an order where each slide answers the question the one before raises. Decide the angle first (the storyline): what the audience gets, told through one through-line, not a tour of features. For a pitch or a product, an arc such as: the hook, who is behind it (founder or team, slide 2 or 3), the problem and its cost, what changes for the audience (benefits, each proven by features), how it works, proof, why now and the plan, the ask. No two slides make the same point; no agenda, recap, sources or "thank you" slides unless asked. Vary the layouts. When the material is an existing slideshow, cover everything substantive in it (at least as many content slides) and plan each slide fuller and sharper than the original, reusing its pictures where their topics appear. Use the length asked for; otherwise choose it from the material and purpose (5 to 7 for a quick or narrow deck, 8 to 12 for a typical one, 13 to 20 for a deep or long one), never a habitual number. Give a picture to the title slide and to about two thirds of the others, each showing that slide's specific subject.`;
 
 /** The quick first step, so research and pictures can start while the outline is still being written. */
 const ASSET_RULES = `You prepare a presentation's research, pictures and look before it is written. Read the user's material and project, then reply with JSON only:
@@ -134,7 +134,7 @@ type Run = { feature: string; trigger: "chat" | "schedule" | "monitor"; userId?:
 /** At most this many AI illustrations per deck (each is a paid image request). */
 function maxIllustrations() {
   const value = Number(process.env.PRESENTATION_MAX_ILLUSTRATIONS);
-  return Number.isFinite(value) && value >= 0 ? Math.min(8, Math.floor(value)) : 4;
+  return Number.isFinite(value) && value >= 0 ? Math.min(10, Math.floor(value)) : 6;
 }
 
 /**
@@ -401,7 +401,7 @@ export async function buildPresentation(input: {
         const words = topicWords(slide.query);
         return words.size > 0 && !have.some((set) => [...words].filter((word) => set.has(word)).length >= Math.ceil(words.size / 2));
       })
-      .slice(0, Math.max(0, 12 - found.length - attached.length));
+      .slice(0, Math.max(0, 16 - found.length - attached.length));
     outlinePhotos = wanted.map((slide) => findPhoto(slide.query, 26_000, { exclude, choose: photoChooser(`"${slide.title}": ${slide.covers} (looking for: ${slide.query})`, run) }).then((image) => (image ? { image, label: `a photo for the slide "${slide.title}": ${image.alt}`, mustUse: false } : null)).catch(() => null));
   }
   const labelled: LabelledImage[] = [
@@ -577,7 +577,7 @@ export async function buildPresentation(input: {
 
 const PICTURE_RULES = `You choose pictures for a finished presentation. You get its slides: number, layout, title and text. Reply with JSON only:
 {"visuals": [{"slide": <slide number>, "query": "2 to 5 words naming a real thing someone could photograph (a place, a building, a product type, people at work, an object, a scene)", "prompt": "one concrete sentence describing an illustration of it"}], "imageStyle": "how illustrations for this deck should look (palette, mood, medium), from its subject and colors"}
-Pick the slides a picture would help most: the title slide first, then section openers, quotes, the closing and slides that make one point in a few words, about half to two thirds of the deck, each picture showing the specific subject of its own slide and each different. Never chart, two_column, Sources or crowded slides (6 or more bullets, 3 or more stats or cards, 5 steps), or slides marked (has a picture). 4 to 10 visuals. The query names what is literally in the photo (a real place, object, product type or scene), never a metaphor or an abstract idea, never a specific private person, a logo, a screenshot or words.`;
+Pick the slides a picture would help most: the title slide first, then section openers, quotes, the closing and slides that make one point in a few words, about two thirds of the deck, each picture showing the specific subject of its own slide and each different. Never chart, two_column, Sources or crowded slides (6 or more bullets, 3 or more stats or cards, 5 steps), or slides marked (has a picture). 4 to 10 visuals. The query names what is literally in the photo (a real place, object, product type or scene), never a metaphor or an abstract idea, never a specific private person, a logo, a screenshot or words.`;
 
 /** Words of a slide's title worth searching photos for, when no plan came through. */
 function titleQuery(title: string) {
@@ -772,7 +772,7 @@ export function moveMisplacedPictures(presentation: Presentation, keep: Set<stri
 const CHOOSE_RULES = `You pick the photo for one slide of a presentation. You get what the slide is about and a few numbered candidate photos (with their titles).
 Pick the one a viewer would immediately connect with this slide's specific subject: it shows the thing, place, activity or people the slide talks about. Among those, prefer a clear, well-lit, professional, current-looking photo with one obvious subject; a wide (landscape) one suits slides best.
 Never pick: a different subject that merely shares a word, a photo that is mostly text, signs or a document, a map, diagram, chart, logo or screenshot, a blurry, dark, tiny-looking or oddly cropped photo, an old archival photo when the subject is current, or a photo whose main subject is an identifiable person when the slide isn't about that person.
-Answer 0 when none clearly shows the slide's subject: an illustration will be made instead, which is better than a loose match.
+Among photos that relate to the subject, pick the best one; a good photo of the general subject (the product, place, people or industry the slide talks about) is fine. Answer 0 only when none relates to the slide's subject at all: an illustration will be made instead.
 Reply with JSON only: {"best": <number, or 0>, "why": "a few words"}`;
 
 /** A chooser that looks at a search's candidate photos beside what the slide is about, and picks one (or none). */
@@ -820,7 +820,8 @@ export async function checkPictures<T extends { image: SlideImage; label: string
 const ARRANGE_RULES = `You are the picture editor of a finished presentation. You see its slides and its numbered pictures (each with what it was found or made for). Decide which picture goes on which slide.
 - Look at each picture itself, not only its label: put it on the slide whose specific subject a viewer would connect it to at a glance. A photo of a warehouse belongs on the slide about the warehouse, not the slide about pricing. Labels can be wrong; trust what the picture shows.
 - A general picture of the deck's subject suits the title slide (the most striking, representative one), a section opener or the closing.
-- Pictures make the deck: aim for about half to two thirds of the slides with a picture when good matches exist, spread out (avoid long runs of slides without one, and avoid many in a row). But a weak match is worse than none: leave a picture out when it doesn't clearly show any slide's subject, when it looks unprofessional, or when it is mostly text.
+- Pictures make the deck: give a picture to about two thirds of the slides that have room (more is fine for a visual subject), spread out, with no long runs of slides without one. Every slide with room should get the best picture for it when one relates to its subject: a picture of the deck's subject in general (its product, place, people, industry) is a good choice for a slide without a more specific one.
+- Leave a picture out only when it relates to no slide at all, looks unprofessional, or is mostly text.
 - At most one picture per slide, each picture at most once. Only slides marked "room" can take one.
 - Pictures marked "must use" are the user's own: place every one of them, on the slide closest to its subject.
 Reply with JSON only: {"place": [{"picture": <number>, "slide": <number>}], "left_out": {"<picture number>": "a few words why"}}`;

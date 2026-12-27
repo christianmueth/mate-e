@@ -28,6 +28,21 @@ export async function GET() {
   const commons = await timed(() => fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&list=search&srsearch=mountain&srnamespace=6&srlimit=3", { headers: { "User-Agent": "Mate-E/1.0 (https://mate-e.com)" }, signal: AbortSignal.timeout(8_000) }).then((r) => r.status).catch((e: Error) => e.message));
   steps.push({ step: "Wikimedia Commons photo search", ok: commons.value === 200, detail: `answered ${commons.value} in ${commons.ms} ms` });
 
+  // Stock photo libraries (modern, professional photos): connected when their key is set, and answering.
+  const stockKeys = [
+    { name: "Pixabay", key: process.env.PIXABAY_API_KEY?.trim(), url: (key: string) => `https://pixabay.com/api/?key=${encodeURIComponent(key)}&q=mountain&per_page=3&image_type=photo`, headers: () => ({}) },
+    { name: "Pexels", key: process.env.PEXELS_API_KEY?.trim(), url: () => "https://api.pexels.com/v1/search?query=mountain&per_page=1", headers: (key: string) => ({ Authorization: key }) },
+  ];
+  for (const source of stockKeys) {
+    if (!source.key) {
+      steps.push({ step: `${source.name} stock photos`, ok: true, detail: `not connected (optional: add ${source.name.toUpperCase()}_API_KEY for better photos)` });
+      continue;
+    }
+    const key = source.key;
+    const answer = await timed(() => fetch(source.url(key), { headers: source.headers(key), signal: AbortSignal.timeout(8_000) }).then((r) => r.status).catch((e: Error) => e.message));
+    steps.push({ step: `${source.name} stock photos`, ok: answer.value === 200, detail: answer.value === 200 ? `connected, answered in ${answer.ms} ms` : `the key was refused or the service didn't answer (${answer.value})` });
+  }
+
   // 2. A whole photo: found, downloaded and stored where slides can show it.
   const photo = await timed(() => findPhoto("mountain lake", 25_000).catch(() => null));
   steps.push({
