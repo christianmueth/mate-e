@@ -884,7 +884,7 @@ The photo must share or support the slide's meaning, not just its topic: a viewe
 Reply with JSON only: {"best": <number, or 0>, "why": "how the chosen photo goes with the slide's point, in a few words"}`;
 
 /** A chooser that looks at a search's candidate photos beside what the slide is about, and picks one (or none). */
-function photoChooser(about: string, run: Run) {
+export function photoChooser(about: string, run: Run) {
   return async (candidates: Array<{ preview: string; title: string }>, timeoutMs: number) => {
     const content: MessageContent = [
       { type: "text", text: `The slide: ${about.slice(0, 600)}\n\nCandidates, numbered from 1 (attached in this order):\n${candidates.map((item, at) => `${at + 1}. ${item.title.slice(0, 120)}`).join("\n")}` },
